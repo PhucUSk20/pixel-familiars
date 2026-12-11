@@ -15,7 +15,7 @@ export function drawUltraBattle(ctx:CanvasRenderingContext2D,battle:UltraBattle,
  if(alliance){
   const q=alliance.charge,power=alliance.power,end=alliance.target
   if(q>0){orb(at,4+q*16,'#fff9d0');ring(at,15+q*15,'#ffe788');rays(at,28+q*15,'#ffd775')}
-  if(power>0){const tip={x:at.x+(end.x-at.x)*power,y:at.y+(end.y-at.y)*power};beam(at,tip,16*power);drawPlasmaRings(ctx,at,tip,t*1000,power);if(power>.95){orb(end,9,'#ffffe9');rays(end,26,'#ffe3a2',12)}}
+  if(power>0){const tip={x:at.x+(end.x-at.x)*power,y:at.y+(end.y-at.y)*power};line(at,tip,'#dba529',5);line(at,tip,'#ffe980',3);line(at,tip,'#ffffeb',2);drawPlasmaRings(ctx,at,tip,t*1000,power);if(power>.95){orb(end,9,'#ffffe9');rays(end,26,'#ffe3a2',12)}}
   ctx.restore();return
  }
  if(stage==='ultra-arrival'||stage==='ultra-awe'){ring(at,48,'#ffe9a2');rays(at,70,'#fff2be');ctx.globalAlpha=.08;orb(at,64,'#ffe79d')}

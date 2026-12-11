@@ -18,7 +18,7 @@ test('duo and trio are chosen once; Giratina rises from and returns to the groun
 })
 test('resident duels continue independently during both space-time scenarios and pause only for Arceus',()=>{
  for(const trio of [false,true]){
-  const life=new ArenaLife(()=>.9);life.deoxys.form='defense';life.summonCreation(trio)
+  const life=new ArenaLife(()=>.9);life.deoxys.form='defense';life.select('duel');life.summonCreation(trio)
   for(let i=0;i<180;i++)life.advance(100)
   assert.ok(life.residentDuel);assert.equal(life.groundState,'fight');assert.ok(life.airDuel.active)
   const elapsed=life.groundElapsed,turn=life.groundTurn;life.advance(1000)

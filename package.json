@@ -4,7 +4,7 @@
   "description": "Animated pixel companions, magical summons and legendary pets for your AI workspace.",
   "author": "PhucUSk20",
   "publisher": "pixel-pet-local",
-  "version": "0.36.0",
+  "version": "0.41.5",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -20,9 +20,7 @@
   "extensionKind": [
     "workspace"
   ],
-  "activationEvents": [
-    "onStartupFinished"
-  ],
+  "activationEvents": [],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false
@@ -31,6 +29,10 @@
   },
   "contributes": {
     "commands": [
+      {
+        "command": "pixelPet.disableNative",
+        "title": "Pixel Pet: Disable Native Background Integration"
+      },
       {
         "command": "pixelPet.openDeoxys",
         "title": "Pixel Familiars: Open Deoxys"
@@ -41,7 +43,7 @@
       },
       {
         "command": "pixelPet.openArena",
-        "title": "Pixel Familiars: Open Legendary Arena"
+        "title": "Pixel Familiars: Open Spark Arena"
       },
       {
         "command": "pixelPet.openGroudon",
@@ -57,7 +59,7 @@
       },
       {
         "command": "pixelPet.selectSession",
-        "title": "Pixel Pet: Select Codex Session"
+        "title": "Pixel Pet: Select AI Session (Codex or Claude Code)"
       },
       {
         "command": "pixelPet.importTheme",
@@ -106,7 +108,7 @@
         },
         {
           "id": "pixelPetArena",
-          "title": "Legendary Arena",
+          "title": "Spark Arena",
           "icon": "media/pet.svg"
         },
         {
@@ -152,7 +154,7 @@
         {
           "type": "webview",
           "id": "pixelPet.arena",
-          "name": "Legendary Arena"
+          "name": "Spark Arena"
         }
       ],
       "pixelPetKyogre": [
@@ -173,16 +175,49 @@
     "configuration": {
       "title": "Pixel Pet",
       "properties": {
+        "pixelPet.desktopExecutable": {"type":"string","default":"","scope":"machine","description":"Optional installed Pixel Familiars desktop executable. Empty uses the locally installed companion."},
         "pixelPet.codexHome": {
           "type": "string",
           "default": "",
           "scope": "machine",
           "description": "Codex home directory. Empty uses CODEX_HOME or ~/.codex on the extension host."
         },
+        "pixelPet.assistant": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "codex",
+            "claude"
+          ],
+          "enumDescriptions": [
+            "Follow the most recently active Codex or Claude Code session in this workspace.",
+            "Follow Codex sessions only.",
+            "Follow Claude Code sessions only."
+          ],
+          "default": "auto",
+          "description": "Which AI assistant the Companion and Spark Arena observe."
+        },
+        "pixelPet.claudeHome": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Claude Code config directory. Empty uses CLAUDE_CONFIG_DIR or ~/.claude on the extension host."
+        },
+        "pixelPet.claudeRateLimits": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show Claude Code's 5-hour and weekly limits (MP/ST). Reads the access token Claude Code stores in .credentials.json and asks api.anthropic.com for usage at most once a minute while a panel is open. The token is not logged, stored or refreshed."
+        },
+        "pixelPet.claudeContextWindow": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Context window, in tokens, that Claude Code HP is measured against. 0 picks 200k, or 1M for 1M-context models and sessions beyond 200k."
+        },
         "pixelPet.includeCli": {
           "type": "boolean",
           "default": false,
-          "description": "Also observe CLI sessions in this workspace."
+          "description": "Also observe Codex and Claude Code CLI sessions in this workspace, not only IDE sessions."
         },
         "pixelPet.showTargets": {
           "type": "boolean",
@@ -235,6 +270,11 @@
     }
   },
   "scripts": {
+    "test:legendary-design": "node tools/codex/legendary-design-smoke.mjs",
+    "test:random": "node tools/codex/random-world-smoke.mjs",
+    "install:desktop": "node tools/codex/install-desktop.mjs",
+    "test:desktop": "node tools/codex/desktop-smoke.mjs",
+    "test:touch": "node tools/codex/world-touch-smoke.mjs",
     "install:codex": "node tools/codex/install-all.mjs",
     "build": "node tools/codex/build.mjs",
     "typecheck": "tsc -p tsconfig.codex.json",

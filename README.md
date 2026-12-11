@@ -4,6 +4,12 @@
 
 <h1 align="center">Pixel Familiars</h1>
 
+Touch or stroke pets, tap water for ripples, or tap land for dust. **Drag a pet to any Arena edge** to send it to the transparent desktop companion, then drag it into the **Arena** portal to return. The **Desktop** button also supports click-to-send. Install the companion with `npm.cmd run install:desktop`. See the [touch and desktop guide](docs/TOUCH-DESKTOP.md).
+
+**Random** adds individual visitors with independent social actions and elementary skill collisions on a projected ground plane. Arena keeps running during desktop visits, and desktop pets respond to touch and nearby pets. Current artwork still uses existing sprites; real eight-direction poses and full migration of cinematic skills are tracked in the [living-world implementation and art direction](docs/LIVING-WORLD.md).
+
+**Legendary · Mega Rayquaza** also offers **Mẫu → Mới/Cũ**. The new design uses the supplied SE/SW loops with all five articulated actions and remembers the selected design and direction. See [Rayquaza designs](docs/RAYQUAZA-DESIGNS.md).
+
 <p align="center">Animated pixel companions for <strong>Codex</strong> and <strong>Claude Code</strong>.<br>See your AI's activity, context and quota through a living pixel world.</p>
 
 <p align="center">
@@ -78,6 +84,8 @@ Both integrations use the shared pixel engine and theme format. Each connects to
 
 Observation and animation run locally and add **no AI calls or tokens**. Asking an AI to redesign a theme uses its normal chat/tool workflow.
 
+The default installation activates only when a pet view or command opens. Session polling and bridge watchers stop when Companion and Arena are hidden; project monitoring runs only with Companion visible. Hooks/MCP are optional (`npm run install:codex -- --with-native`). For an older native installation, use **Pixel Pet: Disable Native Background Integration**, then reload all VS Code windows and restart Codex sessions. See [background resource usage](docs/CODEX.md#background-resource-usage).
+
 ## Get started
 
 Clone this repository to install the Codex companion or load the Claude plugin directly from source:
@@ -97,7 +105,7 @@ Run one installation command from the cloned folder:
 npm.cmd run install:codex
 ```
 
-On macOS/Linux, use `npm run install:codex`. The installer downloads dependencies, builds/packages the extension, installs it and configures the local observer hooks and MCP theme tools. In an interactive terminal, it opens the bundled Codex CLI for hook review:
+On macOS/Linux, use `npm run install:codex`. The default installer downloads dependencies, builds/packages and installs the extension without registering hooks or MCP. Reload VS Code and open a pet panel. For optional native events and MCP theme tools, use `npm run install:codex -- --with-native`; in an interactive terminal this opens the bundled Codex CLI for hook review:
 
 1. Approve folder trust if prompted. Enter `/hooks`, review and trust the 12 **Pixel Pet observer** entries.
 2. Exit the review CLI. Run **Developer: Reload Window**, then **Pixel Pet: Open Companion** in VS Code.
@@ -111,15 +119,15 @@ Install Node **22.18+**, VS Code **1.96+** and the Codex extension in VS Code. P
 npm run install:codex
 ```
 
-The installer selects the bundled Codex executable for your Node architecture (`x64` or `arm64`). It can find VS Code in either Applications folder when `code` is absent from PATH. For a custom VS Code location, use **Cmd+Shift+P → Shell Command: Install 'code' command in PATH**, then restart Terminal, as described in the [VS Code macOS setup guide](https://code.visualstudio.com/docs/setup/mac#launch-vs-code-from-the-command-line).
+With `--with-native`, the installer selects the bundled Codex executable for your Node architecture (`x64` or `arm64`). It can find VS Code in either Applications folder when `code` is absent from PATH. For a custom VS Code location, use **Cmd+Shift+P → Shell Command: Install 'code' command in PATH**, then restart Terminal, as described in the [VS Code macOS setup guide](https://code.visualstudio.com/docs/setup/mac#launch-vs-code-from-the-command-line).
 
-Complete the hook review above, reload VS Code, then run **Pixel Familiars: Open Legendary Arena** or **Pixel Pet: Open Companion** from **Cmd+Shift+P**. Arena animations run locally without a Codex conversation. The companion's activity tracking needs a local Codex session in the opened workspace.
+Reload VS Code, then run **Pixel Familiars: Open Legendary Arena** or **Pixel Pet: Open Companion** from **Cmd+Shift+P**. Arena animations run locally without a Codex conversation. The companion's activity tracking needs a local Codex session in the opened workspace.
 
-For manual VSIX installation, run `npm ci && npm run package`, then use **Extensions → … → Install from VSIX…** and select `dist/pixel-pet-codex.vsix`. Run **Pixel Pet: Set Up Codex Hooks and MCP** afterward if you want activity tracking. The same VSIX is used on Windows, macOS and Linux.
+For manual VSIX installation, run `npm ci && npm run package`, then use **Extensions → … → Install from VSIX…** and select `dist/pixel-pet-codex.vsix`. Run **Pixel Pet: Set Up Codex Hooks and MCP** afterward if you want optional native events and MCP theme tools; Log fallback tracking works without setup. The same VSIX is used on Windows, macOS and Linux.
 
 The repository includes a macOS CI workflow for dependency installation, typechecking, tests and packaging. A successful local Windows run does not establish a successful macOS GUI installation; real hook delivery must be checked on the target Mac.
 
-**Direct hooks** provides the fullest tool/subagent timing and compaction animations. **Log fallback** remains available when native events are unavailable; it cannot recover every nested start time. Review is required by Codex and is not granted automatically. The review CLI can close after approval. Noninteractive installations skip opening the CLI; use **Pixel Pet: Review Codex Hooks** in VS Code to review the observer entries manually.
+**Direct hooks** provides the fullest tool/subagent timing and compaction animations. **Log fallback** remains available when native events are unavailable; it cannot recover every nested start time. Review is required by Codex and is not granted automatically. The review CLI can close after approval. Noninteractive native installations skip opening the CLI; use **Pixel Pet: Review Codex Hooks** in VS Code to review the observer entries manually.
 
 <p align="center"><img src="docs/images/codex-pet-summoning.gif" width="816" alt="Codex demo: sky portals summon independent Read, Edit and Run workers, with result deliveries"></p>
 
@@ -302,3 +310,9 @@ Arena 0.35.0 adds **Hoopa / Eon Duo** and **Koraidon / Miraidon** encounters, us
 
 
 Version 0.36 spaces Koraidon/Miraidon across the lower intermediate lane, lowers Ho-Oh beside Lugia, and fixes its rainbow to the arena floor.
+
+
+Version 0.37: Arena actions use two compact rows. Auto/Duel/Rest and pet-size controls remain available above a horizontally scrollable summon strip. Scroll with a wheel, trackpad, scrollbar or keyboard focus. Use - / + for 50-150% scene size; click the percentage to reset to 100%. Scaling preserves the current encounter and keeps effects aligned with actors.
+
+
+Version 0.38 corrects pet sizing: 50-150% resizes individual native sprites around their fixed centers, without changing camera scale, habitats or scene dimensions. A single compact toolbar contains segmented modes, a dismissible Summon panel and pet-size controls. The encounter list scrolls inside the panel instead of consuming a second toolbar row.

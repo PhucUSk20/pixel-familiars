@@ -2,9 +2,12 @@ import { open, readdir, stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { join, resolve } from 'node:path'
-import { SessionReducer, object, type Snapshot } from './protocol'
+import { SessionReducer, codexUsage, object, type Snapshot } from './protocol'
+import type { ArenaLimits } from './arena-hud'
 
-export type Session = { path: string; id: string; cwd: string; modified: number }
+export type Session = { path: string; id: string; cwd: string; modified: number; kind?: 'codex' | 'claude' }
+/** Turns transcript records into a Snapshot. SessionReducer reads Codex; ClaudeReducer reads Claude Code. */
+export type TranscriptReducer = { apply(record: unknown): void; current(): Snapshot }
 const normalize = (path: string) => {
   const windows = /^[a-z]:[\\/]/i.test(path)
   const normal = path.replace(/\\/g, '/').replace(/\/+$/, '')
@@ -78,19 +81,19 @@ export class SessionTail {
   private position = 0
   private pending = Buffer.alloc(0)
   private discarding = false
-  private reducer = new SessionReducer()
+  private reducer: TranscriptReducer
   private lastSize = -1
   private lastModified = -1
   malformed = 0
   caughtUp = false
-  constructor(readonly path: string) {}
+  constructor(readonly path: string, private create: () => TranscriptReducer = () => new SessionReducer()) { this.reducer = create() }
 
   async poll(): Promise<Snapshot> {
     const handle = await open(this.path, 'r')
     try {
       const info = await handle.stat()
       if (info.size < this.position || (info.size === this.lastSize && info.mtimeMs !== this.lastModified)) {
-        this.position = 0; this.pending = Buffer.alloc(0); this.discarding = false; this.reducer = new SessionReducer()
+        this.position = 0; this.pending = Buffer.alloc(0); this.discarding = false; this.reducer = this.create()
       }
       this.lastSize = info.size; this.lastModified = info.mtimeMs
       // Replay at most 4 MB per tick so a large history never blocks the extension host.
@@ -121,6 +124,50 @@ export class SessionTail {
     // Prompts may be huge. Skip oversized records, including their remainder, without retaining them.
     if (buffer.length > 2 * 1024 * 1024) { this.discarding = true; this.malformed++ }
     else if (!this.discarding) this.pending = Buffer.from(buffer)
+  }
+}
+
+/** Reads only the end of a Codex log to find the most recent account quota report. */
+export class CodexQuotaTail {
+  private nextReadAt = 0
+  private last?: { size: number; modified: number; inode: number; device: number; usage: ArenaLimits }
+
+  constructor(readonly path: string) {}
+
+  async poll(now = Date.now()): Promise<ArenaLimits> {
+    if (this.last && now < this.nextReadAt) return this.last.usage
+    const handle = await open(this.path, 'r')
+    try {
+      const { size, mtimeMs: modified, ino: inode, dev: device } = await handle.stat()
+      this.nextReadAt = now + 1000
+      const previous = this.last
+      const sameFile = previous?.inode === inode && previous.device === device
+      if (sameFile && previous.size === size && previous.modified === modified) return previous.usage
+
+      const start = Math.max(0, size - 2 * 1024 * 1024)
+      const buffer = Buffer.alloc(size - start)
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, start)
+      let usage = sameFile && size > previous.size ? previous.usage : {}
+      const bytes = buffer.subarray(0, bytesRead)
+      for (let end = bytes.lastIndexOf(10); end > 0;) {
+        const before = bytes.lastIndexOf(10, end - 1)
+        if (before < 0 && start > 0) break
+        const row = bytes.subarray(before + 1, end)
+        end = before
+        if (!row.includes('\"token_count\"')) continue
+        try {
+          const record = object(JSON.parse(row.toString('utf8')))
+          const payload = object(record.payload)
+          if (record.type !== 'event_msg' || payload.type !== 'token_count') continue
+          const { mp, st, mpReset, stReset } = codexUsage(payload)
+          if (mp === undefined && st === undefined) continue
+          usage = { mp, st, mpReset, stReset }
+          break
+        } catch { /* Ignore a malformed transcript line. */ }
+      }
+      this.last = { size, modified, inode, device, usage }
+      return usage
+    } finally { await handle.close() }
   }
 }
 

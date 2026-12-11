@@ -42,7 +42,7 @@ test('new groups keep their approved lanes and proportional positions through ca
 })
 
 test('new visitors join every boss target list, stay held and cancel with Rest',()=>{
-  const life=new ArenaLife(()=>.9);life.resize(1100);life.select('rest');life.summonPortal('hoopa');life.summonPortal('paradox')
+  const life=new ArenaLife(()=>.9);life.resize(1100);life.select('duel');life.summonPortal('hoopa');life.summonPortal('paradox')
   life.advance(5000);assert.ok(life.residentDuel);assert.equal(life.ultraTargetIndex,9)
   life.summonUltra();assert.ok(life.hoopa.held&&life.paradox.held)
   life.advance(2000);life.summonArceus();assert.equal(life.ultraTargetIndex,9);assert.ok(life.necrozma.battle.allied)

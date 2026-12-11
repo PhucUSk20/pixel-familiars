@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, appendFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { matchesWorkspace, discoverSessions, SessionTail } from '../sessions'
+import { matchesWorkspace, discoverSessions, SessionTail, CodexQuotaTail } from '../sessions'
 const record = (type: string, payload: Record<string, unknown>) => JSON.stringify({ type, timestamp: new Date().toISOString(), payload }) + '\n'
 
 test('workspace boundaries distinguish siblings and Windows case; Unix remains case sensitive', () => {
@@ -74,4 +74,23 @@ test('oversized unfinished records are skipped without corrupting following even
     await appendFile(path, '\n' + record('session_meta', { id: 'after-large' }))
     assert.equal((await tail.poll()).sessionId, 'after-large')
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test('Codex quota reads the newest complete usage record without replaying a large transcript', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'pixel-pet-quota-'))
+  const path = join(home, 'session.jsonl')
+  const quota = (percent: number) => record('event_msg', {
+    type: 'token_count',
+    rate_limits: { primary: { window_minutes: 300, used_percent: percent }, secondary: { window_minutes: 10080, used_percent: 5 } },
+  })
+  try {
+    await writeFile(path, quota(99) + record('response_item', { content: 'x'.repeat(3 * 1024 * 1024) }) + quota(17))
+    await appendFile(path, quota(24).slice(0, -1))
+    const reader = new CodexQuotaTail(path)
+    assert.deepEqual(await reader.poll(0), { mp: 83, st: 95, mpReset: undefined, stReset: undefined })
+    await appendFile(path, '\n')
+    assert.equal((await reader.poll(1000)).mp, 76)
+    await writeFile(path, record('session_meta', { id: 'replacement' }))
+    assert.deepEqual(await reader.poll(2000), {})
+  } finally { await rm(home, { recursive: true, force: true }) }
 })

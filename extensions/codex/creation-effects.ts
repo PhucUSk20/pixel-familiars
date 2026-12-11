@@ -140,12 +140,13 @@ export function drawCreationBattle(ctx:CanvasRenderingContext2D,life:CreationLif
 }
 
 /** Optional barriers absorb Judgment at their surface; contacts still push shielded visitors. */
-export function drawCreationShields(ctx:CanvasRenderingContext2D,life:CreationLife,hits:number[],clock:number):void {
+export function drawCreationShields(ctx:CanvasRenderingContext2D,life:CreationLife,hits:number[],clock:number,size=1):void {
   if(!life.active)return
   ctx.save()
   for(const [index,pet] of [life.palkia,life.dialga].entries()){
     if(!life.shields[index])continue
     const cx=pet.x+96,cy=pet.y+85,r=65,color=index?'#98d9ff':'#eaa3ff',hit=hits[index]??0
+    ctx.save();if(size!==1){ctx.translate(cx,cy);ctx.scale(size,size);ctx.translate(-cx,-cy)}
     ctx.globalAlpha=.07+hit*.13;ctx.fillStyle=color
     for(let y=-r;y<=r;y++){const w=Math.sqrt(Math.max(0,r*r-y*y));ctx.fillRect(Math.round(cx-w),Math.round(cy+y),Math.round(w*2),1)}
     ctx.globalAlpha=.7+hit*.3
@@ -157,6 +158,7 @@ export function drawCreationShields(ctx:CanvasRenderingContext2D,life:CreationLi
       for(let j=0;j<6;j++){const a=j*Math.PI/3+clock*.0001;ctx.fillStyle=color;ctx.fillRect(Math.round(x+Math.cos(a)*11),Math.round(y+Math.sin(a)*11),2,2)}
     }
     if(hit){ctx.globalAlpha=hit;for(let i=0;i<24;i++){const a=i*2.4,rad=8+(clock*.025+i*3)%23;ctx.fillStyle=i%3?color:'#ffffff';ctx.fillRect(Math.round(cx+Math.cos(a)*rad),Math.round(cy-r+Math.sin(a)*rad*.6),2,3)}}
+    ctx.restore()
   }
   ctx.restore()
 }

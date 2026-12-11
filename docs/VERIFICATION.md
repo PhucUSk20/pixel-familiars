@@ -1,5 +1,55 @@
 # Verification
 
+
+## 2026-10-26 - Panel-controlled background observation
+
+- Removed startup activation. Companion creates its project monitor only while visible; session polling and bridge watchers exist only while Companion or Arena is visible. Visibility changes and disposal release these resources, with generation checks preventing in-flight bridge initialization from reattaching watchers after hiding.
+- Default source installation now installs only the VSIX. `--with-native` explicitly installs hooks/MCP. Added Disable Native Background Integration to remove the owned hook definitions and MCP registration, back up changed hooks, and preserve unrelated configuration. Existing native registrations require this command and a restart of VS Code/Codex sessions; this source update does not change the installed configuration.
+- Typecheck, build and 253 unit/package tests passed. New VM host tests cover activation without filesystem work, visible/hidden/reopened/disposed panels, Arena-only observation, forced hidden polls and interrupted initialization. Installer tests cover default and explicit native flows across Windows/macOS/Linux; hook-removal tests cover unrelated settings and failure preservation.
+- Complete `npm run test:ui` passed with real hook/MCP subprocesses and headless Chromium in the VS Code API harness (dist/panel-lifecycle-ui.log). Unit output: dist/panel-lifecycle-tests.log. These are harness checks, not resource profiling inside an actual VS Code extension host. Desktop pets intentionally continue if explicitly launched; loaded extension modules can remain in RAM after a panel is hidden.
+
+## 2026-10-16 - Selectable directional Legendary Rayquaza (0.41.0)
+
+- Added the supplied SE/SW designs as a selectable replacement inside Legendary, with classic artwork retained. Design and direction persist locally. New anatomy has its own mesh bindings, source-textured eyelids, directional mouth sockets, and the existing five actions, Original, Auto, transitions and pause.
+- Exact source validation covers all 320 GIF frames and transparent atlas outputs. Both directions pass all action checks, source-mode pixel comparison, saved choices after rebuilding the actual provider, malformed preference rejection, early atlas-load failure and responsive layout.
+- Typecheck, build/package, 249 unit/package tests, dedicated Chromium design smoke and complete UI/hooks/MCP regression passed (dist/ray-unit.log, dist/ray-design.log, dist/ray-ui.log; corresponding .exit files are 0). Installed VSIX 0.41.0 and verified installed renderer/atlas hashes against source outputs. Existing Arena and classic Legendary fidelity checks pass.
+- Sources remain two-dimensional, two-direction artwork with procedural articulation. This change does not claim eight-direction or new 3D animation assets. See RAYQUAZA-DESIGNS.md.
+
+## 2026-10-14 - Living-world foundation (0.40.0)
+
+- Arena clocks continue during acknowledged desktop visits. Random adds independent visitors, shared social behavior, elementary projectile patterns, height-aware swept collisions, ground projection and depth ordering. Desktop touch IPC and nearby social actions use the same rules.
+- Long-visit return and retirement regression confirms visitors regain a lifetime and leave no permanent snapshot ghosts. Pending charges recover when a target leaves and do not fire while held. Opposing water/fire shots physically clash, disappear and create steam before hitting either pet.
+- Typecheck and 245 unit/package tests passed. Real Chromium Random/touch regression, hidden native Electron, installed-host transfer/return, build/package and complete UI/hooks/MCP regression passed (dist/living-ui.log, dist/living-ui.exit = 0). VSIX and desktop app 0.40.0 are installed locally on Windows.
+- Current artwork remains existing sprites plus mirroring. Real eight-direction artwork and full physical migration of scripted signature effects are outstanding; see LIVING-WORLD.md. macOS/Linux native behavior is not verified here.
+
+## 2026-10-14 - Direct desktop drag-out (0.39.1)
+
+- Holding a pet and dragging over 24 CSS pixels shows a sprite preview at the pointer. Reaching within 8 CSS pixels of any canvas edge sends the captured pet through the desktop bridge without toggling Desktop. Release inside, pointer cancellation and window blur restore the body. Encounter clocks pause during the drag; ownership changes only after desktop acknowledgement.
+- Preserved small petting strokes and click-to-send. Narrow panels show the Desktop text instead of the tiny arrow glyph.
+- Typecheck, 239 unit/package tests, real Electron/installed-host checks and complete Chromium UI/hooks/MCP regression passed (dist/v0391-ui.log, exit 0). Targeted Chromium tests cover direct edge transfer, captured pointer crossing, release-inside cancellation, unrelated-pointer release, failed-start retry and the visible Desktop label at 430px. Installed VSIX 0.39.1.
+
+## 2026-10-14 - Touch interactions and desktop portals (0.39.0)
+
+- Added alpha-aware pet strokes at the actual mirrored/scaled body, nine species response palettes, local body reactions, water ripples and land dust. Keyboard greeting and live descriptions are available. Interaction sends no AI/model request.
+- Added explicit Desktop selection, animated portal departure/return, acknowledged ownership and paused encounter/animator clocks during visits. All native groups and current forms can transfer. Failed startup keeps pets in Arena.
+- Added a separately installed Electron companion with transparent isolated/sandboxed windows, alpha-mask click-through, drag-to-portal returns, repeated transfers, adjacent-display roaming and disconnected-display recovery. Native Windows communication uses a private random OS named pipe; no TCP port or session data.
+- Typecheck, build, 239 unit/package tests, targeted Chromium touch tests, real Electron desktop tests and installed host tests passed. Native tests cover renderer pixels/transparency, sandbox configuration, click-through switching, drag return, display rebuild, malformed PNG rejection, repeated visits, pipe transfer/return/disconnect, and disposal during startup. Complete Chromium UI/hooks/MCP regression passed with exit 0 (dist/touch-ui-final.log and dist/touch-ui-final.exit).
+- Installed companion in the user's local application directory and installed VSIX 0.39.0. macOS/Linux behavior remains unverified locally.
+
+## 2026-10-14 - Fixed-world pet sizing and compact summon panel (0.38.0)
+
+- Corrected the previous camera zoom: every native body now scales independently around its sprite center; camera fit, world width, actor coordinates and terrain stay unchanged. Native relative scale and facing are retained. Mouth/hand points and body shields follow pet size.
+- Replaced two rows and the visible horizontal scrollbar with one compact toolbar: segmented modes, Summon panel and pet-size controls. The panel scrolls vertically, overlays the scene without resizing it, supports keyboard focus and Escape, and closes on selection or outside click.
+- Typecheck, build and 232 sequential unit/package tests passed. Added body transform, fixed-center, mirrored-mouth and wide-body pivot tests. Browser checks compare unchanged camera/positions and terrain pixels at 50%/150% while verifying the actual green sprite area shrinks/grows. Menu checks cover compact height, keyboard reachability, dismissal and fixed canvas height.
+- Complete Chromium UI/hooks/MCP suite passed (dist/v038-ui3.log, empty stderr). Updated every summon test to open the new panel through its visible trigger, including combined group loops. Inspected 50% and 100% sprite screenshots with unchanged terrain and the compact toolbar/menu.
+
+## 2026-10-14 - Compact scrollable actions and pet-size controls (0.37.0)
+
+- Replaced the wrapping summon buttons with a single horizontal scroll strip under Auto/Duel/Rest and size controls. Two compact rows at the supplied 500px panel width. Wheel/trackpad, scrollbar and keyboard focus expose all summon buttons without growing the action area.
+- Added 50-150% presentation scale in 10% steps, disabled bound buttons and a percentage reset to 100%. Actor centers and effect anchors remain in the same scene camera; clicking size controls does not advance clocks, change modes or restart encounters. Existing viewport dimensions remain fixed.
+- Typecheck, build and all 229 sequential unit/package tests passed. Targeted Chromium checks passed for scroll overflow, wheel movement, keyboard reachability, compact height, both scale limits, reset, smaller/larger render scale and unchanged battle time/stage. Demo screenshots: dist/arena-compact-controls.png and dist/arena-size-50.png.
+- Complete Chromium UI/hooks/MCP suite passed (dist/v037-ui.log, empty stderr), including changing scale during the full thirty-pet Arceus encounter without changing target count, held stage or facing. Packaging passed.
+
 ## 2026-10-13 - Lower-lane spacing and fixed Ho-Oh rainbow (0.36.0)
 
 - Moved Koraidon/Miraidon from the crowded lower-left cluster to 40%/68% width at y=-35, between the central and base tiers. Ho-Oh now rests at y=0 beside Lugia and departs downward, leaving room below Reshiram.

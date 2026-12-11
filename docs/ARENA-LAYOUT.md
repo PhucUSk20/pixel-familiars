@@ -25,3 +25,9 @@ While Arceus remains visible, all pet bodies face its center. Their original dir
 
 
 Version 0.36: Koraidon/Miraidon occupy the intermediate lower lane at 40%/68% width, y=-35. Ho-Oh rests at y=0 beside Lugia; its departure descends. The seven-color rainbow is fixed at 9.5% arena width, y=158, with an unrotated 80?65 arch whose top is y=93. Bird movement, recoil and facing do not move this scenery or its spark region into the upper residents.
+
+
+Version 0.37: Controls occupy two compact rows at narrow panel widths. Summons scroll horizontally, including vertical-wheel translation while overflow is present; tab focus reveals offscreen buttons. Pet-size controls adjust the presentation scale from 50% to 150% in 10% increments, reset at 100%, and disable at their bounds. The scene camera remaps actor centers without restarting animation clocks, active encounters or boss target lists. Canvas and panel dimensions remain unchanged when size is adjusted.
+
+
+Version 0.38 supersedes the 0.37 camera-size behavior: body rendering and mouth/hand points scale locally around each sprite center. The camera fit, world width, actor coordinates, ocean/volcano and stationary rainbow are independent of pet size. Native group scale differences are preserved. Shield geometry follows the new body size. Controls use one compact toolbar; Summon opens an anchored, vertically scrollable panel above the toolbar. Escape, outside clicks and selecting an encounter close the panel; focus returns to Summon after selection or Escape. Menu visibility does not resize the canvas.

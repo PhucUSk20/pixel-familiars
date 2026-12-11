@@ -13,7 +13,7 @@ export function drawAvianEffects(ctx:CanvasRenderingContext2D,life:AvianLife,a:A
  const front=(i:number)=>{const source=a[i].mouth,enemy=a.length===3?a[2].hand:a[1-i].mouth;return{x:source.x+(enemy.x-source.x)*(a.length===3?.52:.5),y:source.y+(enemy.y-source.y)*(a.length===3?.52:.5)}}
  ctx.save();ctx.globalAlpha=life.opacity
  if(behind){
-  if(stage!=='departure'&&(stage==='arrival'||t%12<7)){
+  if(stage==='arrival'||!life.held&&stage!=='departure'&&t%12<7){
    const {x,y,rx,ry}=hoohRainbow(life.width),colors=['#ff697a','#ffa64a','#ffec6b','#86e795','#65d9f4','#8585ef','#c383ee'];ctx.globalAlpha*=stage==='arrival'?Math.min(1,p*3):.7
    colors.forEach((c,i)=>{ctx.strokeStyle=c;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y,rx-i*2,ry-i*2,0,Math.PI,Math.PI*2);ctx.stroke()});sparks({x:x-15,y:y-35},20,'#fff0c3',7);ctx.globalAlpha=life.opacity
   }

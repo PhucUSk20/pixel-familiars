@@ -10,12 +10,12 @@ const script=source.replace(/\r\n/g,'\n').replace(/^import .*\n/gm,'').replace(/
 function install(platform,isTTY,noReview=false,options={}){
  const calls=[],messages=[],paths=platform==='win32'?win32:posix,root=platform==='win32'?'C:\\fixture':'/fixture'
  const extension=platform==='win32'?'C:\\extension':'/extension'
- const process={platform,arch:options.arch||'x64',versions:{node:'24.11.1'},execPath:'/node',argv:['node','installer',...(noReview?['--no-review']:[])],stdin:{isTTY},env:{}}
+ const process={platform,arch:options.arch||'x64',versions:{node:'24.11.1'},execPath:'/node',argv:['node','installer',...(noReview?['--no-review']:[]),...(options.withNative===false?[]:['--with-native'])],stdin:{isTTY},env:{}}
  runInNewContext(script,{fixtureRoot:root,join:paths.join,homedir:()=>'/Users/Mac User',existsSync:path=>options.noApplication?false:options.userApplicationOnly?!path.startsWith('/Applications/'):true,process,console:{log:text=>messages.push(text),error:text=>messages.push(text)},spawnSync:(command,args)=>{calls.push({command,args});if(options.missingCode&&command==='code')return {error:Object.assign(new Error('code not found'),{code:options.codeError||'ENOENT'})};return {status:0,stdout:args.some(arg=>arg.includes('--locate-extension'))?extension:'codex fixture',stderr:''}}})
  if(options.expectedFailure){assert.equal(process.exitCode,1);assert.equal(calls.length,1,'stop before dependency or hook installation');return {calls,messages}}
  assert.equal(process.exitCode,undefined,'installer succeeds')
  const codex=calls.filter(call=>call.command.endsWith(platform==='win32'?'codex.exe':'/codex'))
- assert.ok(calls.some(call=>call.args.some(arg=>arg.includes('install.ts'))),'observer installation still runs')
+ assert.equal(calls.some(call=>call.args.some(arg=>arg.includes('install.ts'))),options.withNative!==false,'native integration is opt-in')
  return {codex,messages,root,calls}
 }
 test('noninteractive Windows, macOS and Linux installers skip opening Codex but explain manual hook review',()=>{
@@ -53,4 +53,13 @@ test('macOS reports missing VS Code before installing dependencies or hooks',()=
 
 test('macOS does not replace a code command that fails with a permission error',()=>{
  install('darwin',false,false,{missingCode:true,codeError:'EACCES',expectedFailure:true})
+})
+
+test('default panel-only installation never locates or launches Codex or installs native integration',()=>{
+ for(const platform of ['win32','darwin','linux']){
+  const result=install(platform,true,false,{withNative:false})
+  assert.equal(result.codex.length,0)
+  assert.ok(!result.calls.some(call=>call.args.some(arg=>arg.includes('--locate-extension'))))
+  assert.ok(result.messages.some(text=>text.includes('panel-only')))
+ }
 })

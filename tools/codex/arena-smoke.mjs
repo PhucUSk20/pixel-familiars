@@ -17,14 +17,37 @@ export async function checkArena(browser, url) {
     await page.waitForFunction(() => document.querySelector('#arena')?.dataset.ready === 'true', undefined, { polling: 50 })
     const selectMode=async mode=>{console.log('Arena UI: selecting',mode);await page.locator(`button[data-mode="${mode}"]`).click();console.log('Arena UI: selected',mode)}
 
-    assert.equal(await page.locator('#arena-hud .quota').count(),3)
-    assert.deepEqual(await page.locator('#arena-controls button').allTextContents(),['Auto','Duel','Rest','Summon All','Summon Arceus','Space / Time','Sun / Moon','Necrozma','Summon Ultra','Unova Dragons','Kalos Guardians','Ho-Oh / Lugia','Mewtwo / Terapagos + Calyrex / Heatran','Hoopa / Eon Duo','Koraidon / Miraidon','Galar Heroes']);assert.equal(await page.locator('#arena-pause').count(),0)
-    assert.deepEqual(await page.locator('#arena-hud output').allTextContents(),['—','—','—'])
+    const arenaData=()=>page.locator('#arena').evaluate(c=>({...c.dataset}))
+    await page.setViewportSize({width:500,height:440})
+    assert.ok(await page.locator('#arena-controls').evaluate(el=>el.getBoundingClientRect().height<=38),'single compact toolbar')
+    const strip=page.locator('#arena-summons');assert.equal(await strip.isHidden(),true)
+    const canvasHeight=await page.locator('#arena').evaluate(el=>el.height)
+    await page.locator('#arena-summon-menu').click();assert.equal(await strip.isVisible(),true);assert.equal(await page.locator('#arena').evaluate(el=>el.height),canvasHeight)
+    assert.ok(await strip.evaluate(el=>el.scrollHeight>el.clientHeight));await page.locator('#arena-galar').focus();assert.ok(await strip.evaluate(el=>el.scrollTop>0),'keyboard reaches the final summon')
+    await page.keyboard.press('Escape');assert.equal(await strip.isHidden(),true);assert.equal(await page.locator('#arena-summon-menu').getAttribute('aria-expanded'),'false')
+    await page.locator('#arena-summon-menu').click();await page.locator('#arena').click({position:{x:5,y:5}});assert.equal(await strip.isHidden(),true)
+    const pixels=()=>page.locator('#arena').evaluate(c=>{const ctx=c.getContext('2d'),p=ctx.getImageData(0,0,c.width,c.height).data;let green=0;for(let i=0;i<p.length;i+=4)if(p[i+1]>70&&p[i+1]>p[i]*1.4&&p[i+1]>p[i+2]*1.2)green++;return{green,terrain:Array.from(ctx.getImageData(0,c.height-4,c.width,4).data)}})
+    const originalPixels=await pixels()
+    const initial=await arenaData(),baseScale=Number(initial.sceneScale)
+    for(let i=0;i<5;i++)await page.locator('#arena-zoom-out').click()
+    let zoomed=await arenaData();assert.equal(zoomed.petZoom,'50');assert.equal(zoomed.elapsed,initial.elapsed);assert.equal(Number(zoomed.sceneScale),baseScale);assert.equal(zoomed.worldWidth,initial.worldWidth);assert.equal(zoomed.rayX,initial.rayX);assert.equal(zoomed.groundX,initial.groundX);assert.deepEqual((await pixels()).terrain,originalPixels.terrain);assert.ok((await pixels()).green<originalPixels.green*.6);assert.equal(await page.locator('#arena-zoom-out').isDisabled(),true)
+    await page.screenshot({path:'dist/arena-size-50.png'})
+    for(let i=0;i<10;i++)await page.locator('#arena-zoom-in').click()
+    zoomed=await arenaData();assert.equal(zoomed.petZoom,'150');assert.equal(zoomed.elapsed,initial.elapsed);assert.equal(Number(zoomed.sceneScale),baseScale);assert.equal(zoomed.worldWidth,initial.worldWidth);assert.equal(zoomed.rayX,initial.rayX);assert.deepEqual((await pixels()).terrain,originalPixels.terrain);assert.ok((await pixels()).green>originalPixels.green*1.5);assert.equal(await page.locator('#arena-zoom-in').isDisabled(),true)
+    await page.locator('#arena-zoom-reset').click();assert.equal((await arenaData()).petZoom,'100');assert.equal(await page.locator('#arena-zoom-reset').textContent(),'100%')
+    await page.screenshot({path:'dist/arena-compact-controls.png'});await page.locator('#arena-summon-menu').click();await page.screenshot({path:'dist/arena-summon-panel.png'});await page.keyboard.press('Escape')
+    await page.setViewportSize({width:900,height:420})
+    assert.equal(await page.locator('#arena-hud .quota').count(),5)
+    assert.deepEqual(await page.locator('#arena-controls button').allTextContents(),['Auto','Duel','Random','Rest','Desktop','Summon','-','100%','+','Summon All','Summon Arceus','Space / Time','Sun / Moon','Necrozma','Summon Ultra','Unova Dragons','Kalos Guardians','Ho-Oh / Lugia','Mewtwo / Terapagos + Calyrex / Heatran','Hoopa / Eon Duo','Koraidon / Miraidon','Galar Heroes']);assert.equal(await page.locator('#arena-pause').count(),0)
+    assert.deepEqual(await page.locator('#arena-hud output').allTextContents(),Array(5).fill('\u2014'))
     const now=Math.floor(Date.now()/1000)
-    await page.evaluate(usage=>window.dispatchEvent(new MessageEvent('message',{data:{type:'arena-usage',usage}})),{hp:75,mp:80,st:63,mpReset:now+7200,stReset:now+3*86400})
-    assert.deepEqual(await page.locator('#arena-hud output').allTextContents(),['75%','80%','63%'])
-    assert.match(await page.locator('.quota[data-key=mp] .reset').textContent(),/2h/)
-    assert.match(await page.locator('.quota[data-key=st] .reset').textContent(),/3d/)
+    await page.evaluate(usage=>window.dispatchEvent(new MessageEvent('message',{data:{type:'arena-usage',usage}})),{active:{hp:75,label:'Claude Code'},codex:{mp:80,st:63,mpReset:now+7200,stReset:now+3*86400},claude:{mp:19,st:93},claudeEnabled:true})
+    assert.deepEqual(await page.locator('#arena-hud .quota-provider-name').allTextContents(),['Codex','Claude'])
+    assert.equal(await page.locator('#arena-hud .quota-provider-icon[aria-hidden=true]').count(),2)
+    assert.equal(await page.locator('#arena-interaction').textContent(),'')
+    assert.deepEqual(await page.locator('#arena-hud output').allTextContents(),['80%','63%','19%','93%','75%'])
+    assert.match(await page.locator('[data-provider=codex] .quota[data-key=mp] .reset').textContent(),/2h/)
+    assert.match(await page.locator('[data-provider=codex] .quota[data-key=st] .reset').textContent(),/3d/)
     await page.screenshot({path:'dist/arena-usage.png'})
     const advance = ms => page.evaluate(ms => { for (let t = 0; t <= ms; t += 50) { window.arenaNow += 50; window.arenaTick(window.arenaNow) } }, ms)
     const initialGround=Number(await page.locator('#arena').getAttribute('data-ground-x'));await advance(1600)
@@ -38,6 +61,7 @@ export async function checkArena(browser, url) {
     await selectMode('duel')
     // The independent ground and air pairs can reach their rendezvous on different ticks.
     for (let i = 0; i < 100; i++) {const d=await page.locator('#arena').evaluate(c=>({...c.dataset}));if(d.airStage==='fight'&&d.groundState==='fight')break;await advance(250)}
+    const battleBefore=await arenaData();await page.locator('#arena-zoom-out').click();const battleAfter=await arenaData();assert.equal(battleAfter.airStage,battleBefore.airStage);assert.equal(battleAfter.elapsed,battleBefore.elapsed);await page.locator('#arena-zoom-reset').click()
     assert.equal(await page.locator('#arena').getAttribute('data-state'),'duel')
     assert.equal(await page.locator('#arena').getAttribute('data-opponent'),'deoxys')
     assert.equal(await page.locator('#arena').getAttribute('data-ground-state'),'fight')
@@ -77,11 +101,15 @@ export async function checkArena(browser, url) {
       await page.screenshot({path:`dist/arena-air-round-${turn}.png`})
     }
     await selectMode('play')
-    for (let i = 0; i < 70 && await page.locator('#arena').getAttribute('data-state') !== 'duel'; i++) await advance(1000)
-    assert.equal(await page.locator('#arena').getAttribute('data-state'), 'duel', 'free mode starts battles without user input')
+    for (let i = 0; i < 70 && await page.locator('#arena').getAttribute('data-state') !== 'skirmish'; i++) await advance(1000)
+    assert.equal(await page.locator('#arena').getAttribute('data-state'), 'skirmish', 'free mode starts fights without user input')
+    assert.match(await page.locator('#arena').getAttribute('data-free-headline'),/→/,'the status names who attacks whom')
+    await page.screenshot({ path: 'dist/arena-free-skirmish.png' })
     console.log('Arena UI: autonomous battle reached');await advance(30000);console.log('Arena UI: advanced autonomous battle')
     for (let i = 0; i < 60 && await page.locator('#arena').getAttribute('data-state') !== 'roam'; i++) await advance(1000)
-    console.log('Arena UI: return checked');assert.equal(await page.locator('#arena').getAttribute('data-state'), 'roam', 'autonomous battle ends and returns to roaming')
+    console.log('Arena UI: return checked');assert.equal(await page.locator('#arena').getAttribute('data-state'), 'roam', 'unscripted fights end and pets return to their own lives')
+    const freeStats=JSON.parse(await page.locator('#arena').getAttribute('data-free-stats'))
+    assert.ok(freeStats.casts>=3,'several unscripted skills were used')
     await page.screenshot({ path: 'dist/arena-life.png' })
     let autoAim=false
     for(let i=0;i<200;i++) {
@@ -89,12 +117,13 @@ export async function checkArena(browser, url) {
       const shot=await page.locator('#arena').evaluate(c=>({...c.dataset}))
       if(shot.shotTargetX&&['normal','attack'].includes(shot.deoxys)&&['skill','battle'].includes(shot.deoxysState)) {
         assert.ok(Number.isFinite(Number(shot.shotTargetX)))
-        if(shot.airTurn!=='1'||shot.airStage!=='fight')assert.ok(Math.abs(Number(shot.shotTargetX)-Number(shot.rayAimX))<35)
-        if(shot.airTurn!=='1'||shot.airStage!=='fight')assert.ok(Math.abs(Number(shot.shotTargetY)-Number(shot.rayAimY))<35)
+        // In Auto, Deoxys aims at whichever pet it chose (or the clash point).
+        if(shot.airTurn!=='1'||shot.airStage!=='fight')assert.ok(Math.abs(Number(shot.shotTargetX)-Number(shot.deoxysAimX))<35)
+        if(shot.airTurn!=='1'||shot.airStage!=='fight')assert.ok(Math.abs(Number(shot.shotTargetY)-Number(shot.deoxysAimY))<35)
         await page.screenshot({path:'dist/arena-auto-aim.png'});autoAim=true;break
       }
     }
-    assert.ok(autoAim,'autonomous Deoxys spells target Rayquaza too')
+    assert.ok(autoAim,'autonomous Deoxys spells follow the target Deoxys chose')
     await selectMode('rest')
     await advance(1600)
     assert.equal(await page.locator('#arena').getAttribute('data-ray'), 'sleep')
@@ -105,9 +134,18 @@ export async function checkArena(browser, url) {
       await page.setViewportSize(viewport)
       await page.waitForTimeout(100)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+      assert.ok(await page.locator('#arena-controls').evaluate(el=>el.getBoundingClientRect().height<=38))
       assert.ok(await page.evaluate(() => document.querySelector('#arena').width > 0))
       assert.ok(await page.locator('#arena-hud').evaluate(el=>{const r=el.getBoundingClientRect();return r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth}),'all usage bars fit inside the panel')
-      assert.ok(await page.locator('#arena-hud').evaluate(el=>{const r=[...el.querySelectorAll('.quota')].map(q=>q.getBoundingClientRect());return Math.max(...r.map(q=>q.top))-Math.min(...r.map(q=>q.top))<2&&r.every(q=>q.right<=innerWidth&&q.left>=0)}),'three metrics always share one line')
+      assert.ok(await page.locator('#arena-hud').evaluate(el=>{
+        const [codex,claude]=[...el.querySelectorAll('.quota-provider')].map(q=>q.getBoundingClientRect());
+        const context=el.querySelector('.quota[data-key=hp]').getBoundingClientRect();
+        const desktop=document.querySelector('#arena-desktop').getBoundingClientRect();
+        const desktopOverlapsContext=desktop.left<context.right&&desktop.right>context.left&&desktop.top<context.bottom&&desktop.bottom>context.top;
+        const inline=matchMedia('(min-width:720px) and (min-aspect-ratio:5/2)').matches;
+        const fits=inline?codex.right<=claude.left&&claude.right<=context.left:claude.top>=codex.bottom&&context.top>=claude.bottom;
+        return fits&&!desktopOverlapsContext;
+      }),'Both providers and Context fit without overlapping Desktop')
       assert.ok(await page.locator('#arena-controls').evaluate(el=>{const r=el.getBoundingClientRect(),hud=document.querySelector('#arena-hud').getBoundingClientRect();return r.top>=hud.bottom&&r.bottom<=innerHeight}),'actions remain below the HUD and visible')
       if (viewport.width > 1000) {
         assert.ok(Number(await page.locator('#arena').getAttribute('data-world-width')) > 1000, 'wide panels add world space rather than letterboxing')
@@ -121,6 +159,6 @@ export async function checkArena(browser, url) {
     }
     assert.deepEqual(errors, [])
     assert.deepEqual(await page.evaluate(() => window.arenaMessages), [{type:'arena-ready'}])
-    console.log('PASS: shared legendary arena, four pets including ocean-bounded Kyogre and meteorite Deoxys, independent roaming, automatic battle and return, Rayquaza/Deoxys fire defense, orb collision, Speed slash pursuit and beam clash, rest, one-line English usage HUD, visible actions, responsive layout and no AI messages.')
+    console.log('PASS: shared legendary arena, four pets including ocean-bounded Kyogre and meteorite Deoxys, independent roaming, automatic battle and return, Rayquaza/Deoxys fire defense, orb collision, Speed slash pursuit and beam clash, rest, prioritized usage HUD, visible actions, responsive layout and no AI messages.')
   } finally { await page.close() }
 }

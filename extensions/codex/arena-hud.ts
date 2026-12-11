@@ -1,6 +1,14 @@
 import type { Usage } from './protocol'
 
-/** Only numeric usage metadata crosses into the Arena; no activity or transcript data. */
+export type ArenaLimits = Pick<Usage, 'mp' | 'st' | 'mpReset' | 'stReset'>
+export type ArenaUsage = {
+  active: Pick<Usage, 'hp' | 'label'>
+  codex: ArenaLimits
+  claude: ArenaLimits
+  claudeEnabled: boolean
+}
+
+/** Only numeric usage metadata and a short assistant label cross into the Arena; no activity or transcript data. */
 export function arenaUsage(value:unknown):Usage {
  const input=value&&typeof value==='object'?value as Record<string,unknown>:{}
  const result:Usage={}
@@ -8,6 +16,7 @@ export function arenaUsage(value:unknown):Usage {
   const v=input[key]
   if(typeof v==='number'&&Number.isFinite(v)&&v>=0)result[key]=key.endsWith('Reset')?v:Math.max(0,Math.min(100,v))
  }
+ if(typeof input.label==='string')result.label=input.label.replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,120)
  return result
 }
 export function arenaReset(timestamp:number|undefined,now:number):string {
@@ -16,11 +25,25 @@ export function arenaReset(timestamp:number|undefined,now:number):string {
  const days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60),mins=minutes%60
  return 'reset '+(days?`${days}d ${hours}h`:hours?`${hours}h ${mins}m`:`${mins}m`)
 }
-export function arenaUsageRows(value:unknown,now:number){
- const usage=arenaUsage(value)
- return [
-  {key:'hp',label:'CTX',value:usage.hp,reset:''},
-  {key:'mp',label:'5h',value:usage.mp,reset:arenaReset(usage.mpReset,now)},
-  {key:'st',label:'Week',value:usage.st,reset:arenaReset(usage.stReset,now)},
- ] as const
+export function arenaHudState(value: unknown): ArenaUsage {
+  const input = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  const { hp, label } = arenaUsage(input.active)
+  const limits = (value: unknown): ArenaLimits => {
+    const { mp, st, mpReset, stReset } = arenaUsage(value)
+    return { mp, st, mpReset, stReset }
+  }
+  return { active: { hp, label }, codex: limits(input.codex), claude: limits(input.claude), claudeEnabled: input.claudeEnabled === true }
+}
+
+export function arenaUsageRows(usage: ArenaUsage, now: number) {
+  const window = (provider: 'codex' | 'claude', key: 'mp' | 'st', label: string) => {
+    const timestamp = usage[provider][key === 'mp' ? 'mpReset' : 'stReset']
+    const value = timestamp !== undefined && timestamp * 1000 <= now ? undefined : usage[provider][key]
+    return { provider, key, label, value, reset: value === undefined ? '' : arenaReset(timestamp, now) }
+  }
+  return [
+    window('codex', 'mp', '5h'), window('codex', 'st', 'Week'),
+    window('claude', 'mp', '5h'), window('claude', 'st', 'Week'),
+    { provider: 'active', key: 'hp', label: 'Context', value: usage.active.hp, reset: '' },
+  ] as const
 }

@@ -37,6 +37,38 @@ export function mergeHooks(existing: unknown, command: string, commandWindows = 
   return { ...document, hooks: groups }
 }
 
+/** Remove only hooks owned by this integration; leave unrelated definitions intact. */
+export function removeObserverHooks(existing: unknown): Record<string, unknown> {
+  // Reuse validation so malformed user configuration is never silently replaced.
+  mergeHooks(existing, '')
+  const document = object(existing)
+  if (document.hooks === undefined) return document
+  const groups = { ...object(document.hooks) }
+  for (const event of HOOK_EVENTS) {
+    if (!Array.isArray(groups[event])) continue
+    groups[event] = (groups[event] as unknown[]).flatMap(group => {
+      const item = object(group)
+      if (!Array.isArray(item.hooks)) return [group]
+      const hooks = item.hooks.filter(hook => object(hook).statusMessage !== MARKER)
+      if (hooks.length === item.hooks.length) return [group]
+      return hooks.length ? [{ ...item, hooks }] : []
+    })
+  }
+  return { ...document, hooks: groups }
+}
+
+export async function disableBridge(home: string, codex = 'codex'): Promise<void> {
+  const path = join(home, 'hooks.json')
+  const existing = await readJson(path)
+  const cleaned = existing === undefined ? undefined : removeObserverHooks(existing)
+  if (existing !== undefined && JSON.stringify(existing) !== JSON.stringify(cleaned)) {
+    await mkdir(bridgeRoot(home), { recursive: true })
+    await copyFile(path, join(bridgeRoot(home), `hooks-backup-${Date.now()}.json`))
+  }
+  await execute(codex, ['mcp', 'remove', 'pixel-pet'], { env: { ...process.env, CODEX_HOME: home }, windowsHide: true, timeout: 30_000 })
+  if (cleaned !== undefined && JSON.stringify(existing) !== JSON.stringify(cleaned)) await atomicJson(path, cleaned)
+}
+
 /** Installs only this package's runtime and merges hooks; does not alter hook trust. */
 export async function installBridge(home: string, packageRoot: string, codex = 'codex', nodeCommand = 'node'): Promise<{ hooks: string; runtime: string; backup?: string }> {
   const root = bridgeRoot(home)

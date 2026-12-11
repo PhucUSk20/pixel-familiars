@@ -108,7 +108,7 @@ Then start a new session. Your pet and your settings carry over. A setting the n
 
 ## Where it shows
 
-The pet draws with colored text cells, so it works in any terminal with 24-bit color, without kitty graphics. The Desktop app's Code tab shows it as SVG. The VS Code chat panel, `claude -p`, and cloud sessions don't show it. The HUD shows only in the terminal.
+The pet draws with colored text cells, so it works in any terminal with 24-bit color, without kitty graphics. The Desktop app's Code tab shows it as SVG. The VS Code chat panel, `claude -p`, and cloud sessions don't show it. The HUD shows only in the terminal. To follow Claude Code from the VS Code extension instead, use the Companion or Legendary Arena panel: see [CLAUDE-VSCODE.md](CLAUDE-VSCODE.md).
 
 ## Privacy and security
 

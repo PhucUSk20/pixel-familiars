@@ -1,3 +1,4 @@
+import {clickSummon} from './arena-ui-actions.mjs'
 import assert from 'node:assert/strict'
 export async function checkArceus(browser, url) {
   const page = await browser.newPage({ viewport: { width: 900, height: 420 } }), errors = []
@@ -13,7 +14,7 @@ export async function checkArceus(browser, url) {
     await page.evaluate(()=>{window.divineJoinChance(.9);window.creationAuto(false)})
     for(const skill of ['judgment','judgment','judgment','judgment']){
       const starts=await data()
-      await page.locator('#arena-summon').click()
+      await clickSummon(page,'#arena-summon')
       assert.equal(await page.locator('#arena-summon').isDisabled(),true)
       assert.equal(await page.locator('button[data-mode=play]').getAttribute('aria-pressed'),'true')
       await advance(900);const falling=await data();assert.ok(Number(falling.arceusY)<7)
@@ -32,11 +33,11 @@ export async function checkArceus(browser, url) {
       await advance(7100);assert.equal((await data()).arceusStage,'absent');assert.equal((await data()).state,'roam')
       assert.equal(await page.locator('#arena-summon').isEnabled(),true)
     }
-    await page.locator('button[data-mode=rest]').click();await page.locator('#arena-summon').click();await advance(3200)
+    await page.locator('button[data-mode=rest]').click();await clickSummon(page,'#arena-summon');await advance(3200)
     await page.setViewportSize({width:1600,height:180});await advance(100)
     const wide=await data();assert.equal(Number(wide.arceusX),Number(wide.worldWidth)/2)
     await page.locator('button[data-mode=rest]').click();assert.equal((await data()).arceusStage,'absent')
-    await page.locator('button[data-mode=duel]').click();await page.locator('#arena-summon').click()
+    await page.locator('button[data-mode=duel]').click();await clickSummon(page,'#arena-summon')
     assert.equal((await data()).mode,'play');assert.equal((await data()).arceusStage,'arrival')
     assert.deepEqual(errors,[])
     console.log('PASS: manual Arceus summon from Auto/Rest/Duel, disabled repeat, descending orbit of 18 plates, gentle nearby-only retreat, four blocked attacks, counter Judgment and bounded knockback, departure directly after Judgment, resize, departure and cancellation.')

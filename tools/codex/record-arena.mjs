@@ -1,3 +1,4 @@
+import {clickSummon} from './arena-ui-actions.mjs'
 import {checkPortalParadox} from './portal-paradox-smoke.mjs'
 import {checkRider} from './rider-smoke.mjs'
 import {checkAvian} from './avian-smoke.mjs'
@@ -68,19 +69,19 @@ try {
   await page.waitForFunction(() => document.querySelector('#arena')?.dataset.ready === 'true', undefined, { polling: 50 })
   const auto = process.argv.includes('--auto')
   if(necrozma||ultraBattle)await page.evaluate(()=>window.divineJoinChance(.9))
-  if(ultraBattle){await page.evaluate(()=>{window.creationScenario(true);window.creationChance(.9)});await page.locator('#arena-creation').click();await page.locator('#arena-celestial').click();for(let i=0;i<50;i++)await page.evaluate(i=>window.arenaTick(1000+i*100),i);await page.locator('#arena-ultra').click()}
-  if(galar){await page.evaluate(()=>window.divineJoinChance(.9));await page.locator('#arena-galar').click()}
-  if(kalos){await page.evaluate(()=>window.divineJoinChance(.9));await page.locator('#arena-kalos').click()}
-  if(unova){await page.evaluate(black=>{window.unovaScenario(!black);window.divineJoinChance(.9)},black);await page.locator('#arena-unova').click()}
-  if(necrozma)await page.locator('#arena-necrozma').click()
-  if(celestial)await page.locator('#arena-celestial').click()
+  if(ultraBattle){await page.evaluate(()=>{window.creationScenario(true);window.creationChance(.9)});await clickSummon(page,'#arena-creation');await clickSummon(page,'#arena-celestial');for(let i=0;i<50;i++)await page.evaluate(i=>window.arenaTick(1000+i*100),i);await clickSummon(page,'#arena-ultra')}
+  if(galar){await page.evaluate(()=>window.divineJoinChance(.9));await clickSummon(page,'#arena-galar')}
+  if(kalos){await page.evaluate(()=>window.divineJoinChance(.9));await clickSummon(page,'#arena-kalos')}
+  if(unova){await page.evaluate(black=>{window.unovaScenario(!black);window.divineJoinChance(.9)},black);await clickSummon(page,'#arena-unova')}
+  if(necrozma)await clickSummon(page,'#arena-necrozma')
+  if(celestial)await clickSummon(page,'#arena-celestial')
   if(aerial)await page.evaluate(()=>window.previewAerial(0))
-  if(creation){await page.evaluate(({trio,intervention})=>{window.creationScenario(trio);window.creationChance(trio&&!intervention?.9:0)},{trio,intervention});await page.locator('#arena-creation').click();await page.evaluate(()=>window.creationVariant('orb'))}
+  if(creation){await page.evaluate(({trio,intervention})=>{window.creationScenario(trio);window.creationChance(trio&&!intervention?.9:0)},{trio,intervention});await clickSummon(page,'#arena-creation');await page.evaluate(()=>window.creationVariant('orb'))}
   if(arceus)await page.evaluate(()=>window.previewArceus())
   if (!galar && !kalos && !unova && !auto && !arceus && !creation && !aerial && !celestial && !necrozma && !ultraBattle) await page.locator('button[data-mode="duel"]').click()
   const seen=new Set()
   for (let i = 0; i < (galar?475:kalos?460:unova?490:ultraBattle?(alliance?345:260):necrozma?675:celestial?225:aerial?435:creation ? (trio&&!intervention?260:460) : arceus ? 255 : auto ? 450 : 1800); i++) {
-    if(ultraBattle&&alliance&&i===90)await page.locator('#arena-summon').click()
+    if(ultraBattle&&alliance&&i===90)await clickSummon(page,'#arena-summon')
     if(aerial&&i===65)await page.evaluate(()=>window.previewAerial(1))
     if(aerial&&i===130)await page.evaluate(()=>window.previewAerial(2))
     if(aerial&&i===195)await page.evaluate(()=>window.previewAerial(4))

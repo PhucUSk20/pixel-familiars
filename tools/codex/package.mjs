@@ -6,6 +6,12 @@ import { randomUUID } from 'node:crypto'
 import { zipSync, strToU8 } from 'fflate'
 
 export const files = [
+  ['docs/RAYQUAZA-DESIGNS.md','docs/RAYQUAZA-DESIGNS.md'],
+  ...['SE','SW'].flatMap(direction=>[[`extensions/codex/mega-rayquaza-${direction}-128px-atlas.png`,`extensions/codex/mega-rayquaza-${direction}-128px-atlas.png`],[`docs/images/mega-rayquaza-${direction}-128px.gif`,`docs/images/mega-rayquaza-${direction}-128px.gif`]]),
+  ['docs/LIVING-WORLD.md','docs/LIVING-WORLD.md'],
+  ['docs/TOUCH-DESKTOP.md','docs/TOUCH-DESKTOP.md'],
+  ['docs/CLAUDE-VSCODE.md','docs/CLAUDE-VSCODE.md'],
+  ...['desktop-main.mjs','desktop-preload.cjs','desktop-renderer.js','desktop.html','desktop.css'].map(name=>[`dist/${name}`,`dist/${name}`]),
   ['docs/PORTAL-PARADOX.md','docs/PORTAL-PARADOX.md'],
   ...['portal-paradox-arrival', 'hoopa-portal-fists', 'eon-mist-ball', 'hoopa-dark-wave', 'koraidon-flamethrower', 'miraidon-electro-drift', 'eon-psychic-vortex'].map(name=>[`docs/images/${name}.png`,`docs/images/${name}.png`]),
   ...['hoopa-unbound', 'mega-latias', 'mega-latios', 'koraidon', 'miraidon'].flatMap(name=>[[`extensions/codex/${name}-128px-atlas.png`,`extensions/codex/${name}-128px-atlas.png`],[`docs/images/${name}-128px.gif`,`docs/images/${name}-128px.gif`]]),

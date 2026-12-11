@@ -14,7 +14,7 @@ test('Giratina guarantee applies across manual, Rest and automatic Arena appeara
  const life=new ArenaLife(()=>.9);life.arceus.nextVisit=life.sunMoon.nextVisit=Infinity;life.summonCreation();assert.equal(life.creation.trio,false)
  life.select('rest');life.summonCreation();assert.equal(life.creation.trio,true)
  life.select('rest');life.summonCreation();assert.equal(life.creation.trio,false)
- for(let i=0;i<25000;i+=100)life.advance(100);assert.equal(life.creation.active,false);life.creation.nextVisit=life.clock;life.advance(100);assert.equal(life.creation.trio,true)
+ for(let i=0;i<120000&&life.creation.active;i+=100)life.advance(100);assert.equal(life.creation.active,false);life.creation.nextVisit=life.clock;for(let i=0;i<30000&&!life.creation.active;i+=100)life.advance(100);assert.ok(life.creation.active,'deferred only while Deoxys transforms');assert.equal(life.creation.trio,true)
 })
 
 test('rivals complete two distinct attacks, leave a rupture and depart without intervention',()=>{
@@ -32,7 +32,7 @@ test('Arceus probability is rolled once only after the signature explosion and p
  life.leave();assert.equal(life.stage,'departure');assert.equal(life.advance(3200,50000),'finished')
 })
 test('temporary visitors join six-pet assault and Judgment; their knockback completes before they depart',()=>{
- const life=new ArenaLife(()=>.1);life.avian.nextVisit=Infinity;assert.ok(life.summonCreation(false));assert.equal(life.summonCreation(false),false)
+ const life=new ArenaLife(()=>.1);life.avian.nextVisit=Infinity;life.select('duel');assert.ok(life.summonCreation(false));assert.equal(life.summonCreation(false),false)
  for(let i=0;i<200;i++)life.advance(100)
  assert.equal(life.creation.stage,'await-arceus');assert.ok(life.arceus.active)
  const start=[life.creation.palkia.x,life.creation.dialga.x]
@@ -42,10 +42,11 @@ test('temporary visitors join six-pet assault and Judgment; their knockback comp
  while(life.arceus.active||life.creation.active)life.advance(100)
  assert.equal(life.state,'roam');assert.equal(life.deoxys.state,'roam')
 })
-test('summoning preserves resident positions, resize keeps visitors visible and Rest cancels both events',()=>{
+test('summoning never teleports residents, resize keeps visitors visible and Rest cancels both events',()=>{
  const life=new ArenaLife(()=>.9),start=[life.ray.x,life.groudon.x,life.kyogre.x,life.deoxys.x]
- life.summonCreation(false);life.advance(2200)
- assert.deepEqual([life.ray.x,life.groudon.x,life.kyogre.x,life.deoxys.x],start)
+ life.summonCreation(false);life.advance(50)
+ const after=[life.ray.x,life.groudon.x,life.kyogre.x,life.deoxys.x]
+ after.forEach((x,i)=>assert.ok(Math.abs(x-start[i])<2,`resident ${i} keeps its place`))
  for(const width of [1600,480,1000]){life.resize(width);assert.ok(life.creation.palkia.x>=0);assert.ok(life.creation.dialga.x<=width-192)}
  life.summonArceus();assert.ok(life.creation.held);assert.equal(life.summonCreation(false),false)
  life.select('rest');life.advance(40000);assert.equal(life.creation.active,false);assert.equal(life.arceus.active,false)

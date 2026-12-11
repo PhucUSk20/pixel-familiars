@@ -35,31 +35,38 @@ try {
     codeCommand = application
     cli('code', ['--version'], true)
   }
+  const withNative = process.argv.includes('--with-native')
   let codex
-  const platform = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform]
-  const architecture = { x64: 'x86_64', arm64: 'aarch64' }[process.arch]
-  const extension = cli('code', ['--locate-extension', 'openai.chatgpt'], true)
-  if (extension && platform && architecture) {
-    const bundled = join(extension, 'bin', `${platform}-${architecture}`, windows ? 'codex.exe' : 'codex')
-    if (existsSync(bundled)) codex = bundled
+  if (withNative) {
+    const platform = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform]
+    const architecture = { x64: 'x86_64', arm64: 'aarch64' }[process.arch]
+    const extension = cli('code', ['--locate-extension', 'openai.chatgpt'], true)
+    if (extension && platform && architecture) {
+      const bundled = join(extension, 'bin', `${platform}-${architecture}`, windows ? 'codex.exe' : 'codex')
+      if (existsSync(bundled)) codex = bundled
+    }
+    if (!codex) {
+      const candidates = run(windows ? 'where.exe' : 'which', ['codex'], true).split(/\r?\n/)
+      codex = candidates.find(path => !windows || /\.exe$/i.test(path))
+      if (!codex) throw new Error('Install the Codex extension in VS Code first; its bundled CLI could not be found.')
+    }
+    run(codex, ['--version'])
   }
-  if (!codex) {
-    const candidates = run(windows ? 'where.exe' : 'which', ['codex'], true).split(/\r?\n/)
-    codex = candidates.find(path => !windows || /\.exe$/i.test(path))
-    if (!codex) throw new Error('Install the Codex extension in VS Code first; its bundled CLI could not be found.')
-  }
-  run(codex, ['--version'])
   console.log('\nInstalling Pixel Familiars…')
   cli('npm', ['ci'])
   cli('npm', ['run', 'package'])
   cli('code', ['--install-extension', './dist/pixel-pet-codex.vsix', '--force'])
-  run(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'tools/codex/install.ts', '--codex', codex])
-  console.log('\nInstalled. Reload VS Code and open the Pixel Pet panel. Start a new Codex chat to load MCP tools.')
-  if (process.argv.includes('--no-review') || !process.stdin.isTTY) {
-    console.log('For native events, use Pixel Pet: Review Codex Hooks in VS Code. Log fallback works before trust.')
+  if (!withNative) {
+    console.log('Installed in panel-only mode. Reload VS Code and open Pixel Familiars. No hooks or MCP server were registered. Existing native integrations are preserved; use Pixel Pet: Disable Native Background Integration to remove an older installation.')
   } else {
-    console.log('For native events, enter /hooks below and review/trust the Pixel Pet observer entries. Log fallback works before trust.')
-    run(codex, ['-C', root])
+    run(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'tools/codex/install.ts', '--codex', codex])
+    console.log('\nInstalled. Reload VS Code and open the Pixel Pet panel. Start a new Codex chat to load MCP tools.')
+    if (process.argv.includes('--no-review') || !process.stdin.isTTY) {
+      console.log('For native events, use Pixel Pet: Review Codex Hooks in VS Code. Log fallback works before trust.')
+    } else {
+      console.log('For native events, enter /hooks below and review/trust the Pixel Pet observer entries. Log fallback works before trust.')
+      run(codex, ['-C', root])
+    }
   }
 } catch (error) {
   console.error(`\nPixel Pet installation: ${error.message}`)

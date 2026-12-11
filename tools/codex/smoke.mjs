@@ -9,6 +9,7 @@ import {checkUltra} from './ultra-smoke.mjs'
 import {checkNecrozma} from './necrozma-smoke.mjs'
 import {checkSunMoon} from './sun-moon-smoke.mjs'
 import {checkAerial} from './aerial-smoke.mjs'
+import {checkPanoramaArceus,checkPanoramaSkills} from './panorama-skills-smoke.mjs'
 import { checkCreation } from './creation-smoke.mjs'
 import { arceusFixtureBundle } from './arceus-fixture.mjs'
 import { checkArceus } from './arceus-smoke.mjs'
@@ -117,8 +118,14 @@ const vscode = {
 const manifest = JSON.parse(await readFile('package.json', 'utf8'))
 const context = { extension: { packageJSON: manifest }, extensionUri: { fsPath: root }, subscriptions, globalState: { get: key => state.get(key), update: async (key, value) => { state.set(key, value) } }, workspaceState: { get: key => workspaceState.get(key), update: async (key, value) => { workspaceState.set(key, value) } } }
 const host = { exports: {} }
+let claudeUsageRequests = 0
+const fixtureFetch = async url => {
+  assert.equal(url, 'https://api.anthropic.com/api/oauth/usage')
+  claudeUsageRequests++
+  return { ok: true, json: async () => ({ five_hour: { utilization: 68 }, seven_day: { utilization: 9 } }) }
+}
 const require = createRequire(import.meta.url)
-runInNewContext(await readFile('dist/extension.cjs', 'utf8'), { module: host, exports: host.exports, require: name => name === 'vscode' ? vscode : require(name), process, Buffer, console, setInterval, clearInterval, setTimeout, clearTimeout })
+runInNewContext(await readFile('dist/extension.cjs', 'utf8'), { module: host, exports: host.exports, require: name => name === 'vscode' ? vscode : require(name), process, Buffer, console, AbortController, fetch: fixtureFetch, setInterval, clearInterval, setTimeout, clearTimeout })
 host.exports.activate(context)
 const server = createServer(async (request, response) => {
   if (/^\/deoxys-(normal|attack|defense|speed)\.png$/.test(request.url)) { response.setHeader('Content-Type','image/png'); response.end(await readFile(`extensions/codex/${request.url.slice(1).replace('.png','-128px-atlas.png')}`)) }
@@ -134,6 +141,7 @@ const server = createServer(async (request, response) => {
   else if (request.url === '/gallery') { response.setHeader('Content-Type', 'text/html'); response.end('<!doctype html><style>body{background:#14171f;color:#ddd;display:grid;grid-template-columns:repeat(4,288px);gap:12px;font:16px monospace}p{text-align:center}canvas{background:#191c24}</style><script type="module" src="/gallery.js"></script>') }
   else if (request.url === '/webview.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(await readFile('dist/webview.js')) }
   else if (request.url === '/legendary.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(await readFile('dist/legendary.js')) }
+  else if (/^\/mega-rayquaza-(SE|SW)-128px-atlas\.png$/.test(request.url)) { response.setHeader('Content-Type','image/png'); response.end(await readFile('extensions/codex'+request.url)) }
   else if (request.url === '/legendary.png') { response.setHeader('Content-Type', 'image/png'); response.end(await readFile('extensions/codex/legendary-128px-atlas.png')) }
   else if (request.url === '/legendary') { response.setHeader('Content-Type', 'text/html'); response.end(legendaryMarkup) }
   else if (request.url === '/kyogre.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(await readFile('dist/kyogre.js')) }
@@ -154,11 +162,13 @@ const arenaView={visible:false,onDidChangeVisibility:handler=>{arenaVisibility=h
  try{await target.evaluate(data=>window.dispatchEvent(new MessageEvent('message',{data})),data);return true}
  catch(error){if(target.isClosed())return false;throw error}
 },cspSource: url, set options(value) {}, set html(value) { arenaMarkup = value }, asWebviewUri: uri => `${url}/${uri.fsPath.endsWith('.js') ? 'arena.js' : (uri.fsPath.includes('deoxys-')||uri.fsPath.includes('necrozma-')||/hoopa-unbound|mega-latias|mega-latios|koraidon|miraidon|mega-heatran|terapagos-stellar|calyrex|ho-oh|lugia|mewtwo|mega-mewtwo-x|mega-mewtwo-y|zacian-crowned|zamazenta-crowned|eternatus|eternatus-eternamax|xerneas|yveltal|zygarde-complete|mega-zygarde-complete|reshiram|zekrom|kyurem/.test(uri.fsPath)) ? uri.fsPath.split(/[\\/]/).pop().replace('-128px-atlas.png','.png') : uri.fsPath.includes('lunala') ? 'lunala.png' : uri.fsPath.includes('solgaleo') ? 'solgaleo.png' : uri.fsPath.includes('giratina') ? 'giratina.png' : uri.fsPath.includes('palkia') ? 'palkia.png' : uri.fsPath.includes('dialga') ? 'dialga.png' : uri.fsPath.includes('arceus') ? 'arceus.png' : uri.fsPath.includes('groudon') ? 'groudon.png' : uri.fsPath.includes('kyogre') ? 'kyogre.png' : 'legendary.png'}` } };arenaProvider.resolveWebviewView(arenaView)
+state.set('legendaryAppearance',{design:'classic',direction:'SE'})
 legendaryProvider.resolveWebviewView({ webview: {
+  onDidReceiveMessage:()=>disposable(),
   cspSource: url,
   set options(value) {},
   set html(value) { legendaryMarkup = value },
-  asWebviewUri: uri => `${url}/${uri.fsPath.endsWith('.png') ? 'legendary.png' : 'legendary.js'}`,
+  asWebviewUri: uri => `${url}/${uri.fsPath.includes('mega-rayquaza-')?uri.fsPath.split(/[\\/]/).pop():uri.fsPath.endsWith('.png') ? 'legendary.png' : 'legendary.js'}`,
 } })
 deoxysProvider.resolveWebviewView({ webview: { cspSource:url, set options(value){}, set html(value){deoxysMarkup=value}, asWebviewUri:uri=>`${url}/${uri.fsPath.endsWith('.png')?uri.fsPath.split(/[\\/]/).pop().replace('-128px-atlas.png','.png'):'deoxys.js'}` } })
 kyogreProvider.resolveWebviewView({ webview: { cspSource: url, set options(value) {}, set html(value) { kyogreMarkup = value }, asWebviewUri: uri => `${url}/${uri.fsPath.endsWith('.png') ? 'kyogre.png' : 'kyogre.js'}` } })
@@ -168,7 +178,8 @@ groudonProvider.resolveWebviewView({ webview: {
   set html(value) { groudonMarkup = value },
   asWebviewUri: uri => `${url}/${uri.fsPath.endsWith('.png') ? 'groudon.png' : 'groudon.js'}`,
 } })
-const companionView={ visible: true, onDidDispose: disposable, webview: {
+let companionVisibility
+const companionView={ visible: true, onDidChangeVisibility:handler=>{companionVisibility=handler;return disposable()}, onDidDispose: disposable, webview: {
   set html(value) { html = value },
   asWebviewUri: () => `${url}/webview.js`,
   onDidReceiveMessage: handler => { receive = handler; return disposable() },
@@ -184,6 +195,8 @@ try {
   browser = await chromium.launch({ executablePath, headless: true })
   await checkArena(browser, url)
   await checkAerial(browser,url)
+  await checkPanoramaSkills(browser,url)
+  await checkPanoramaArceus(browser,url)
   await checkPortalParadox(browser,url)
   await checkRider(browser,url)
   await checkAvian(browser,url)
@@ -376,7 +389,7 @@ try {
   await appendFile(log, record('event_msg', { type: 'task_started' }) + record('response_item', { type: 'function_call', call_id: 'test-call', name: 'read_file', arguments: '{"path":"private-name.ts"}' }) + record('event_msg', { type: 'token_count', info: { model_context_window: 100000, last_token_usage: { total_tokens: 25000 } }, rate_limits: { primary: { window_minutes: 300, used_percent: 20 } } }))
   await page.waitForFunction(() => document.querySelector('#hud').textContent.includes('75%'))
   // Arena receives the same real session usage even while the companion is hidden.
-  companionView.visible=false;arenaView.visible=true;arenaVisibility()
+  companionView.visible=false;companionVisibility();arenaView.visible=true;arenaVisibility()
   arenaLivePage=await browser.newPage({viewport:{width:720,height:340}})
   await arenaLivePage.exposeFunction('arenaHostBridge',message=>arenaReceive(message))
   await arenaLivePage.addInitScript(()=>{window.acquireVsCodeApi=()=>({postMessage:message=>window.arenaHostBridge(message)})})
@@ -384,10 +397,35 @@ try {
   await arenaLivePage.waitForFunction(()=>document.querySelector('.quota[data-key=hp] output').textContent==='75%')
   const arenaResetAt=Math.floor(Date.now()/1000)
   await appendFile(log,record('event_msg',{type:'token_count',info:{model_context_window:100000,last_token_usage:{total_tokens:25000}},rate_limits:{primary:{window_minutes:300,used_percent:20,resets_at:arenaResetAt+7200},secondary:{window_minutes:10080,used_percent:37,resets_at:arenaResetAt+3*86400}}}))
-  await arenaLivePage.waitForFunction(()=>document.querySelector('.quota[data-key=st] output').textContent==='63%')
-  assert.deepEqual(await arenaLivePage.locator('#arena-hud output').allTextContents(),['75%','80%','63%'])
+  await arenaLivePage.waitForFunction(()=>document.querySelector('[data-provider=codex] .quota[data-key=st] output').textContent==='63%')
+  assert.deepEqual(await arenaLivePage.locator('#arena-hud output').allTextContents(),['80%','63%','\u2014','\u2014','75%'])
+  const claudeHome = join(directory, 'claude')
+  const claudeProject = join(claudeHome, 'projects', root.replace(/[^a-zA-Z0-9]/g, '-'))
+  await mkdir(claudeProject, { recursive: true })
+  await writeFile(join(claudeHome, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-token' } }))
+  await writeFile(join(claudeProject, 'fixture.jsonl'), JSON.stringify({ type:'assistant', timestamp:new Date().toISOString(), cwd:root, entrypoint:'vscode', sessionId:'fixture-claude', message:{ id:'first', model:'claude-sonnet', usage:{input_tokens:120000}, stop_reason:'end_turn' } })+'\n')
+  Object.assign(options, { assistant:'claude', claudeHome, claudeRateLimits:true })
+  provider.settingsChanged()
+  await arenaLivePage.waitForFunction(()=>document.querySelector('[data-provider=claude] .quota[data-key=st] output').textContent==='91%')
+  assert.deepEqual(await arenaLivePage.locator('#arena-hud output').allTextContents(),['80%','63%','32%','91%','40%'])
+  assert.match(await arenaLivePage.locator('header').textContent(),/Claude Code/)
+  assert.equal(claudeUsageRequests,1,'Both quotas coexist while Claude polling shares the same cache')
   await arenaLivePage.screenshot({path:'dist/arena-live-usage.png'})
-  arenaView.visible=false;arenaVisibility();const closedArenaPage=arenaLivePage;arenaLivePage=undefined;await closedArenaPage.close();companionView.visible=true
+  // Wide, short bottom panels keep every reset countdown beside its quota.
+  await arenaLivePage.setViewportSize({width:1600,height:260})
+  await arenaLivePage.waitForTimeout(400)
+  const wideResets=await arenaLivePage.locator('#arena-hud .quota-provider .reset').evaluateAll(nodes=>nodes.map(node=>({text:node.textContent,visible:node.getBoundingClientRect().width>0})))
+  assert.ok(wideResets.filter(reset=>reset.text).length>=2,'fixture usage provides reset times')
+  assert.ok(wideResets.every(reset=>!reset.text||reset.visible),'wide panorama shows every known reset countdown')
+  await arenaLivePage.screenshot({path:'dist/arena-panorama.png'})
+  // Very short bottom panels (about 85px of stage) still draw pets at a readable size.
+  await arenaLivePage.setViewportSize({width:1568,height:178})
+  await arenaLivePage.waitForTimeout(600)
+  await arenaLivePage.screenshot({path:'dist/arena-panorama-short.png'})
+  await arenaLivePage.setViewportSize({width:720,height:340})
+  await rm(join(claudeProject, 'fixture.jsonl'))
+  options.assistant='auto';options.claudeRateLimits=false;provider.settingsChanged()
+  arenaView.visible=false;arenaVisibility();const closedArenaPage=arenaLivePage;arenaLivePage=undefined;await closedArenaPage.close();companionView.visible=true;companionVisibility()
 
   await page.waitForFunction(() => /reading|turning|skimming/.test(document.querySelector('#status').textContent))
   await page.click('#mini-feed')

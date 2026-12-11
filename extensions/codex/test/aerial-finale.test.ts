@@ -19,9 +19,9 @@ test('normal aerial staging separates Rayquaza from Kyogre in narrow and wide wo
  for(const width of [480,1200]){const life=new ArenaLife(()=>.9);life.resize(width);assert.ok(Math.abs(life.airDuel.rayX+96-(life.duelKyogreX+128))>65)}
 })
 
-test('automatic visitor timers cannot interrupt an autonomous aerial finale',()=>{
- const life=new ArenaLife(()=>.9);life.sunMoon.nextVisit=life.creation.nextVisit=life.arceus.nextVisit=Infinity
- for(let t=0;t<300000&&!life.residentDuel;t+=50)life.advance(50)
+test('automatic visitor timers cannot interrupt the resident aerial duel',()=>{
+ const life=new ArenaLife(()=>.9);life.select('duel')
+ for(let t=0;t<30000;t+=50)life.advance(50)
  assert.ok(life.residentDuel);life.creation.nextVisit=life.arceus.nextVisit=life.clock
  life.advance(1000);assert.equal(life.creation.active,false);assert.equal(life.arceus.active,false)
 })

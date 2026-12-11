@@ -8,7 +8,7 @@ import { build } from 'esbuild'
 import { sanitizeHook, writeHook, eventPath, atomicJson, bridgeRoot } from '../bridge'
 import { SessionTail } from '../sessions'
 import { SessionReducer, toolFailed } from '../protocol'
-import { mergeHooks, installBridge, hookCommands } from '../install'
+import { mergeHooks, installBridge, hookCommands, removeObserverHooks, disableBridge } from '../install'
 
 const now = Date.now()
 const event = (event: string, extra: Record<string, unknown> = {}, time = now) => ({ type: 'pixel_pet_hook', timestamp: new Date(time).toISOString(), payload: { event, ...extra } })
@@ -148,5 +148,31 @@ test('failed MCP registration does not change existing hooks or report a complet
     await assert.rejects(() => installBridge(home, packageRoot, join(home, 'missing-codex'), process.execPath), { code: 'ENOENT' })
     assert.equal(await readFile(path, 'utf8'), before)
     await assert.rejects(() => readFile(join(bridgeRoot(home), 'installation.json')), { code: 'ENOENT' })
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+
+test('disabling native integration removes only owned hooks and preserves other settings', () => {
+  const unrelated = { type: 'command', command: 'keep-me', statusMessage: 'Other observer' }
+  const original = { custom: true, hooks: { PreToolUse: [{ matcher: '*', hooks: [unrelated] }], CustomEvent: [{ hooks: [unrelated] }] } }
+  const installed = mergeHooks(original, 'pixel-hook')
+  const cleaned = removeObserverHooks(installed)
+  assert.deepEqual(cleaned.hooks && (cleaned.hooks as Record<string, unknown>).PreToolUse, original.hooks.PreToolUse)
+  assert.deepEqual((cleaned.hooks as Record<string, unknown>).CustomEvent, original.hooks.CustomEvent)
+  assert.equal(cleaned.custom, true)
+  assert.ok(!JSON.stringify(cleaned).includes('Pixel Pet observer'))
+  assert.ok(JSON.stringify(installed).includes('Pixel Pet observer'))
+  assert.throws(() => removeObserverHooks({ hooks: { PreToolUse: 'invalid' } }))
+  assert.deepEqual(removeObserverHooks({ custom: true }), { custom: true })
+  assert.deepEqual(removeObserverHooks({ hooks: { PreToolUse: [{ hooks: [] }] } }), { hooks: { PreToolUse: [{ hooks: [] }] } })
+})
+
+test('failed MCP removal leaves hook configuration intact', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'pixel-disable-'))
+  try {
+    const original = mergeHooks({ custom: true }, 'pixel-hook')
+    await atomicJson(join(home, 'hooks.json'), original)
+    await assert.rejects(() => disableBridge(home, join(home, 'missing-codex')), { code: 'ENOENT' })
+    assert.deepEqual(JSON.parse(await readFile(join(home, 'hooks.json'), 'utf8')), original)
   } finally { await rm(home, { recursive: true, force: true }) }
 })

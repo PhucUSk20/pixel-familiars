@@ -2,7 +2,9 @@ import type { ToolMode } from '../../plugins/pixel-pet/hooks/status'
 import { commandCheck, commandText, type CommandCheck } from './checks'
 import { executionMetadata, polledProcess, processHandle } from './execution'
 
-export type Usage = { hp?: number; mp?: number; st?: number; mpReset?: number; stReset?: number }
+export type Usage = { hp?: number; mp?: number; st?: number; mpReset?: number; stReset?: number; label?: string }
+/** What the observed assistant reported about itself; numbers and names only. */
+export type AssistantInfo = { name: string; model?: string; contextTokens?: number; contextWindow?: number; outputTokens: number; turns: number; toolCalls: number; title?: string; version?: string; entrypoint?: string }
 export type ToolState = { id: string; mode: ToolMode; target: string; since: number; doneAt?: number; failed?: boolean; cancelled?: boolean; wrapper?: boolean; awaitingResult?: boolean; source: 'call' | 'item' | 'process' }
 export const TOOL_DEPARTURE_MS = 2200
 export type Snapshot = {
@@ -27,6 +29,7 @@ export type Snapshot = {
   hookAt?: number
   compacting?: boolean
   awaitingApproval?: boolean
+  assistant?: AssistantInfo
   usage: Usage
 }
 export type Preferences = { speed: string; sleepAfter: number; hud: boolean; targets: boolean; minis?: boolean; statusLine?: boolean }

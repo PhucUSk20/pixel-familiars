@@ -6,6 +6,7 @@ const px=(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,c:str
 function ring(ctx:CanvasRenderingContext2D,x:number,y:number,r:number,c:string,flat=1,turn=0):void {for(let i=0;i<64;i++){const a=i*Math.PI/32+turn;px(ctx,x+Math.cos(a)*r,y+Math.sin(a)*r*flat,2,2,c)}}
 function orb(ctx:CanvasRenderingContext2D,x:number,y:number,r:number,c:string):void {for(let dy=-r;dy<=r;dy++) {const w=Math.floor(Math.sqrt(r*r-dy*dy));px(ctx,x-w,y+dy,w*2+1,1,c)}ring(ctx,x,y,r+2,'#fff3da');px(ctx,x-r/3,y-r/3,Math.max(2,r/2),Math.max(2,r/2),'#fff')}
 export class DeoxysRenderer {
+  bodyPainter?: (ctx:CanvasRenderingContext2D,sprite:HTMLCanvasElement)=>void
   private shot=new AimedShot()
   get projectile():AimedShot {return this.shot}
   private textures:DeoxysTexture[]=[]
@@ -50,7 +51,7 @@ export class DeoxysRenderer {
     if(original) {const frame=Math.floor(life.clock/50)%160;spriteCtx.drawImage(this.images[index],frame%16*128,Math.floor(frame/16)*128,128,128,32,24,128,128)}
     else spriteCtx.putImageData(new ImageData(this.textures[index].render(pose),192,192),0,0)
     const scale=presentation.scale??1,opacity=presentation.opacity??1
-    const drawBody=()=>{ctx.save();ctx.globalAlpha*=opacity;ctx.translate(Math.round(x+96),Math.round(y+96));ctx.scale(presentation.flip?-scale:scale,scale);ctx.drawImage(this.sprite,-96,-96);ctx.restore()}
+    const drawBody=()=>{ctx.save();ctx.globalAlpha*=opacity;ctx.translate(Math.round(x+96),Math.round(y+96));ctx.scale(presentation.flip?-scale:scale,scale);if(this.bodyPainter)this.bodyPainter(ctx,this.sprite);else ctx.drawImage(this.sprite,-96,-96);ctx.restore()}
     if(life.action==='skill'&&life.form==='speed') for(let i=4;i>0;i--){ctx.save();ctx.globalAlpha=.08+(4-i)*.035;ctx.drawImage(this.sprite,Math.round(x+96-96*scale-i*pose.x*.5),Math.round(y+96-96*scale+i*3),192*scale,192*scale);ctx.restore()}
     drawBody()
     if(contact>0){ctx.save();ctx.globalAlpha=contact*.55;ctx.globalCompositeOperation='screen';drawBody();ctx.restore()}

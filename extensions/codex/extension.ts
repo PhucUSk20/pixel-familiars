@@ -5,10 +5,10 @@ import { homedir } from 'node:os'
 import { join, isAbsolute, resolve, relative } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { readTheme } from '../../plugins/pixel-pet/hooks/theme'
-import { discoverSessions, SessionTail, type Session } from './sessions'
+import { CodexQuotaTail, discoverSessions, SessionTail, type Session } from './sessions'
 import { emptySnapshot, object, combineActivity, type Preferences, type Usage } from './protocol'
 import { bridgeRoot, eventPath, atomicJson, storedTheme, saveTheme, readJson } from './bridge'
-import { installBridge } from './install'
+import { installBridge, disableBridge } from './install'
 import { bundledTheme, meadowTheme, upgradeMeadow } from './scene-theme'
 import { ProjectMonitor } from './project'
 import { RESPONSIVE_CSS } from './layout'
@@ -18,9 +18,16 @@ import { Groudon } from './groudon'
 import { Arena } from './arena'
 import { Kyogre } from './kyogre'
 import { Deoxys } from './deoxys'
+import { ClaudeReducer, describeAssistant, discoverClaudeSessions } from './claude'
+import { ClaudeLimits } from './claude-usage'
+import { arenaHudState, type ArenaUsage } from './arena-hud'
 
 const config = () => vscode.workspace.getConfiguration('pixelPet')
 const home = () => config().get<string>('codexHome') || process.env.CODEX_HOME || join(homedir(), '.codex')
+const claudeHome = () => config().get<string>('claudeHome') || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+type AssistantChoice = 'auto' | 'codex' | 'claude'
+const assistantChoice = (): AssistantChoice => { const value = config().get<string>('assistant', 'auto'); return value === 'codex' || value === 'claude' ? value : 'auto' }
+const kindName = (session?: Session) => session?.kind === 'claude' ? 'Claude Code' : 'Codex'
 const codexExecutable = () => {
   const extension = vscode.extensions.getExtension('openai.chatgpt')
   const platform = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux'
@@ -32,19 +39,60 @@ const preferences = (): Preferences => ({ speed: config().get('speed', 'normal')
 class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   private view?: vscode.WebviewView
   private arenaVisible=false
-  private observedUsage:Usage={}
-  private usageListeners=new Set<(usage:Usage)=>void>()
-  observeUsage(listener:(usage:Usage)=>void):vscode.Disposable {
-    this.usageListeners.add(listener);listener({...this.observedUsage})
-    return {dispose:()=>{this.usageListeners.delete(listener)}}
+  private observedUsage = arenaHudState(undefined)
+  private usageListeners = new Set<(usage: ArenaUsage) => void>()
+  private arenaCodex?: Session
+  private arenaCodexTail?: CodexQuotaTail
+
+  observeUsage(listener: (usage: ArenaUsage) => void): vscode.Disposable {
+    this.usageListeners.add(listener)
+    listener(this.observedUsage)
+    return { dispose: () => this.usageListeners.delete(listener) }
   }
-  setArenaVisible(visible:boolean):void {this.arenaVisible=visible;if(visible)void this.poll(true)}
-  private publishUsage(usage:Usage):void {this.observedUsage={...usage};for(const listener of this.usageListeners)listener({...usage})}
+
+  setArenaVisible(visible: boolean): void {
+    if (this.arenaVisible === visible) return
+    this.arenaVisible = visible
+    this.nextScan = 0
+    if (!visible) this.clearArenaUsage()
+    this.updateVisibility()
+  }
+
+  private clearArenaUsage(): void {
+    this.arenaCodex = undefined
+    this.arenaCodexTail = undefined
+    this.observedUsage = arenaHudState(undefined)
+    for (const listener of this.usageListeners) listener(this.observedUsage)
+  }
+
+  private async updateArenaUsage(active: Usage): Promise<void> {
+    if (!this.arenaVisible || this.disposed) return
+    const claudeEnabled = config().get('claudeRateLimits', false)
+    const claude = claudeEnabled ? this.claudeLimits.current() : {}
+    let codex: Usage = {}
+    const session = this.arenaCodex
+    if (session) {
+      try {
+        if (this.arenaCodexTail?.path !== session.path) this.arenaCodexTail = new CodexQuotaTail(session.path)
+        const usage = await this.arenaCodexTail.poll()
+        if (this.arenaCodex === session) codex = usage
+      } catch (error) {
+        if (object(error).code !== 'ENOENT') this.reportOnce('Spark Arena could not read the latest Codex usage.')
+      }
+    }
+    if (!this.arenaVisible || this.disposed) return
+    const usage = arenaHudState({ active, codex, claude, claudeEnabled })
+    this.observedUsage = usage
+    for (const listener of this.usageListeners) listener(usage)
+  }
 
   private sessions: Session[] = []
+  private followed?: Session
   private tail?: SessionTail
   private hookTail?: SessionTail
   private subagents = new SubagentObserver()
+  private claudeLimits = new ClaudeLimits(claudeHome, message => this.reportOnce(message))
+  private lastReport = ''
   private bridgeWatcher?: FSWatcher
   private eventsWatcher?: FSWatcher
   private wakeTimer?: ReturnType<typeof setTimeout>
@@ -59,29 +107,58 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   private demo = false
   private error = ''
   private themeError = ''
-  private timer: ReturnType<typeof setInterval>
-  private project: ProjectMonitor
-  constructor(private context: vscode.ExtensionContext, private output: vscode.OutputChannel) {
-    this.project = new ProjectMonitor(state => { void this.view?.webview.postMessage({ type: 'project', state }) }, error => this.report(error))
-    this.timer = setInterval(() => { void this.poll() }, 250)
-    void this.prepareBridge().catch(e => this.report(e))
+  private timer?: ReturnType<typeof setInterval>
+  private project?: ProjectMonitor
+  private bridgeGeneration = 0
+  get observing(): boolean { return Boolean(this.timer) }
+  constructor(private context: vscode.ExtensionContext, private output: vscode.OutputChannel) {}
+
+  private updateVisibility(): void {
+    if (this.disposed) return
+    if (this.view?.visible) {
+      this.project ??= new ProjectMonitor(state => { void this.view?.webview.postMessage({ type: 'project', state }) }, error => this.report(error))
+    } else {
+      this.project?.dispose(); this.project = undefined
+    }
+    if (this.view?.visible || this.arenaVisible) {
+      if (this.timer) return
+      this.nextScan = 0
+      this.timer = setInterval(() => { void this.poll() }, 250)
+      void this.prepareBridge().then(() => this.poll()).catch(e => this.report(e))
+    } else this.stopObserving()
+  }
+
+  private stopObserving(): void {
+    ++this.bridgeGeneration
+    clearInterval(this.timer); this.timer = undefined
+    clearTimeout(this.wakeTimer); this.wakeTimer = undefined
+    this.bridgeWatcher?.close(); this.bridgeWatcher = undefined
+    this.eventsWatcher?.close(); this.eventsWatcher = undefined
+    this.project?.dispose(); this.project = undefined
   }
 
   private async prepareBridge(): Promise<void> {
-    const directory = bridgeRoot(home())
+    if (!this.timer || this.disposed) return
+    const generation = ++this.bridgeGeneration
+    const observedHome = home()
+    const directory = bridgeRoot(observedHome)
+    const current = () => !this.disposed && Boolean(this.timer) && generation === this.bridgeGeneration
     await atomicJson(join(directory, 'preferences.json'), { targets: preferences().targets })
-    if (this.disposed) return
+    if (!current()) return
     this.bridgeWatcher?.close(); this.eventsWatcher?.close()
-    this.observedHome = home()
+    this.observedHome = observedHome
     const wake = () => {
+      if (!current()) return
       clearTimeout(this.wakeTimer)
-      this.wakeTimer = setTimeout(() => { void this.syncSavedTheme().then(() => this.poll()).catch(e => this.report(e)) }, 25)
+      this.wakeTimer = setTimeout(() => { if (current()) void this.syncSavedTheme().then(() => this.poll()).catch(e => this.report(e)) }, 25)
     }
     this.bridgeWatcher = watch(directory, (_event, name) => { if (name === 'theme.json') wake() })
+    this.bridgeWatcher.on('error', e => this.report(e))
     // The events directory is created once; no transcript or recursive filesystem watch is needed.
     await atomicJson(join(directory, 'events', '.ready.json'), {})
-    if (!this.disposed) this.eventsWatcher = watch(join(directory, 'events'), (_event, name) => { if (name?.endsWith('.jsonl')) wake() })
-    this.bridgeWatcher.on('error', e => this.report(e)); this.eventsWatcher?.on('error', e => this.report(e))
+    if (!current()) return
+    this.eventsWatcher = watch(join(directory, 'events'), (_event, name) => { if (name?.endsWith('.jsonl')) wake() })
+    this.eventsWatcher.on('error', e => this.report(e))
     await this.syncSavedTheme()
   }
 
@@ -100,6 +177,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view
+    this.updateVisibility()
     view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist')] }
     const script = view.webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webview.js'))
     const nonce = randomBytes(16).toString('hex')
@@ -107,14 +185,14 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     const version = typeof installedVersion === 'string' && /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/.test(installedVersion) ? installedVersion : 'unknown'
     view.webview.html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}';"><style nonce="${nonce}">
       body{font-family:var(--vscode-font-family,system-ui,sans-serif);color:var(--vscode-foreground,#ddd);background:var(--vscode-editor-background,#1e1e1e);padding:16px;margin:0}header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h2{font-size:14px;margin:0;flex:1}button{background:var(--vscode-button-secondaryBackground,#333);color:var(--vscode-button-secondaryForeground,#eee);border:0;padding:6px 10px;cursor:pointer;border-radius:4px}button:focus-visible{outline:2px solid var(--vscode-focusBorder,#5aa9ff)}#stage{width:100%;height:130px;image-rendering:pixelated}#status{font-size:13px;min-height:20px}#connection,#activity{font-size:11px;opacity:.7;margin:8px 0;overflow-wrap:anywhere}#hud{border:2px solid #5aa9ff;padding:4px 10px;max-width:520px}.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:7px 0}.bar label{min-width:48px;white-space:pre;font-family:monospace}.bar canvas{image-rendering:pixelated}.bar span{font-size:12px}footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-      #task-minis{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;font-size:11px}.task-badge{border:1px solid #555;border-radius:4px;padding:3px 6px;overflow-wrap:anywhere}.task-badge[data-state=running]{color:#9fd7ff}.task-badge[data-state=finished]{color:#8add97}.task-badge[data-state=failed]{color:#ff8585}#scene-stage{position:relative;overflow:hidden}#stage{display:block}#mini-stage{position:absolute;touch-action:none;cursor:grab;border-radius:4px}#mini-stage:active{cursor:grabbing}#mini-stage:focus-visible{outline:2px solid var(--vscode-focusBorder,#5aa9ff);background:#5aa9ff18}#mini-pet{margin-top:12px;border-top:1px solid var(--vscode-panel-border,#444);padding-top:10px}#mini-pet summary{cursor:pointer;font-size:12px}#mini-bubble{font-size:12px;min-height:32px;margin:8px 0;overflow-wrap:anywhere}#mini-review{max-width:100%;text-align:left;overflow-wrap:anywhere}#extension-version{font-size:11px;opacity:.65;margin-top:14px;overflow-wrap:anywhere}.mini-actions{display:flex;gap:8px;flex-wrap:wrap}${RESPONSIVE_CSS}</style></head><body><header><h2>Pixel Pet · Codex</h2><button id="session">Session</button></header><div id="connection" role="status">Connecting…</div><main id="overview"><div id="scene-stage"><canvas id="stage" aria-label="AI pixel pet with your Mini companion"></canvas><div id="mini-stage" tabindex="0" role="button" title="Mini project: click or drag" aria-label="Mini project: click to inspect results, drag or use arrow keys to move"></div></div><div id="status"></div><div id="activity" role="status"></div><div id="task-minis" aria-label="Observed tool minis"></div><div id="hud" role="group" aria-label="Context and usage quotas"></div></main><section id="worker-result" hidden aria-live="polite"><strong id="worker-result-title"></strong><p id="worker-result-text"></p><button id="worker-result-problems">Open project problems</button> <button id="worker-result-close">Close</button></section><details id="mini-pet" open><summary>Mini project · Local</summary><button id="mini-review" title="Inspect project problems or checks"><span id="mini-project">Watching project automatically</span></button><div id="mini-bubble" role="status">Mini watches project results automatically. Click to inspect.</div><div class="mini-actions"><button id="mini-feed">Feed</button><button id="mini-play">Play</button><button id="mini-sleep">Rest</button></div></details><footer><button id="pet">Pet</button><button id="scene">Scene</button><button id="theme">Import theme</button><button id="preview">Preview</button><button id="reset">Reset</button><button id="demo">Demo</button></footer><div id="extension-version" role="note">Pixel Pet · Extension v${version}</div><script nonce="${nonce}" src="${script}"></script></body></html>`
+      #task-minis{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;font-size:11px}.task-badge{border:1px solid #555;border-radius:4px;padding:3px 6px;overflow-wrap:anywhere}.task-badge[data-state=running]{color:#9fd7ff}.task-badge[data-state=finished]{color:#8add97}.task-badge[data-state=failed]{color:#ff8585}#scene-stage{position:relative;overflow:hidden}#stage{display:block}#mini-stage{position:absolute;touch-action:none;cursor:grab;border-radius:4px}#mini-stage:active{cursor:grabbing}#mini-stage:focus-visible{outline:2px solid var(--vscode-focusBorder,#5aa9ff);background:#5aa9ff18}#mini-pet{margin-top:12px;border-top:1px solid var(--vscode-panel-border,#444);padding-top:10px}#mini-pet summary{cursor:pointer;font-size:12px}#mini-bubble{font-size:12px;min-height:32px;margin:8px 0;overflow-wrap:anywhere}#mini-review{max-width:100%;text-align:left;overflow-wrap:anywhere}#extension-version{font-size:11px;opacity:.65;margin-top:14px;overflow-wrap:anywhere}.mini-actions{display:flex;gap:8px;flex-wrap:wrap}${RESPONSIVE_CSS}</style></head><body><header><h2>Pixel Pet · AI</h2><button id="session">Session</button></header><div id="connection" role="status">Connecting…</div><main id="overview"><div id="scene-stage"><canvas id="stage" aria-label="AI pixel pet with your Mini companion"></canvas><div id="mini-stage" tabindex="0" role="button" title="Mini project: click or drag" aria-label="Mini project: click to inspect results, drag or use arrow keys to move"></div></div><div id="status"></div><div id="activity" role="status"></div><div id="task-minis" aria-label="Observed tool minis"></div><div id="hud" role="group" aria-label="Context and usage quotas"></div></main><section id="worker-result" hidden aria-live="polite"><strong id="worker-result-title"></strong><p id="worker-result-text"></p><button id="worker-result-problems">Open project problems</button> <button id="worker-result-close">Close</button></section><details id="mini-pet" open><summary>Mini project · Local</summary><button id="mini-review" title="Inspect project problems or checks"><span id="mini-project">Watching project automatically</span></button><div id="mini-bubble" role="status">Mini watches project results automatically. Click to inspect.</div><div class="mini-actions"><button id="mini-feed">Feed</button><button id="mini-play">Play</button><button id="mini-sleep">Rest</button></div></details><footer><button id="pet">Pet</button><button id="scene">Scene</button><button id="theme">Import theme</button><button id="preview">Preview</button><button id="reset">Reset</button><button id="demo">Demo</button></footer><div id="extension-version" role="note">Pixel Pet · Extension v${version}</div><script nonce="${nonce}" src="${script}"></script></body></html>`
     this.context.subscriptions.push(view.webview.onDidReceiveMessage((message: unknown) => {
       const action = object(message).type
       if (action === 'ready') {
-        void view.webview.postMessage({ type: 'project', state: this.project.state() })
+        if (this.project) void view.webview.postMessage({ type: 'project', state: this.project.state() })
         void this.reloadTheme().then(() => this.poll(true)).catch(e => this.report(e))
       }
-      if (action === 'projectInspect') void this.project.inspect().catch(e => this.report(e))
+      if (action === 'projectInspect') void this.project?.inspect().catch(e => this.report(e))
       if (action === 'session') void vscode.commands.executeCommand('pixelPet.selectSession')
       if (action === 'theme') void vscode.commands.executeCommand('pixelPet.importTheme')
       if (action === 'pet') void this.selectPet()
@@ -123,7 +201,9 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
       if (action === 'demo') this.toggleDemo()
       if (action === 'preview') void this.openPreview()
     }))
-    this.context.subscriptions.push(view.onDidDispose(() => { if (this.view === view) this.view = undefined }))
+    this.context.subscriptions.push(view.onDidChangeVisibility(() => this.updateVisibility()), view.onDidDispose(() => {
+      if (this.view === view) { this.view = undefined; this.updateVisibility() }
+    }))
   }
 
   async reloadTheme(): Promise<void> {
@@ -157,23 +237,49 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
 
   private async scan(): Promise<void> {
     const roots = vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? []
-    this.sessions = roots.length ? await discoverSessions(home(), roots, config().get('includeCli', false)) : []
+    const choice = assistantChoice()
+    const includeCli = config().get('includeCli', false)
+    let codex: Session[] = []
+    if (roots.length && (choice !== 'claude' || this.arenaVisible)) {
+      try { codex = (await discoverSessions(home(), roots, includeCli)).map(session => ({ ...session, kind: 'codex' as const })) }
+      // In auto mode a machine without Codex still follows Claude Code.
+      catch (error) {
+        if (choice !== 'claude' && (choice === 'codex' || object(error).code !== 'ENOENT')) throw error
+        if (choice === 'claude' && object(error).code !== 'ENOENT') this.reportOnce('Spark Arena could not find Codex usage logs.')
+      }
+    }
+    if (this.arenaVisible) this.arenaCodex = codex[0]
+    const claude = roots.length && choice !== 'codex' ? await discoverClaudeSessions(claudeHome(), roots, includeCli) : []
+    this.sessions = [...(choice === 'claude' ? [] : codex), ...claude].sort((a, b) => b.modified - a.modified)
     const selected = this.pinned ? this.sessions.find(s => s.path === this.pinned) : this.sessions[0]
     // A pinned older session remains selected even if it falls outside the discovery window.
-    if (selected && this.tail?.path !== selected.path) { this.tail = new SessionTail(selected.path); this.hookTail = new SessionTail(eventPath(home(), selected.id)) }
-    if (!selected && !this.pinned) { this.tail = undefined; this.hookTail = undefined }
+    if (selected && this.tail?.path !== selected.path) this.follow(selected)
+    if (!selected && !this.pinned) { this.tail = undefined; this.hookTail = undefined; this.followed = undefined }
+  }
+
+  private follow(session: Session): void {
+    this.followed = session
+    if (session.kind === 'claude') {
+      this.tail = new SessionTail(session.path, () => new ClaudeReducer(config().get<number>('claudeContextWindow', 0)))
+      this.hookTail = undefined // The transcript already carries tool, subagent and turn lifecycles.
+    } else {
+      this.tail = new SessionTail(session.path)
+      this.hookTail = new SessionTail(eventPath(home(), session.id))
+    }
   }
 
   async poll(force = false): Promise<void> {
     if (this.busy || this.disposed || !vscode.workspace.isTrusted) return
-    if (!force && !this.view?.visible && !this.arenaVisible) return
+    if (!this.view?.visible && !this.arenaVisible) return
     this.busy = true
+    let arenaActive: Usage = {}
     try {
       if (Date.now() >= this.nextScan || force) { await this.scan(); this.nextScan = Date.now() + 2000 }
       const logged = this.tail ? await this.tail.poll() : emptySnapshot()
-      this.project.observe(logged)
+      this.project?.observe(logged)
       let snapshot = logged
-      let source = 'Log fallback'
+      const claude = this.followed?.kind === 'claude'
+      let source = claude ? 'Transcript' : 'Log fallback'
       if (this.hookTail) {
         try {
           const hooked = await this.hookTail.poll()
@@ -184,34 +290,39 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
           }
         } catch (error) { if (object(error).code !== 'ENOENT') this.report(error) }
       }
-      snapshot = await this.subagents.poll(home(), vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? [], snapshot)
+      if (!claude) snapshot = await this.subagents.poll(home(), vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? [], snapshot)
       this.error = ''
-      this.publishUsage(snapshot.usage)
+      // Transcripts carry no 5-hour or weekly limits; the opt-in reader supplies MP and ST.
+      if (claude && config().get('claudeRateLimits', false)) snapshot.usage = { ...snapshot.usage, ...this.claudeLimits.current() }
+      const summary = describeAssistant(snapshot.assistant)
+      arenaActive = { hp: snapshot.usage.hp, label: this.tail ? summary || kindName(this.followed) : undefined }
       if (!preferences().targets) snapshot.target = ''
       if (!preferences().targets) snapshot.toolStates = snapshot.toolStates?.map(tool => ({ ...tool, target: '' }))
       // Command directories stay in the host; the UI receives only project outcomes.
       snapshot.checkStates = undefined
-      await this.view?.webview.postMessage({ type: 'activity', snapshot, demo: this.demo, preferences: preferences(), connection: this.themeError || (this.tail ? `${this.pinned ? 'Pinned' : 'Following latest'} local session · ${snapshot.sessionId?.slice(0, 8) ?? ''} · ${source}` : 'No local Codex session in this workspace. Start a Codex turn, or select Demo.') })
+      await this.view?.webview.postMessage({ type: 'activity', snapshot, demo: this.demo, preferences: preferences(), connection: this.themeError || (this.tail ? `${this.pinned ? 'Pinned' : 'Following latest'} ${kindName(this.followed)} session · ${(snapshot.sessionId ?? this.followed?.id)?.slice(0, 8) ?? ''} · ${source}${summary ? ` · ${summary.split(' · ').slice(1).join(' · ')}` : ''}` : 'No local Codex or Claude Code session in this workspace. Start a turn, or select Demo.') })
     } catch (error) {
       const code = object(error).code
-      const message = code === 'ENOENT' ? 'Codex sessions not found. Check Pixel Pet: Codex Home in Settings.' : `Session observer: ${error instanceof Error ? error.message : String(error)}`
+      const message = code === 'ENOENT' ? 'Codex sessions not found. Check Pixel Pet: Codex Home in Settings, or set Pixel Pet: Assistant to auto or claude.' : `Session observer: ${error instanceof Error ? error.message : String(error)}`
       if (message !== this.error) { this.output.appendLine(message); this.error = message }
-      this.publishUsage({})
       await this.view?.webview.postMessage({ type: 'activity', snapshot: emptySnapshot(), demo: this.demo, preferences: preferences(), connection: message })
-    } finally { this.busy = false }
+    } finally {
+      try { await this.updateArenaUsage(arenaActive) }
+      finally { this.busy = false }
+    }
   }
 
   async selectSession(): Promise<void> {
     try {
       await this.scan()
-      const picked = await vscode.window.showQuickPick([{ label: 'Auto: latest session in this workspace', path: undefined }, ...this.sessions.map(s => ({ label: s.id.slice(0, 8), description: new Date(s.modified).toLocaleString(), detail: s.cwd, path: s.path }))], { title: 'Pixel Pet: Codex session' })
+      const picked = await vscode.window.showQuickPick([{ label: 'Auto: latest session in this workspace', path: undefined }, ...this.sessions.map(s => ({ label: `${kindName(s)} · ${s.id.slice(0, 8)}`, description: new Date(s.modified).toLocaleString(), detail: s.cwd, path: s.path }))], { title: 'Pixel Pet: AI session (Codex or Claude Code)' })
       if (!picked) return
       this.pinned = picked.path
-      this.tail = this.pinned ? new SessionTail(this.pinned) : undefined
       const selected = this.sessions.find(s => s.path === this.pinned)
-      this.hookTail = selected ? new SessionTail(eventPath(home(), selected.id)) : undefined
+      if (selected) this.follow(selected)
+      else { this.tail = undefined; this.hookTail = undefined; this.followed = undefined }
       await this.poll(true)
-    } catch (error) { this.report(error); await vscode.window.showErrorMessage('Could not list Codex sessions. See the Pixel Pet output channel.') }
+    } catch (error) { this.report(error); await vscode.window.showErrorMessage('Could not list AI sessions. See the Pixel Pet output channel.') }
   }
 
   async importTheme(): Promise<void> {
@@ -269,9 +380,17 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   }
   toggleDemo(): void { this.demo = !this.demo; void this.poll(true) }
   settingsChanged(resetProject = false): void {
-    void this.project.refresh(resetProject)
     this.nextScan = 0
-    if (this.observedHome !== home()) { this.tail = undefined; this.hookTail = undefined; this.pinned = undefined; this.savedRevision = ''; void this.prepareBridge().catch(e => this.report(e)) }
+    const homeChanged = this.observedHome !== home()
+    // Assistant, Claude home or context-window settings can change which transcript applies and how it reads.
+    if (homeChanged || !this.pinned) { this.tail = undefined; this.hookTail = undefined; this.followed = undefined }
+    this.clearArenaUsage()
+    this.claudeLimits.reset() // A new Claude home or a switched-off reader must not keep old limits.
+    if (homeChanged) { this.pinned = undefined; this.savedRevision = '' }
+    else if (this.followed) this.follow(this.followed)
+    if (!this.timer) return
+    void this.project?.refresh(resetProject)
+    if (homeChanged) void this.prepareBridge().catch(e => this.report(e))
     else void atomicJson(join(bridgeRoot(home()), 'preferences.json'), { targets: preferences().targets }).catch(e => this.report(e))
     void this.reloadTheme().then(() => this.poll(true)).catch(e => this.report(e))
   }
@@ -283,6 +402,12 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
       await vscode.window.showInformationMessage('Pixel Pet hooks + MCP installed. Review the Pixel Pet observer entries with /hooks in Codex CLI, then start a new Codex session. Hook trust was not changed.')
     } catch (error) { this.report(error); await vscode.window.showErrorMessage('Pixel Pet setup failed. See the Pixel Pet output channel.') }
   }
+  async disableNative(): Promise<void> {
+    try {
+      await disableBridge(home(), codexExecutable())
+      await vscode.window.showInformationMessage('Pixel Pet native hooks and MCP registration removed. Reload all VS Code windows and restart Codex sessions to stop existing MCP processes. Panel activity continues using Log fallback.')
+    } catch (error) { this.report(error); await vscode.window.showErrorMessage('Could not disable Pixel Pet native integration. See the Pixel Pet output channel.') }
+  }
   reviewHooks(): void {
     const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? this.context.extensionUri.fsPath
     const terminal = vscode.window.createTerminal({ name: 'Pixel Pet · hook review', cwd, env: { CODEX_HOME: home() }, ...(process.platform === 'win32' ? { shellPath: 'powershell.exe' } : {}) })
@@ -292,7 +417,9 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     void vscode.window.showInformationMessage('In the Codex terminal, enter /hooks and review/trust only the Pixel Pet observer entries. Then reload VS Code and start a new Codex session.')
   }
   report(error: unknown): void { this.output.appendLine(error instanceof Error ? error.message : String(error)) }
-  dispose(): void { this.disposed = true; this.usageListeners.clear(); this.project.dispose(); clearInterval(this.timer); clearTimeout(this.wakeTimer); this.bridgeWatcher?.close(); this.eventsWatcher?.close() }
+  /** A failing poll repeats its message every few minutes; log each distinct message once. */
+  private reportOnce(message: string): void { if (message !== this.lastReport) { this.lastReport = message; this.output.appendLine(message) } }
+  dispose(): void { this.disposed = true; this.usageListeners.clear(); this.stopObserving() }
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -317,6 +444,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('pixelPet.selectScene', () => companion.selectScene()),
     vscode.commands.registerCommand('pixelPet.resetTheme', () => companion.resetTheme()),
     vscode.commands.registerCommand('pixelPet.setup', () => companion.setup()),
+    vscode.commands.registerCommand('pixelPet.disableNative', () => companion.disableNative()),
     vscode.commands.registerCommand('pixelPet.preview', () => companion.openPreview()),
     vscode.commands.registerCommand('pixelPet.reviewHooks', () => companion.reviewHooks()),
     vscode.commands.registerCommand('pixelPet.demo', async () => { await vscode.commands.executeCommand('pixelPet.companion.focus'); companion.toggleDemo() }),
@@ -324,7 +452,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeWorkspaceFolders(() => companion.settingsChanged(true)),
     vscode.workspace.onDidSaveTextDocument(doc => {
       const themeFile = config().get<string>('themeFile', '')
-      if (themeFile && doc.uri.fsPath === (isAbsolute(themeFile) ? themeFile : join(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', themeFile))) void companion.reloadTheme().catch(e => companion.report(e))
+      if (companion.observing && themeFile && doc.uri.fsPath === (isAbsolute(themeFile) ? themeFile : join(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', themeFile))) void companion.reloadTheme().catch(e => companion.report(e))
     }),
   )
 }

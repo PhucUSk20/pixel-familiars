@@ -6,7 +6,17 @@ Version 0.14.0 adds **Pixel Pet: Open Primal Groudon**, an independent panel wit
 
 This independent project keeps the upstream pixel engine and adds a VS Code companion, native Codex lifecycle hooks and a real MCP theme server. The pet uses its own **Pixel Pet** panel. It does not inject into OpenAI's chat UI or modify OpenAI's installed extension.
 
+## Background resource usage
+
+The extension activates on a Pixel Pet command or when one of its views opens, rather than on VS Code startup. Companion session polling and bridge watchers run only while Companion or Arena is visible. The workspace/project watcher runs only while Companion is visible. Hiding or disposing both views stops these resources; reopening resumes observation. A poll or filesystem write already in progress can finish. Desktop pets intentionally continue after hiding Arena until returned or closed.
+
+`npm run install:codex` now installs only the VS Code extension. It does not register native hooks or an MCP server. Activity uses **Log fallback** while a panel is visible; theme import and bundled pets remain available. Native integration is optional: run `npm run install:codex -- --with-native` or **Pixel Pet: Set Up Codex Hooks and MCP**, then follow the review steps below. Native hooks and the Codex-managed stdio MCP server have a separate lifecycle and can run with the panel hidden.
+
+For an older native installation, run **Pixel Pet: Disable Native Background Integration**, then reload every VS Code window and restart Codex sessions to stop existing MCP processes. This removes only Pixel Pet's observer hooks and `pixel-pet` MCP registration, backs up changed hook configuration, and preserves themes and unrelated integrations. Updating the VSIX alone preserves existing native registrations.
+
 ## Use the installed version
+
+For optional native integration, first run **Pixel Pet: Set Up Codex Hooks and MCP**. Then:
 
 1. Run **Pixel Pet: Review Codex Hooks** to open the bundled Codex CLI. Enter `/hooks`, review and trust the entries labeled **Pixel Pet observer**. Unrelated hooks are not part of this package.
 2. Exit the review CLI, reload VS Code and run **Pixel Pet: Open Companion**.
@@ -26,17 +36,17 @@ MCP tools: `get_theme`, `get_theme_format`, `preview_theme`, `set_theme`. Format
 
 ## Install from source
 
-Requires Node 22.18+, VS Code 1.96+ and a local Codex runtime supporting lifecycle hooks:
+Requires Node 22.18+ and VS Code 1.96+. Activity tracking needs local Codex sessions; optional native integration needs a runtime supporting lifecycle hooks:
 
 ```powershell
 npm.cmd run install:codex
 ```
 
-Run this inside the cloned repo (use `npm run install:codex` on macOS/Linux). It installs dependencies, typechecks/builds/packages, installs the VSIX, finds the Codex extension's bundled CLI, and installs hooks/MCP. Node, the VS Code `code` command and the Codex extension must already be installed. In an interactive terminal, the installer opens Codex; enter `/hooks` and review/trust the **Pixel Pet observer** entries to enable **Direct hooks**. The script does not grant trust on your behalf. Exit the review CLI, reload VS Code, open the Pixel Pet panel and start a new Codex chat. Check **Direct hooks** appears after tool activity.
+Run this inside the cloned repo (use `npm run install:codex` on macOS/Linux). It installs dependencies, typechecks/builds/packages and installs the VSIX in panel-only mode. Node and the VS Code `code` command must already be installed. Open the Arena for local animations, or Companion with a local Codex session for Log fallback activity tracking.
 
-When stdin is not a TTY (for example, a piped or automated installation), the installer skips launching the interactive CLI and prints manual hook-review instructions. Installation still completes; use **Pixel Pet: Review Codex Hooks** in VS Code afterwards.
+For `--with-native`, when stdin is not a TTY (for example, a piped or automated installation), the installer skips launching the interactive CLI and prints manual hook-review instructions. Installation still completes; use **Pixel Pet: Review Codex Hooks** in VS Code afterwards.
 
-Alternative: `npm.cmd run install:codex -- --no-review` skips opening the review interface. Use it only when you want noninteractive installation or plan to review later; activity uses less complete **Log fallback** until trusted native hook events arrive.
+Optional native install: `npm.cmd run install:codex -- --with-native --no-review` skips opening the review interface. Use it only when you want noninteractive installation or plan to review later; activity uses less complete **Log fallback** until trusted native hook events arrive.
 
 ### macOS installation
 
@@ -44,11 +54,11 @@ See the [macOS installation steps](../README.md#macos-intel-and-apple-silicon) f
 
 If `node` or `npm` is unavailable, install Node and restart Terminal. If VS Code is installed elsewhere and `code` is unavailable, run **Shell Command: Install 'code' command in PATH** from the Command Palette (**Cmd+Shift+P**) and restart Terminal. Install the Codex extension in the same VS Code installation you use for Pixel Familiars. Prefer native Apple Silicon Node and VS Code on Apple Silicon so the installer and extension host select the same bundled Codex architecture.
 
-After installation, reload the VS Code window and open **Pixel Familiars: Open Legendary Arena** to check rendering. For activity tracking, open a local project, review **Pixel Pet: Review Codex Hooks**, start a new Codex conversation and run a tool. Confirm **Direct hooks** only after real activity; otherwise check **Log fallback** and the selected workspace/session. Configuration defaults to `~/.codex`, or `CODEX_HOME` when set. Remote SSH/container sessions require setup in their own extension host.
+After installation, reload the VS Code window and open **Pixel Familiars: Open Legendary Arena** to check rendering. For Log fallback activity tracking, open a local project, start a Codex conversation and run a tool. If native integration is enabled, review **Pixel Pet: Review Codex Hooks** first. Confirm **Direct hooks** only after real activity; otherwise check **Log fallback** and the selected workspace/session. Configuration defaults to `~/.codex`, or `CODEX_HOME` when set. Remote SSH/container sessions require setup in their own extension host.
 
 `.github/workflows/macos.yml` runs build/package checks on a macOS runner. Installer tests simulate both Intel and Apple Silicon selection; they do not install VS Code or grant hook trust on a Mac.
 
-The installer copies bundled hook/MCP code and assets into `<CODEX_HOME>/pixel-pet/runtime`, backs up and merges its entries into `<CODEX_HOME>/hooks.json`, and registers the `pixel-pet` stdio MCP server. Other hooks/servers are preserved. No added model calls or API key are required. **Pixel Pet: Set Up Codex Hooks and MCP** remains available for reinstallation from an installed extension.
+The optional native installer (`--with-native` or the setup command) copies bundled hook/MCP code and assets into `<CODEX_HOME>/pixel-pet/runtime`, backs up and merges its entries into `<CODEX_HOME>/hooks.json`, and registers the `pixel-pet` stdio MCP server. Other hooks/servers are preserved. No added model calls or API key are required. **Pixel Pet: Set Up Codex Hooks and MCP** remains available for reinstallation from an installed extension.
 
 Local VSIX packaging uses `tools/codex/package.mjs` with the MIT-licensed `fflate` ZIP library and an explicit list of runtime assets. The package command typechecks and builds first; it does not include dependencies, sign extensions or publish to the Marketplace. The Microsoft `vsce-sign` dependency is not required or installed. MCP registration must succeed before the installer commits the merged hook configuration.
 
@@ -264,3 +274,9 @@ Arena 0.35.0 adds **Hoopa / Eon Duo** and **Koraidon / Miraidon** encounters, us
 
 
 Version 0.36 spaces Koraidon/Miraidon across the lower intermediate lane, lowers Ho-Oh beside Lugia, and fixes its rainbow to the arena floor.
+
+
+Version 0.37: Arena actions use two compact rows. Auto/Duel/Rest and pet-size controls remain available above a horizontally scrollable summon strip. Scroll with a wheel, trackpad, scrollbar or keyboard focus. Use - / + for 50-150% scene size; click the percentage to reset to 100%. Scaling preserves the current encounter and keeps effects aligned with actors.
+
+
+Version 0.38 corrects pet sizing: 50-150% resizes individual native sprites around their fixed centers, without changing camera scale, habitats or scene dimensions. A single compact toolbar contains segmented modes, a dismissible Summon panel and pet-size controls. The encounter list scrolls inside the panel instead of consuming a second toolbar row.

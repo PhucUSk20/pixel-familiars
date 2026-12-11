@@ -10,7 +10,7 @@ test('anime sequence frees both hosts before restoring Ultra with light',()=>{
  l.elapsed=35000;assert.equal(l.stage,'restoration-charge');l.elapsed=37500;assert.equal(l.stage,'restoration-fire');l.elapsed=43000;assert.equal(l.stage,'ultra-charge');l.elapsed=47000;assert.equal(l.stage,'ultra-fire');l.advance(100,47100);assert.equal(l.battle.active,true);assert.ok(l.advance(24000,71000));assert.equal(l.opacity,0);assert.equal(l.active,false)
 })
 test('summon holds celestial visitors while residents battle; rest and Arceus release hosts',()=>{
- const l=new ArenaLife(()=>.9);l.select('rest');assert.ok(l.summonNecrozma());assert.equal(l.sunMoon.stage,'await-necrozma');assert.ok(l.residentDuel);assert.equal(l.summonNecrozma(),false);assert.equal(l.summonCreation(),false)
+ const l=new ArenaLife(()=>.9);l.select('duel');assert.ok(l.summonNecrozma());assert.equal(l.sunMoon.stage,'await-necrozma');assert.ok(l.residentDuel);assert.equal(l.summonNecrozma(),false);assert.equal(l.summonCreation(),false)
  for(let i=0;i<22000;i+=100)l.advance(100);assert.equal(l.necrozma.form,'dusk');assert.equal(l.sunMoon.elapsed,0);assert.ok(l.airDuel.elapsed>0)
  const x=l.necrozma.actor.x;l.resizeCamera(960,2);assert.equal(l.necrozma.actor.x,(x+96)*2-96)
  l.summonArceus();assert.equal(l.necrozma.active,false);assert.equal(l.sunMoon.stage,'await-arceus');l.select('rest');assert.equal(l.sunMoon.active,false);assert.equal(l.necrozma.active,false)

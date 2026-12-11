@@ -9,3 +9,4 @@ Thumbs.db
 tools/preview/preview.html
 dist/
 *.vsix
+desktop/electron-runtime.zip
