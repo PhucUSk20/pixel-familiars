@@ -38,7 +38,7 @@ export async function checkArena(browser, url) {
     await page.screenshot({path:'dist/arena-compact-controls.png'});await page.locator('#arena-summon-menu').click();await page.screenshot({path:'dist/arena-summon-panel.png'});await page.keyboard.press('Escape')
     await page.setViewportSize({width:900,height:420})
     assert.equal(await page.locator('#arena-hud .quota').count(),5)
-    assert.deepEqual(await page.locator('#arena-controls button').allTextContents(),['Auto','Duel','Random','Rest','Desktop','Summon','-','100%','+','Summon All','Summon Arceus','Space / Time','Sun / Moon','Necrozma','Summon Ultra','Unova Dragons','Kalos Guardians','Ho-Oh / Lugia','Mewtwo / Terapagos + Calyrex / Heatran','Hoopa / Eon Duo','Koraidon / Miraidon','Galar Heroes']);assert.equal(await page.locator('#arena-pause').count(),0)
+    assert.deepEqual(await page.locator('#arena-controls button').allTextContents(),['Auto','Duel','Random','Rest','Desktop','Summon','-','100%','+','Summon All','Summon Arceus','Space / Time','Origin Trio','Sun / Moon','Necrozma','Summon Ultra','Unova Dragons','Kalos Guardians','Ho-Oh / Lugia','Mewtwo / Terapagos + Calyrex / Heatran','Hoopa / Eon Duo','Koraidon / Miraidon','Galar Heroes']);assert.equal(await page.locator('#arena-pause').count(),0)
     assert.deepEqual(await page.locator('#arena-hud output').allTextContents(),Array(5).fill('\u2014'))
     const now=Math.floor(Date.now()/1000)
     await page.evaluate(usage=>window.dispatchEvent(new MessageEvent('message',{data:{type:'arena-usage',usage}})),{active:{hp:75,label:'Claude Code'},codex:{mp:80,st:63,mpReset:now+7200,stReset:now+3*86400},claude:{mp:19,st:93},claudeEnabled:true})

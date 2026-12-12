@@ -1,6 +1,6 @@
 import type { Usage } from './protocol'
 
-export type ArenaLimits = Pick<Usage, 'mp' | 'st' | 'mpReset' | 'stReset'>
+export type ArenaLimits = Pick<Usage, 'hp' | 'mp' | 'st' | 'mpReset' | 'stReset'>
 export type ArenaUsage = {
   active: Pick<Usage, 'hp' | 'label'>
   codex: ArenaLimits
@@ -29,8 +29,8 @@ export function arenaHudState(value: unknown): ArenaUsage {
   const input = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   const { hp, label } = arenaUsage(input.active)
   const limits = (value: unknown): ArenaLimits => {
-    const { mp, st, mpReset, stReset } = arenaUsage(value)
-    return { mp, st, mpReset, stReset }
+    const { hp, mp, st, mpReset, stReset } = arenaUsage(value)
+    return { hp, mp, st, mpReset, stReset }
   }
   return { active: { hp, label }, codex: limits(input.codex), claude: limits(input.claude), claudeEnabled: input.claudeEnabled === true }
 }
@@ -44,6 +44,7 @@ export function arenaUsageRows(usage: ArenaUsage, now: number) {
   return [
     window('codex', 'mp', '5h'), window('codex', 'st', 'Week'),
     window('claude', 'mp', '5h'), window('claude', 'st', 'Week'),
-    { provider: 'active', key: 'hp', label: 'Context', value: usage.active.hp, reset: '' },
+    { provider: 'codex', key: 'hp', label: 'Context', value: usage.codex.hp, reset: '' },
+    { provider: 'claude', key: 'hp', label: 'Context', value: usage.claude.hp, reset: '' },
   ] as const
 }

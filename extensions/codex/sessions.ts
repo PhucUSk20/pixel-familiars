@@ -149,6 +149,7 @@ export class CodexQuotaTail {
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, start)
       let usage = sameFile && size > previous.size ? previous.usage : {}
       const bytes = buffer.subarray(0, bytesRead)
+      let context:number|undefined, foundLimits=false
       for (let end = bytes.lastIndexOf(10); end > 0;) {
         const before = bytes.lastIndexOf(10, end - 1)
         if (before < 0 && start > 0) break
@@ -159,12 +160,16 @@ export class CodexQuotaTail {
           const record = object(JSON.parse(row.toString('utf8')))
           const payload = object(record.payload)
           if (record.type !== 'event_msg' || payload.type !== 'token_count') continue
-          const { mp, st, mpReset, stReset } = codexUsage(payload)
-          if (mp === undefined && st === undefined) continue
-          usage = { mp, st, mpReset, stReset }
-          break
+          const { hp, mp, st, mpReset, stReset } = codexUsage(payload)
+          context ??= hp
+          if (!foundLimits && (mp !== undefined || st !== undefined)) {
+            usage = { hp: usage.hp, mp, st, mpReset, stReset }
+            foundLimits = true
+          }
+          if (foundLimits && context !== undefined) break
         } catch { /* Ignore a malformed transcript line. */ }
       }
+      if (context !== undefined) usage = { ...usage, hp:context }
       this.last = { size, modified, inode, device, usage }
       return usage
     } finally { await handle.close() }

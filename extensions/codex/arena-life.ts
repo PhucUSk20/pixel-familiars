@@ -1,4 +1,5 @@
 import {PortalParadoxLife,type EncounterKind} from './portal-paradox-life'
+import {autoSkills} from './auto-repertoire'
 import {RiderLife} from './rider-life'
 import {AvianLife} from './avian-life'
 import {GalarLife} from './galar-life'
@@ -51,7 +52,7 @@ const NEWCOMER_MS = 15000
 const DRIFT_UP = 44
 const DRIFT_DOWN = 28
 const DRIFT_SPEED = 12
-/** Sprite origins lower than this stand on the ground or sea and never drift vertically. */
+/** Sprite origins lower than this stand on the ground or sea and stay in a narrow ground lane. */
 const GROUND_ORIGIN_Y = -20
 /** The highest sprite origin of the authored three-tier sky; nobody drifts above it. */
 const SKY_TOP_ORIGIN = -355
@@ -75,6 +76,21 @@ export class ArenaLife {
   groudon: Wanderer<GroudonAction> = { x: 224, y: 44, targetX: 130, targetY: 44, right: false, action: 'walk', until: 9000, revision: 0 }
   private autoEpic=false
   private backgroundStarted=false
+  private portalAt=0
+  private riderAt=0
+  private paradoxAt=0
+  private originTimes=new Map<string,number>()
+  private originPending=new Map<string,number>()
+  originAge(id:string){
+    const at=this.originTimes.get(id)
+    return at===undefined||this.clock<at||!this.freeStays.has('creation')?undefined:this.clock-at
+  }
+  private scheduleVisitors(){
+    this.portalAt=this.clock+5000+this.random()*6000
+    this.riderAt=this.clock+13000+this.random()*7000
+    this.paradoxAt=this.clock+70000+this.random()*30000
+    this.creation.nextVisit=this.clock+24000+this.random()*11000
+  }
   get residentDuel(): boolean {return !this.arceus.active&&!this.ultraBoss&&(this.mode==='duel'||this.autoEpic||(this.creation.active||this.sunMoon.active||this.unova.active||this.kalos.active||this.galar.active||this.avian.active||this.rider.active||this.hoopa.active||this.paradox.active)&&this.backgroundStarted)}
   private ultraJoinChance=.3
   private ultraAfterArceus=Infinity
@@ -131,7 +147,7 @@ export class ArenaLife {
     this.kyogre.x = clamp(this.kyogre.x,-40,this.swimMax)
     this.kyogre.targetX = clamp(this.kyogre.targetX,-40,this.swimMax)
     if (this.mode === 'duel') {
-      this.groundState='approach'; this.groudon.targetX=this.duelGroundX; this.kyogre.targetX=this.duelKyogreX
+      this.groundState='approach'; this.groudon.targetY=44;this.groudon.targetX=this.duelGroundX; this.kyogre.targetX=this.duelKyogreX
       this.setGroudon('walk'); this.setKyogre('swim'); return
     }
     if (this.arceus.active||this.ultraBoss) {
@@ -218,12 +234,13 @@ export class ArenaLife {
     this.setRay('fly'); this.setGroudon('roar'); this.setKyogre('roar'); this.deoxys.perform('float')
     return true
   }
-  summonCreation(trio?: boolean): boolean {
+  summonCreation(trio?: boolean, origin = false): boolean {
     if (this.arceus.active || this.creation.active || this.necrozma.active&&!this.necrozma.battle.active) return false
+    if (origin && this.necrozma.active) return false
     this.backgroundStarted=this.backgroundStarted||this.airDuel.active
     this.summonMode(); this.state = 'cosmic'
     const goals=new Map(this.divinePets().map((pet,index)=>[pet,this.divineRetreats[index]]))
-    this.creation.begin(trio)
+    this.creation.begin(trio, origin)
     if(this.ultraBoss){this.creation.joiningArceus=true;this.divineRetreats=this.nearbyRetreats(this.necrozma.actor.x+96,this.necrozma.actor.y+81).map((goal,index)=>goals.get(this.divinePets()[index])??goal)}
     return true
   }
@@ -313,7 +330,7 @@ export class ArenaLife {
     this.stageAirPair()
     this.backgroundStarted=true;this.airDuel.resize(this.width);this.airDuel.start()
     this.groundState='approach';this.groundElapsed=0;this.groundTurn=0
-    this.groudon.targetX=this.duelGroundX;this.kyogre.targetX=this.duelKyogreX;this.kyogre.targetY=50
+    this.groudon.targetY=44;this.groudon.targetX=this.duelGroundX;this.kyogre.targetX=this.duelKyogreX;this.kyogre.targetY=50
     this.setGroudon('walk');this.setKyogre('swim')
   }
   /** Every pet's own decisions in Auto mode: targets, skills, reactions, play and rest. */
@@ -334,7 +351,9 @@ export class ArenaLife {
     this.arceus = new ArceusLife(random)
     this.sunMoon = new SunMoonLife(random); this.creation = new CreationLife(random);this.necrozma=new NecrozmaLife(random)
     this.rider=new RiderLife(random);this.avian=new AvianLife(random);this.galar=new GalarLife(random);this.kalos=new KalosLife(random);this.unova=new UnovaLife(random)
+    this.scheduleVisitors()
     this.free = new FreeLife(random)
+    this.free.repertoire=id=>autoSkills(this,id)
     this.deoxys = new DeoxysLife(random,true); this.airDuel = new RayDeoxysDuel(this.ray,this.deoxys);this.deoxys.x=this.deoxys.target=this.airDuel.deoxysX;this.groudon.x=this.groudon.targetX=this.duelGroundX;this.kyogre.x=this.kyogre.targetX=this.duelKyogreX
   }
   private setRay(action: MegaAction): void { this.ray.action = action; this.ray.revision++ }
@@ -351,6 +370,7 @@ export class ArenaLife {
     this.arceus.cancel(this.clock); this.creation.cancel(this.clock);this.sunMoon.cancel(this.clock);this.unova.cancel(this.clock);this.kalos.cancel(this.clock);this.galar.cancel(this.clock);this.avian.cancel(this.clock);this.rider.cancel();this.hoopa.cancel();this.paradox.cancel();this.necrozma.cancel(this.clock)
     if (this.airDuel.active) this.airDuel.cancel()
     this.mode = mode
+    if(mode==='play')this.scheduleVisitors()
     this.deoxys.rest(mode==='rest')
     if (mode === 'rest') { this.state = 'rest'; this.setRay('sleep'); this.setGroudon('sleep'); this.setKyogre('sleep'); return }
     if (mode === 'duel') { this.restartDuel(); return }
@@ -359,7 +379,7 @@ export class ArenaLife {
   private restartDuel(): void {
     this.opponent='deoxys'; this.state='approach'; this.duelElapsed=0
     this.groundState='approach'; this.groundTurn=0; this.groundElapsed=0
-    this.groudon.targetX=this.duelGroundX; this.kyogre.targetX=this.duelKyogreX; this.kyogre.targetY=50
+    this.groudon.targetY=44;this.groudon.targetX=this.duelGroundX; this.kyogre.targetX=this.duelKyogreX; this.kyogre.targetY=50
     this.setGroudon('walk'); this.setKyogre('swim'); this.airDuel.start()
   }
   /** Back to everyday life. A resident still performing a free skill finishes its own animation. */
@@ -405,10 +425,21 @@ export class ArenaLife {
     if(this.clock>=this.allUltraAt){this.allUltraAt=Infinity;this.holdAllForUltra()}
     if(this.clock>=this.allArceusAt){this.allArceusAt=Infinity;this.summonArceus()}
     if (this.mode === 'play' && (!this.necrozma.active||this.ultraBoss) && !this.autoEpic && !this.arceus.active && !this.creation.active && this.clock >= this.arceus.nextVisit && !['meteor','touch','transform'].includes(this.deoxys.state)) this.summonArceus()
-    if (this.mode === 'play' && (!this.necrozma.active||this.ultraBoss) && !this.autoEpic && !this.creation.active && !this.arceus.active && this.clock >= this.creation.nextVisit && !['meteor','touch','transform'].includes(this.deoxys.state)) this.summonCreation()
-    if(this.mode==='play'&&!this.autoEpic&&!this.arceus.active&&!this.sunMoon.active&&this.clock>=this.sunMoon.nextVisit&&!['meteor','touch','transform'].includes(this.deoxys.state))this.summonSunMoon()
+    if (this.mode === 'play' && (!this.necrozma.active||this.ultraBoss) && !this.autoEpic && !this.creation.active && !this.arceus.active && this.clock >= this.creation.nextVisit && !['meteor','touch','transform'].includes(this.deoxys.state)) {
+      this.summonCreation()
+    }
+    const autoVisit = this.mode === 'play' && !this.autoEpic && !this.arceus.active && !this.creation.origin
+    if(autoVisit&&!this.necrozma.active&&!this.summoningAll){
+      if(this.clock>=this.portalAt&&!this.hoopa.active&&this.summonPortal('hoopa'))
+        this.portalAt=this.clock+95000+this.random()*45000
+      if(this.clock>=this.riderAt&&!this.rider.active&&this.summonRider())
+        this.riderAt=this.clock+105000+this.random()*45000
+      if(this.clock>=this.paradoxAt&&!this.paradox.active&&!this.hoopa.active&&this.summonPortal('paradox'))
+        this.paradoxAt=this.clock+130000+this.random()*50000
+    }
+    if(autoVisit&&!this.sunMoon.active&&this.clock>=this.sunMoon.nextVisit&&!['meteor','touch','transform'].includes(this.deoxys.state))this.summonSunMoon()
     if(this.mode==='play'&&this.sunMoon.active&&!this.arceus.active&&!this.creation.active&&!this.necrozma.active&&this.clock>=this.necrozma.nextVisit)this.summonNecrozma()
-    if(this.mode==='play'&&!this.autoEpic&&!this.arceus.active&&!this.avian.active&&!this.rider.active&&!this.hoopa.active&&!this.paradox.active&&!this.necrozma.active&&this.clock>=this.avian.nextVisit)this.summonAvian()
+    if(autoVisit&&!this.avian.active&&!this.rider.active&&!this.hoopa.active&&!this.paradox.active&&!this.necrozma.active&&this.clock>=this.avian.nextVisit)this.summonAvian()
     for(const visit of [this.hoopa,this.paradox]){
       if(visit.held&&!this.freeStays.has(visit.kind)&&(this.arceus.active?this.arceus.judgmentElapsed>=12000:!this.ultraBoss))visit.leave()
       if(visit.advance(delta)){
@@ -418,14 +449,14 @@ export class ArenaLife {
     }
     if(this.rider.held&&!this.freeStays.has('rider')&&(this.arceus.active?this.arceus.judgmentElapsed>=12000:!this.ultraBoss))this.rider.leave()
     this.airDuel.psychicPair=this.rider.active;this.rider.setTier(this.creation.active||this.sunMoon.active||this.unova.active||this.kalos.active||this.galar.active||this.necrozma.active);
-    if(this.rider.advance(delta)&&!this.creation.active&&!this.sunMoon.active&&!this.unova.active&&!this.kalos.active&&!this.galar.active&&!this.avian.active&&!this.necrozma.active&&!this.arceus.active){this.afterVisits()}
+    if(this.rider.advance(delta,this.freeStays.has('rider'),!!this.free.castOf('mewtwo'))&&!this.creation.active&&!this.sunMoon.active&&!this.unova.active&&!this.kalos.active&&!this.galar.active&&!this.avian.active&&!this.necrozma.active&&!this.arceus.active){this.afterVisits()}
     if(this.avian.held&&!this.freeStays.has('avian')&&(this.arceus.active?this.arceus.judgmentElapsed>=12000:!this.ultraBoss))this.avian.leave()
     if(this.avian.advance(delta,this.clock)&&!this.creation.active&&!this.sunMoon.active&&!this.unova.active&&!this.kalos.active&&!this.galar.active&&!this.necrozma.active&&!this.arceus.active){this.afterVisits()}
-    if(this.mode==='play'&&!this.autoEpic&&!this.arceus.active&&!this.unova.active&&!this.kalos.active&&!this.galar.active&&!this.avian.active&&!this.rider.active&&!this.hoopa.active&&!this.paradox.active&&!this.necrozma.active&&this.clock>=this.unova.nextVisit)this.summonUnova()
-    if(this.mode==='play'&&!this.autoEpic&&!this.arceus.active&&!this.galar.active&&!this.avian.active&&!this.rider.active&&!this.hoopa.active&&!this.paradox.active&&!this.necrozma.active&&this.clock>=this.galar.nextVisit)this.summonGalar()
+    if(autoVisit&&!this.unova.active&&!this.kalos.active&&!this.galar.active&&!this.avian.active&&!this.rider.active&&!this.hoopa.active&&!this.paradox.active&&!this.necrozma.active&&this.clock>=this.unova.nextVisit)this.summonUnova()
+    if(autoVisit&&!this.galar.active&&!this.avian.active&&!this.rider.active&&!this.hoopa.active&&!this.paradox.active&&!this.necrozma.active&&this.clock>=this.galar.nextVisit)this.summonGalar()
     if(this.galar.held&&!this.freeStays.has('galar')&&(this.arceus.active?this.arceus.judgmentElapsed>=12000:!this.ultraBoss))this.galar.leave()
     if(this.galar.advance(delta,this.clock)){if(this.arceus.active||this.ultraBoss)this.divineRetreats=this.nearbyRetreats();else if(!this.creation.active&&!this.sunMoon.active&&!this.unova.active&&!this.kalos.active&&!this.avian.active&&!this.rider.active&&!this.hoopa.active&&!this.paradox.active&&!this.necrozma.active){this.afterVisits()}}
-    if(this.mode==='play'&&!this.autoEpic&&!this.arceus.active&&!this.kalos.active&&!this.galar.active&&!this.avian.active&&!this.rider.active&&!this.hoopa.active&&!this.paradox.active&&!this.necrozma.active&&this.clock>=this.kalos.nextVisit)this.summonKalos()
+    if(autoVisit&&!this.kalos.active&&!this.galar.active&&!this.avian.active&&!this.rider.active&&!this.hoopa.active&&!this.paradox.active&&!this.necrozma.active&&this.clock>=this.kalos.nextVisit)this.summonKalos()
     if(this.kalos.held&&!this.freeStays.has('kalos')&&(this.arceus.active?this.arceus.judgmentElapsed>=12000:!this.ultraBoss))this.kalos.leave()
     if(this.kalos.advance(delta,this.clock)){if(this.arceus.active||this.ultraBoss)this.divineRetreats=this.nearbyRetreats();else if(!this.creation.active&&!this.sunMoon.active&&!this.unova.active&&!this.kalos.active&&!this.galar.active&&!this.avian.active&&!this.rider.active&&!this.hoopa.active&&!this.paradox.active&&!this.necrozma.active){this.afterVisits()}}
     if(this.unova.held&&!this.freeStays.has('unova')&&(this.arceus.active?this.arceus.judgmentElapsed>=12000:!this.ultraBoss))this.unova.leave()
@@ -546,7 +577,15 @@ export class ArenaLife {
     if (!calm && this.freeCalm) this.free.interrupt()
     this.freeCalm = calm
     for (const visit of this.freeVisits()) {
-      const until = this.freeStays.get(visit.key), owned = visit.key === 'sunMoon' && this.necrozma.active
+      const until = this.freeStays.get(visit.key)
+      if(visit.key==='creation'&&until!==undefined){
+        for(const [id,at] of this.originPending){
+          if(at>this.clock||this.free.castOf(id))continue
+          this.originTimes.set(id,this.clock)
+          this.originPending.delete(id)
+        }
+      }
+      const owned = visit.key === 'sunMoon' && this.necrozma.active || visit.key === 'creation' && this.creation.origin
       if (until !== undefined) {
         const ended = !visit.group.active || !visit.group.held || !calm || owned
         if (!ended && this.clock < until) continue
@@ -557,6 +596,13 @@ export class ArenaLife {
       }
       if (!calm || owned || !visit.group.active || visit.group.held || visit.group.stage === 'arrival' || visit.group.stage === 'departure') continue
       visit.hold()
+      if(visit.key==='creation'){
+        this.originTimes.clear()
+        this.originPending.clear()
+        for(const {id} of visit.members()){
+          if(this.random()<.48)this.originPending.set(id,this.clock+4500+this.random()*22000)
+        }
+      }
       this.freeStays.set(visit.key, this.clock + FREE_STAY_MS + this.random() * FREE_STAY_SPREAD_MS)
       this.free.join(visit.members().map(member => member.id))
       for (const member of visit.members()) this.joinedAt.set(member.id, this.clock)
@@ -607,7 +653,10 @@ export class ArenaLife {
       if (!cast && pet.action !== want) set(want)
       pet.targetX = goal === undefined ? pet.x : Math.max(min, Math.min(max, goal - offset))
       if (id === 'ray') this.steerRayAltitude(delta, centers)
-      if (id === 'kyogre' && Math.abs(pet.targetY - pet.y) < .5 && this.random() < delta / 6000) pet.targetY = 44 + this.random() * 12
+      if (id !== 'ray' && goal !== undefined && !cast) {
+        const home = id === 'kyogre' ? 50 : 44
+        pet.targetY = home + Math.sin(goal / 43) * 6
+      }
       const rush = cast?.skill.kind === 'rush', hurry = intent === 'greet' || intent === 'play' || intent === 'dodge'
       if (want !== 'sleep' && (id !== 'groudon' || want === 'walk' || rush)) this.move(pet, delta, (rush ? 260 : hurry ? speed * 2.2 : speed) * this.spread)
       const face = this.free.facing(id)
@@ -642,7 +691,16 @@ export class ArenaLife {
   private driftVisitor(id: FreeId, pet: StagePet, offset: { x: number; y: number }, intent: string, cast: FreeCast | undefined, centers: Readonly<Record<FreeId, { x: number; y: number }>>, delta: number): void {
     let drift = this.drift.get(id)
     if (!drift) { drift = { home: pet.y, goal: pet.y, next: this.clock + 1500 + this.random() * 3000 }; this.drift.set(id, drift) }
-    if (drift.home >= GROUND_ORIGIN_Y || intent === 'rest') return
+    if (intent === 'rest') return
+    if (drift.home >= GROUND_ORIGIN_Y) {
+      const x = this.free.goal(id)
+      if (x !== undefined && !cast) {
+        const depth = drift.home + Math.sin(x / 43) * 6
+        const step = Math.min(Math.abs(depth - pet.y), delta * .005)
+        pet.y += Math.sign(depth - pet.y) * step
+      }
+      return
+    }
     const partner = cast?.skill.kind === 'rush' || intent === 'greet' || intent === 'play' ? cast?.target ?? this.free.agents[id]?.partner : undefined
     const meet = partner ? centers[partner] : undefined
     if (meet) drift.goal = meet.y - 88 - offset.y

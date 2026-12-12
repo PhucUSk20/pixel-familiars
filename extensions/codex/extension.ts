@@ -41,6 +41,8 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   private arenaVisible=false
   private observedUsage = arenaHudState(undefined)
   private usageListeners = new Set<(usage: ArenaUsage) => void>()
+  private arenaClaude?: Session
+  private arenaClaudeTail?: SessionTail
   private arenaCodex?: Session
   private arenaCodexTail?: CodexQuotaTail
 
@@ -59,6 +61,8 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   }
 
   private clearArenaUsage(): void {
+    this.arenaClaude = undefined
+    this.arenaClaudeTail = undefined
     this.arenaCodex = undefined
     this.arenaCodexTail = undefined
     this.observedUsage = arenaHudState(undefined)
@@ -81,7 +85,21 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
       }
     }
     if (!this.arenaVisible || this.disposed) return
-    const usage = arenaHudState({ active, codex, claude, claudeEnabled })
+    let claudeHp:number|undefined
+    const other=this.arenaClaude
+    if(this.followed?.kind==='claude')claudeHp=active.hp
+    else if(other){
+      try{
+        if(this.arenaClaudeTail?.path!==other.path)this.arenaClaudeTail=new SessionTail(other.path,()=>new ClaudeReducer(config().get<number>('claudeContextWindow',0)))
+        const snapshot=await this.arenaClaudeTail.poll()
+        if(this.arenaClaude===other)claudeHp=snapshot.usage.hp
+      }catch(error){
+        if(object(error).code!=='ENOENT')this.reportOnce('Spark Arena could not read Claude context.')
+      }
+    }
+    if(!this.arenaVisible||this.disposed)return
+    const codexHp=this.followed?.kind==='codex'?active.hp??codex.hp:codex.hp
+    const usage = arenaHudState({ active, codex:{...codex,hp:codexHp}, claude:{...claude,hp:claudeHp}, claudeEnabled })
     this.observedUsage = usage
     for (const listener of this.usageListeners) listener(usage)
   }
@@ -249,7 +267,16 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
       }
     }
     if (this.arenaVisible) this.arenaCodex = codex[0]
-    const claude = roots.length && choice !== 'codex' ? await discoverClaudeSessions(claudeHome(), roots, includeCli) : []
+    let availableClaude: Session[]=[]
+    if(roots.length&&(choice!=='codex'||this.arenaVisible)){
+      try{availableClaude=await discoverClaudeSessions(claudeHome(),roots,includeCli)}
+      catch(error){
+        if(choice!=='codex')throw error
+        if(object(error).code!=='ENOENT')this.reportOnce('Spark Arena could not find Claude context logs.')
+      }
+    }
+    if(this.arenaVisible)this.arenaClaude=availableClaude[0]
+    const claude=choice==='codex'?[]:availableClaude
     this.sessions = [...(choice === 'claude' ? [] : codex), ...claude].sort((a, b) => b.modified - a.modified)
     const selected = this.pinned ? this.sessions.find(s => s.path === this.pinned) : this.sessions[0]
     // A pinned older session remains selected even if it falls outside the discovery window.

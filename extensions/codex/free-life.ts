@@ -75,9 +75,9 @@ export const FREE_SKILLS: readonly FreeSkill[] = [
   { id: 'fire-blast', name: 'Fire Blast', caster: 'groudon', action: 'roar', kind: 'beam', duration: 5000, launch: .38, impact: .64, power: .18, cooldown: 12000 },
   { id: 'precipice-blades', name: 'Precipice Blades', caster: 'groudon', action: 'blades', kind: 'ground', duration: 7000, launch: .18, impact: .58, power: .22, cooldown: 15000 },
   { id: 'meteor-rain', name: 'Meteor Rain', caster: 'groudon', action: 'eruption', kind: 'sky', duration: 6500, launch: .22, impact: .7, power: .2, cooldown: 17000 },
-  move('palkia', 'palkia-pulse', 'Spatial Pulse', 'beam', .16, 9000), move('palkia', 'spacial-rend', 'Spacial Rend', 'psychic', .22, 15000),
-  move('dialga', 'dialga-flame', 'Flame Breath', 'beam', .16, 9000), move('dialga', 'roar-of-time', 'Roar of Time', 'beam', .22, 16000),
-  move('giratina', 'shadow-lash', 'Shadow Lash', 'bolt', .15, 8000), move('giratina', 'shadow-orbs', 'Shadow Orbs', 'psychic', .2, 14000),
+  move('palkia', 'hydro-pump', 'Hydro Pump', 'beam', .16, 9000), move('palkia', 'spacial-rend', 'Spacial Rend', 'psychic', .22, 15000),
+  move('dialga', 'flash-cannon', 'Flash Cannon', 'beam', .16, 9000), move('dialga', 'roar-of-time', 'Roar of Time', 'beam', .22, 16000),
+  move('giratina', 'shadow-lash', 'Shadow Lash', 'bolt', .15, 8000), move('giratina', 'giratina-ball', 'Shadow Ball', 'psychic', .2, 14000),
   move('lunala', 'lunar-plasma', 'Lunar Orb', 'bolt', .15, 9000), move('lunala', 'moongeist-beam', 'Moongeist Beam', 'beam', .21, 16000),
   move('solgaleo', 'solar-orb', 'Solar Orb', 'bolt', .15, 9000), move('solgaleo', 'sunsteel-strike', 'Sunsteel Strike', 'beam', .21, 16000),
   move('reshiram', 'fire-orb', 'Fire Orb', 'bolt', .15, 9000), move('reshiram', 'blue-flare', 'Blue Flare', 'beam', .22, 16000),
@@ -91,11 +91,13 @@ export const FREE_SKILLS: readonly FreeSkill[] = [
   move('eternatus', 'dynamax-cannon', 'Dynamax Cannon', 'beam', .18, 10000), move('eternatus', 'eternabeam', 'Eternabeam', 'beam', .24, 20000),
   move('hooh', 'sacred-fire', 'Sacred Fire', 'beam', .2, 13000), move('hooh', 'sacred-embers', 'Sacred Embers', 'bolt', .15, 9000),
   move('lugia', 'aero-gust', 'Aero Gust', 'beam', .15, 9000), move('lugia', 'aeroblast', 'Aeroblast', 'beam', .21, 14000),
-  move('mewtwo', 'psystrike-orb', 'Psystrike', 'bolt', .16, 9000), move('mewtwo', 'shadow-bomb', 'Shadow Bomb', 'psychic', .22, 15000),
+  move('mewtwo', 'psystrike-orb', 'Psystrike', 'bolt', .16, 9000), move('mewtwo', 'shadow-bomb', 'Shadow Ball', 'psychic', .22, 15000),
+  move('mewtwo', 'aura-sphere', 'Aura Sphere', 'bolt', .19, 11000),
+  move('mewtwo', 'psychic', 'Psychic', 'psychic', .18, 10000),
   move('terapagos', 'tera-orb', 'Tera Shot', 'bolt', .15, 9000), move('terapagos', 'tera-starstorm', 'Tera Starstorm', 'sky', .2, 15000),
   move('calyrex', 'glacial-lance', 'Glacial Lance', 'bolt', .18, 11000), move('calyrex', 'astral-barrage', 'Astral Barrage', 'psychic', .19, 14000),
   move('heatran', 'magma-storm', 'Magma Storm', 'beam', .21, 14000), move('heatran', 'earth-power', 'Earth Power', 'sky', .18, 13000),
-  move('hoopa', 'portal-fists', 'Portal Fists', 'sky', .2, 13000), move('hoopa', 'dark-wave', 'Dark Wave', 'beam', .2, 16000),
+  move('hoopa', 'portal-fists', 'Hyperspace Fury', 'sky', .2, 13000), move('hoopa', 'dark-wave', 'Dark Wave', 'beam', .2, 16000),
   move('latias', 'mist-ball', 'Mist Ball', 'bolt', .16, 10000), move('latias', 'latias-eon', 'Eon Burst', 'psychic', .2, 15000),
   move('latios', 'luster-purge', 'Luster Purge', 'bolt', .17, 10000), move('latios', 'latios-eon', 'Eon Burst', 'psychic', .2, 15000),
   move('koraidon', 'tera-blast', 'Tera Blast', 'bolt', .17, 10000), move('koraidon', 'flamethrower', 'Flamethrower', 'beam', .2, 14000),
@@ -193,6 +195,19 @@ const bondKey = (from: FreeId, to: FreeId) => `${from}>${to}`
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 
 export class FreeLife {
+  repertoire?:(caster:FreeId)=>readonly FreeSkill[]
+  private used=new Map<FreeId,Map<string,number>>()
+  private sequence=0
+  private varied(caster:FreeId,choices:readonly FreeSkill[]){
+    if(!choices.length)return
+    const history=this.used.get(caster)
+    const oldest=Math.min(...choices.map(s=>history?.get(s.name)??0))
+    const pool=choices.filter(s=>(history?.get(s.name)??0)===oldest)
+    const own=pool.filter(s=>!s.id.startsWith('auto/'))
+    const source=own.length&&this.random()<.32?own:pool
+    return source[Math.floor(this.random()*source.length)]
+  }
+  private moves(caster:FreeId){return this.repertoire?.(caster)??FREE_SKILLS.filter(s=>s.caster===caster)}
   clock = 0
   agents: Record<FreeId, FreeAgent>
   casts: FreeCast[] = []
@@ -322,7 +337,7 @@ export class FreeLife {
     const targets = this.roster.filter(id => id !== caster && this.present(id, world))
     const scored = targets.map(id => ({ id, score: (.6 - this.affinity(caster, id)) * (.5 + this.random()) })).sort((a, b) => b.score - a.score)
     const target = scored[0]?.id
-    return target ? this.startCast(caster, target, FREE_SKILLS.find(skill => skill.caster === caster)?.id) : undefined
+    return target ? this.startCast(caster, target, this.repertoire?undefined:FREE_SKILLS.find(skill => skill.caster === caster)?.id) : undefined
   }
 
   /**
@@ -332,10 +347,13 @@ export class FreeLife {
   startCast(caster: FreeId, target: FreeId, skillId?: string, quick = false): FreeCast | undefined {
     const agent = this.agents[caster], limit = quick ? this.maxCasts : this.maxCasts - COUNTER_SLOTS
     if (!agent || !this.has(target) || caster === target || this.castOf(caster) || this.casts.length >= limit) return undefined
-    const skill = skillId ? FREE_SKILLS.find(s => s.id === skillId && s.caster === caster) : this.pickSkill(caster, target)
+    const skill = skillId ? this.moves(caster).find(s => s.id === skillId) : this.pickSkill(caster, target)
     if (!skill) return undefined
     const cast: FreeCast = { id: ++this.serial, skill, caster, target, start: this.clock, quick, originX: this.centers?.[caster]?.x }
     this.casts.push(cast); this.started.push(cast)
+    const history=this.used.get(caster)??new Map<string,number>()
+    history.set(skill.name,++this.sequence)
+    this.used.set(caster,history)
     Object.assign(agent, { intent: 'cast', partner: target, lastSkill: skill.id, lastTarget: target, energy: Math.max(0, agent.energy - .06) })
     agent.ready[skill.id] = this.clock + skill.cooldown
     agent.attackReady = this.clock + this.castDuration(cast) + 2000 + this.random() * 7000
@@ -378,13 +396,15 @@ export class FreeLife {
   }
   private pickSkill(caster: FreeId, target: FreeId): FreeSkill | undefined {
     const agent = this.agents[caster]
-    const ready = FREE_SKILLS.filter(skill => skill.caster === caster && (agent.ready[skill.id] ?? 0) <= this.clock && (skill.kind !== 'ground' || profileOf(target).grounded))
+    const ready = this.moves(caster).filter(skill => (agent.ready[skill.id] ?? 0) <= this.clock && (skill.kind !== 'ground' || profileOf(target).grounded))
     const fresh = ready.length > 1 ? ready.filter(skill => skill.id !== agent.lastSkill) : ready
+    if(this.repertoire)return this.varied(caster,fresh)
     return fresh[Math.floor(this.random() * fresh.length)]
   }
   /** Any skill of the pet that can meet an incoming one, chosen at random and ready or not. */
   private counterSkill(caster: FreeId, incoming: FreeCast): FreeSkill | undefined {
-    const options = FREE_SKILLS.filter(skill => skill.caster === caster && CLASHING.has(skill.kind) && (PROJECTILES.has(skill.kind) || PROJECTILES.has(incoming.skill.kind) || incoming.skill.kind === 'rush'))
+    const options = this.moves(caster).filter(skill => CLASHING.has(skill.kind) && (PROJECTILES.has(skill.kind) || PROJECTILES.has(incoming.skill.kind) || incoming.skill.kind === 'rush'))
+    if(this.repertoire)return this.varied(caster,options)
     return options[Math.floor(this.random() * options.length)]
   }
   /** When both skills overlap in flight they will collide; one breaks through or both cancel out. */
@@ -398,7 +418,10 @@ export class FreeLife {
     const [aFrom, aTo] = window(a), [bFrom, bTo] = window(b)
     const from = Math.max(this.clock, aFrom, bFrom), to = Math.min(aTo, bTo)
     if (from >= to) return
-    const at = from + (to - from) * (.25 + this.random() * .5)
+    const launchA=this.timeAt(a,a.skill.launch),launchB=this.timeAt(b,b.skill.launch)
+    const durationA=Math.max(1,this.timeAt(a,a.skill.impact)-launchA)
+    const durationB=Math.max(1,this.timeAt(b,b.skill.impact)-launchB)
+    const at=clamp((durationA*durationB+launchA*durationB+launchB*durationA)/(durationA+durationB),from,to)
     const flown = (cast: FreeCast) => clamp((at - this.timeAt(cast, cast.skill.launch)) / Math.max(1, this.timeAt(cast, cast.skill.impact) - this.timeAt(cast, cast.skill.launch)), .05, 1)
     const share = clamp(flown(a) / (flown(a) + flown(b)), .2, .8)
     const strength = (cast: FreeCast) => cast.skill.power * (.55 + this.random() * .9) * (.6 + .4 * (this.agents[cast.caster]?.energy ?? .5))
@@ -417,7 +440,7 @@ export class FreeLife {
       const bond = this.affinity(target.id, cast.caster), profile = profileOf(target.id), rested = target.energy > .2 ? 1 : .3
       const counter = CLASHING.has(cast.skill.kind) ? this.counterSkill(target.id, cast) : undefined
       const weights = {
-        counter: counter ? (.55 + profile.temper * .6 - bond * .4) * rested : 0,
+        counter: counter ? (.55 + profile.temper * .6 - bond * .4) * rested * (this.repertoire?1.8:1) : 0,
         trade: (counter ? .12 : .4) * profile.temper * rested,
         guard: profile.guard * .9,
         dodge: profile.mobile && cast.skill.kind !== 'sky' && cast.skill.kind !== 'ground' ? .3 : 0,
@@ -501,24 +524,22 @@ export class FreeLife {
     if (spectacle) options.push({ score: .3 + this.random() * .2, act: () => Object.assign(agent, { intent: 'watch', partner: spectacle.caster }) })
     const canAttack = this.clock >= agent.attackReady && this.casts.length < this.maxCasts - COUNTER_SLOTS
     const present = this.roster.filter(id => id !== agent.id && this.present(id, world))
+    const awake=present.filter(id=>this.agents[id].intent!=='rest')
+    const alternatives=awake.filter(id=>id!==agent.lastTarget)
+    const targets=alternatives.length?alternatives:awake
+    const spontaneous=canAttack&&targets.length&&this.random()<.72?targets[Math.floor(this.random()*targets.length)]:undefined
     for (const id of present) {
       const other = this.agents[id], bond = this.affinity(agent.id, id), sleeping = other.intent === 'rest'
       const revenge = agent.hitBy === id && this.clock - agent.hitAt < 15000
       // Sleeping pets are only disturbed out of revenge; repeating the last target is less appealing.
-      if (canAttack && (!sleeping || revenge) && this.pickSkill(agent.id, id)) {
+      if (canAttack && (!spontaneous||id===spontaneous) && (!alternatives.length||id!==agent.lastTarget) && (!sleeping || revenge)) {
         const novelty = agent.lastTarget === id ? .45 : 1
-        const score = me.temper * (Math.max(SPAR, .55 - bond) + (revenge ? .7 : 0)) * agent.energy * (.35 + this.random() * 1.3) * novelty * (sleeping ? .5 : 1)
+        const score = spontaneous ? (.45+this.random())*agent.energy : me.temper * (Math.max(SPAR, .55 - bond) + (revenge ? .7 : 0)) * agent.energy * (.35 + this.random() * 1.3) * novelty * (sleeping ? .5 : 1)
         options.push({ score, act: () => { if (revenge) this.stats.revenge++; this.startCast(agent.id, id) } })
       }
       if (agent.energy > .3 && !sleeping && !BUSY.has(other.intent) && !this.castOf(id)) {
         options.push({ score: me.social * (.6 + bond) * (.4 + this.random() * 1.2), act: () => this.meet(agent, other) })
       }
-    }
-    // Now and then a pet picks someone at random, whatever their history.
-    const wild = present.filter(id => this.agents[id].intent !== 'rest')
-    if (canAttack && wild.length && this.random() < .25) {
-      const id = wild[Math.floor(this.random() * wild.length)]
-      if (this.pickSkill(agent.id, id)) options.push({ score: me.temper * agent.energy * this.random() * 1.1, act: () => this.startCast(agent.id, id) })
     }
     options.sort((a, b) => b.score - a.score)[0]?.act()
   }

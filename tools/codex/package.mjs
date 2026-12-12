@@ -38,6 +38,7 @@ export const files = [
   ['docs/GIRATINA.md','docs/GIRATINA.md'],['docs/images/giratina-encounter.gif','docs/images/giratina-encounter.gif'],
   ['docs/SPACE-TIME.md','docs/SPACE-TIME.md'],['docs/images/creation-rivals.gif','docs/images/creation-rivals.gif'],
   ...['palkia','dialga','giratina','lunala','solgaleo'].map(name=>[`extensions/codex/${name}-128px-atlas.png`,`extensions/codex/${name}-128px-atlas.png`]),
+  ...['palkia','dialga','giratina'].flatMap(pet=>['','-skill'].map(kind=>`extensions/codex/origin-${pet}${kind}-128px-atlas.png`)).map(path=>[path,path]),
   ['docs/images/arceus-judgment.gif','docs/images/arceus-judgment.gif'], ['docs/ARCEUS.md','docs/ARCEUS.md'],
   ['extensions/codex/arceus-128px-atlas.png','extensions/codex/arceus-128px-atlas.png'],
   ['docs/images/legendary-duel.gif','docs/images/legendary-duel.gif'],

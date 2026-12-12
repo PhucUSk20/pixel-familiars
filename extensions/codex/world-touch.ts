@@ -148,10 +148,7 @@ export class WorldTouch {
  /** Marks a sprite as struck this frame; 0 clears it. Works for the scene and the panorama lineup alike. */
  flash(image:CanvasImageSource,strength:number):void {if(strength>0)this.flashes.set(image,Math.min(1,strength));else this.flashes.delete(image)}
  private paintBody(ctx:CanvasRenderingContext2D,image:HTMLCanvasElement,identity:Identity):void {
-  const age=this.clock-(this.reactionsAt.get(identity.id)??-Infinity),f=age<1100?Math.sin(Math.PI*age/1100)*Math.exp(-age/1100):0,kind=personality(identity.name)
-  if(f){ctx.translate(image.width/2,image.height/2);ctx.rotate(Math.sin(age*.018)*f*(kind==='fire'?.025:.07));ctx.translate(-image.width/2,-image.height/2-(kind==='fire'?2:8)*f)}
   const hit=this.flashes.get(image)??0
-  if(hit)ctx.translate(Math.sin(this.clock*.11)*3.5*hit,Math.cos(this.clock*.13)*1.5*hit)
   ctx.drawImage(image,0,0)
   if(hit&&Math.floor(this.clock/70)%2===0){ctx.save();ctx.globalAlpha*=.75*hit;ctx.filter='brightness(0) invert(1)';ctx.drawImage(image,0,0);ctx.restore()}
  }

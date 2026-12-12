@@ -7,6 +7,7 @@ import {FREE_COLORS,drawClash,drawFreeCast,drawGuard,drawSized,freePhase,ownRend
 import {lerp as freeLerp,skillArt} from './free-skills'
 import {desktopIds} from './desktop-protocol'
 import {RandomWorld} from './random-world'
+import {lightCastFrame} from './cast-sprites'
 import {PORTAL_FORMS,encounterContact,type PortalForm} from './portal-paradox-life'
 import {drawPortalParadox,type EncounterAnchor} from './portal-paradox-effects'
 import {drawStellarMagma} from './stellar-magma-effects'
@@ -38,6 +39,7 @@ import {GiratinaTexture,giratinaPose,giratinaHeight,giratinaShieldActive,giratin
 import {drawGiratinaEffects,drawGiratinaShield,giratinaHits} from './giratina-effects'
 import { CreationTexture,creationPose } from './creation-rig'
 import { drawCreationPortals,drawCreationBattle,drawCreationShields,creationCollision,type CreationAnchors } from './creation-effects'
+import { roamingOrigin, ORIGIN_PETS, drawOriginChange, drawOriginHit, drawShadowPortal, loadOriginAtlases, originStatus, originVisual, paintOriginPet, type OriginAtlases } from './origin-trio'
 import { ArceusTexture,arceusPose } from './arceus-rig'
 import { arceusContact,drawArceusEffects,drawArceusHalo,arceusAssaultPower } from './arceus-effects'
 import { contactStrength,groundFireHit } from './arena-hit'
@@ -60,41 +62,54 @@ function renderUsage(now = Date.now()): void {
   const key = JSON.stringify([usage, Math.floor(now / 60_000)])
   if (key === lastUsageKey) return
   lastUsageKey = key
+  const details:string[]=[]
   for (const row of arenaUsageRows(usage, now)) {
-    const selector = row.provider === 'active' ? '.quota[data-key=hp]' : `.quota-provider[data-provider=${row.provider}] .quota[data-key=${row.key}]`
+    const selector = `.quota-provider[data-provider=${row.provider}] .quota[data-key=${row.key}]`
     const element = document.querySelector<HTMLElement>(selector)!, meter = element.querySelector<HTMLElement>('.meter')!
     const provider = row.provider === 'codex' ? 'Codex ' : row.provider === 'claude' ? 'Claude Code ' : ''
     const remaining = row.value === undefined ? 'unavailable' : `${Math.round(row.value)}%`
     element.querySelector('output')!.textContent = row.value === undefined ? '\u2014' : remaining
+    if(provider&&row.reset&&row.value!==undefined)details.push(provider+row.label+'   '+row.reset)
     const reset = element.querySelector('.reset')
-    if (reset) reset.textContent = row.reset && row.reset !== 'reset \u2014' ? row.reset.replace(/^reset /, '\u21bb ') : ''
+    if (reset) reset.textContent = row.reset && row.reset !== 'reset \u2014' ? row.reset.replace(/^reset /, '') : ''
     element.dataset.low = String(row.value !== undefined && row.value <= 20)
     meter.querySelector<HTMLElement>('i')!.style.width = `${row.value ?? 0}%`
     meter.setAttribute('aria-label', `${provider}${row.label} remaining: ${remaining}`)
     meter.setAttribute('aria-valuemin', '0'); meter.setAttribute('aria-valuemax', '100')
     if (row.value === undefined) meter.removeAttribute('aria-valuenow'); else meter.setAttribute('aria-valuenow', String(row.value))
-    element.title = row.provider === 'claude' && !usage.claudeEnabled
+    element.title = row.provider === 'claude' && row.key!=='hp' && !usage.claudeEnabled
       ? 'Enable Pixel Pet: Claude Rate Limits in Settings.'
       : `${provider}${row.label} remaining: ${remaining}${row.reset ? ' \u00b7 ' + row.reset : ''}`
   }
+  document.querySelector<HTMLElement>('#arena-details')!.textContent=details.join('\n')
 }
 
-const sourceLabel = document.querySelector<HTMLElement>('header>span')
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
   const message = event.data as { type?: unknown; usage?: unknown } | undefined
   if (message?.type !== 'arena-usage') return
   usage = arenaHudState(message.usage)
   renderUsage()
-  if (sourceLabel) {
-    sourceLabel.textContent = usage.active.label ?? 'Local \u00b7 No AI tokens'
-    sourceLabel.title = usage.active.label ? 'Observed locally from the selected session transcript' : ''
-  }
 })
 renderUsage(); api?.postMessage({type:'arena-ready'})
 const canvas = document.querySelector<HTMLCanvasElement>('#arena')!, ctx = canvas.getContext('2d')!
 const interaction=document.querySelector<HTMLElement>('#arena-interaction')!
 const touch=new WorldTouch(text=>{interaction.textContent=text})
-const drawPetSprite=touch.paint.bind(touch)
+const castIds=new WeakMap<HTMLCanvasElement,FreeId>()
+const litFrames=new WeakSet<HTMLCanvasElement>()
+function drawPetSprite(...args:Parameters<WorldTouch['paint']>){
+  const sprite=args[1]
+  if(sprite instanceof HTMLCanvasElement&&!litFrames.has(sprite)){
+    const id=castIds.get(sprite)
+    const cast=id&&life.mode==='play'?life.free.castOf(id):undefined
+    if(cast){
+      const p=life.free.progress(cast)
+      const light=Math.min(p/cast.skill.launch,(1-p)/(1-cast.skill.launch))
+      lightCastFrame(sprite.getContext('2d')!,cast.skill.name,light)
+      litFrames.add(sprite)
+    }
+  }
+  touch.paint(...args)
+}
 let desktopPending=false
 /** Last drawn mouth of each free visitor, for skills aimed before its group is drawn this frame. */
 const freeMouthCache=new Map<string,{x:number;y:number}>()
@@ -104,11 +119,14 @@ const freeClashSpots=new Map<number,{x:number;y:number}>()
 const panoramaClashSpots=new Map<number,{x:number;y:number}>()
 /** The sprite each free pet was painted with this frame, so panorama skills follow the enlarged body. */
 const freeSprites=new Map<FreeId,CanvasImageSource>()
-function flashFree(sprite:CanvasImageSource,id:FreeId,hit:number):void{freeSprites.set(id,sprite);touch.flash(sprite,hit)}
+function flashFree(sprite:CanvasImageSource,id:FreeId,hit:number):void{
+  if(sprite instanceof HTMLCanvasElement){castIds.set(sprite,id);litFrames.delete(sprite)}
+  freeSprites.set(id,sprite);touch.flash(sprite,hit)
+}
 type FreeAnchor={mouth:{x:number;y:number};body:{x:number;y:number}}
 /** Hit flash for Deoxys, whose sprite is painted inside its own renderer. */
 let deoxysFlash=0
-let randomWorld:RandomWorld|undefined,randomMode=false
+let randomWorld:RandomWorld|undefined,randomMode=true
 const portalSprites=new Map<string,HTMLCanvasElement>()
 const status = document.querySelector<HTMLElement>('#arena-status')!
 const ray = new MegaAnimator(), groudon = new GroudonAnimator(), kyogre = new KyogreAnimator()
@@ -140,6 +158,8 @@ const celestialSprites=['lunala','solgaleo'].map(()=>{const c=document.createEle
 let celestialFront:{x:number;y:number}|undefined
 let celestialLayerY:number|undefined
 let creationTextures: CreationTexture[]=[]
+let originAtlases: OriginAtlases | undefined
+const originButton = document.querySelector<HTMLButtonElement>('#arena-origin')!
 let petZoom=100
 const widePanel=window.matchMedia('(min-width:720px) and (min-aspect-ratio:5/2)')
 let panorama=false
@@ -153,6 +173,14 @@ let divineTexture: ArceusTexture
 let seaTexture: KyogreTexture
 let seaRevision = -1
 let rayTexture: MegaTexture, groundTexture: GroudonTexture
+// Native visitor GIFs use the same 128px tiles and 50ms timing as the portal group.
+function visitorLoop(sprite:HTMLCanvasElement,name:string,clock:number){
+  const image=document.querySelector<HTMLImageElement>('#arena-'+name)!
+  const frame=Math.floor(clock/50)%160
+  const c=sprite.getContext('2d')!
+  c.clearRect(0,0,192,192)
+  c.drawImage(image,frame%16*128,Math.floor(frame/16)*128,128,128,32,24,128,128)
+}
 const life = new ArenaLife()
 const deoxysLife = life.deoxys
 const deoxys = new DeoxysRenderer(DEOXYS_FORMS.map(form => document.querySelector<HTMLImageElement>(`#arena-deoxys-${form}`)!))
@@ -216,10 +244,11 @@ function drawFreeStage(target:CanvasRenderingContext2D,view:(id:FreeId)=>FreeCas
 }
 function draw(): void {
   if (!ready) return
-  if(panorama!==widePanel.matches){panorama=widePanel.matches;stroke=undefined;canvas.style.cursor=''}
+  const wide=widePanel.matches&&!randomMode
+  if(panorama!==wide){panorama=wide;stroke=undefined;canvas.style.cursor=''}
   touch.begin(panorama)
   canvas.dataset.layout=panorama?'panorama':'stage'
-  document.querySelector<HTMLButtonElement>('#arena-summon-menu')!.disabled=randomMode
+  document.querySelector<HTMLButtonElement>('#arena-summon-menu')!.disabled=false
   touch.identify(raySprite,'rayquaza','mega-rayquaza');touch.identify(groundSprite,'groudon','primal-groudon');touch.identify(seaSprite,'kyogre','primal-kyogre')
   touch.identify(divineSprite,'arceus');touch.identify(shadowSprite,'giratina');touch.identify(necrozmaSprite,'necrozma',`necrozma-${life.necrozma.form}`)
   creationSprites.forEach((s,i)=>touch.identify(s,['palkia','dialga'][i]));celestialSprites.forEach((s,i)=>touch.identify(s,['lunala','solgaleo'][i]))
@@ -235,7 +264,7 @@ function draw(): void {
   // Short panorama panels draw pets larger than the scene; Auto life spaces them to match.
   const magnify=panorama&&!randomMode?sceneMagnify(canvas.height,scale):1
   life.spread=magnify
-  const width = Math.max(480, Math.ceil(canvas.width / scale))
+  const width = Math.min(randomMode&&randomWorld?.shrine?736:Infinity, Math.max(480, Math.ceil(canvas.width / scale)))
   const cameraOnly=previousScale>0&&previousViewportWidth===canvas.width&&previousViewportHeight===canvas.height
   if(previousScale&&cameraOnly&&previousScale!==scale){
     const ratio=previousScale/scale;life.resizeCamera(width,ratio)
@@ -249,12 +278,17 @@ function draw(): void {
   if(!life.sunMoon.active){celestialFront=undefined;celestialLayerY=undefined}
   pen.clearRect(0, 0, world.width, world.height);authoredEffects.clear()
   if(randomMode&&randomWorld){
+   summons.querySelectorAll<HTMLButtonElement>('button').forEach(button=>{button.disabled=button===originButton&&!originAtlases})
+   const headline=randomWorld.headline
+   if(status.textContent!==headline)status.textContent=headline
+   randomWorld.origins=originAtlases
    randomWorld.draw(pen,world.width,touch,petZoom/100);if(!panorama)touch.draw(pen,world.width,world.height)
-   ctx.fillStyle='#101b22';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingEnabled=false
+   const backdrop=ctx.createLinearGradient(0,0,0,canvas.height)
+   backdrop.addColorStop(0,'#1d2b34');backdrop.addColorStop(1,'#44535a')
+   ctx.fillStyle=randomWorld.shrine?backdrop:'#101b22';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingEnabled=false
    const randomCamera={left:(canvas.width-world.width*scale)/2,top:(canvas.height-world.height*scale)/2,scale}
    ctx.drawImage(world,randomCamera.left,randomCamera.top,world.width*scale,world.height*scale)
-   if(panorama){const social=randomWorld.social;touch.presentPanorama(ctx,canvas.width,canvas.height,petZoom/100,randomCamera,advancePanorama(social.spells.length>0||social.bursts.some(burst=>burst.age<700)));touch.draw(ctx,canvas.width,canvas.height)}
-   Object.assign(canvas.dataset,{ready:'true',mode:'random',elapsed:String(randomWorld.social.clock),randomCount:String(randomWorld.pets.length),randomInteractions:String(randomWorld.social.interactions),randomClashes:String(randomWorld.social.clashes),petZoom:String(petZoom),worldWidth:String(world.width)});return
+   Object.assign(canvas.dataset,{ready:'true',mode:randomWorld.shrine?'shrine':'random',elapsed:String(randomWorld.social.clock),randomCount:String(randomWorld.pets.length),randomInteractions:String(randomWorld.social.interactions),teamHits:String(randomWorld.social.teamHits),randomClashes:String(randomWorld.social.clashes),petZoom:String(petZoom),worldWidth:String(world.width)});return
   }
   pen.save();pen.imageSmoothingEnabled=false;pen.translate(0,world.height-224)
   const petSize=petZoom/100
@@ -353,10 +387,10 @@ function draw(): void {
   const kyogreView=freeView('kyogre'),kyogreAim=kyogreView?freeAim(kyogreView):undefined
   const deoxysView=freeView('deoxys'),deoxysAim=deoxysView?freeAim(deoxysView):rayAim
   pen.save(); pen.globalAlpha = kyogre.transitioning ? Math.min(1,kyogre.elapsed/1100) : 1
-  if(kyogreView&&kyogreAim){if(!panorama)drawKyogreEffects(pen,kyogre.action,kp,kyogre.elapsed,waterMouth,life.kyogre.right,Math.max(1,Math.abs(kyogreAim.x-waterMouth.x)),189,kyogreAim.x,kyogreView.target,kyogreView.target,{pulseTop:kyogreAim.y,stormLeft:0})}
+  if(kyogreView&&kyogreAim){if(!panorama&&ownRenderer(kyogreView.cast.skill.id))drawKyogreEffects(pen,kyogre.action,kp,kyogre.elapsed,waterMouth,life.kyogre.right,Math.max(1,Math.abs(kyogreAim.x-waterMouth.x)),189,kyogreAim.x,kyogreView.target,kyogreView.target,{pulseTop:kyogreAim.y,stormLeft:0})}
   else if(!divine&&!ultraBoss&&!(groundPair&&beat===4))fx('over',pen=>drawKyogreEffects(pen,kyogre.action,kp,kyogre.elapsed,waterMouth,life.kyogre.right,Math.max(1,fireMouth.x-waterMouth.x),189,groundPair&&beat===0?gx+145+gp.x:undefined,groundPair?{x:gx+160+gp.x,y:gy+70+gp.y}:undefined,groundPair?{x:gx+145+gp.x,y:gy+85+gp.y}:undefined,{pulseTop:gy+groudonMouth(groudon.pose()).y,stormLeft:0})); pen.restore()
   // Deoxys paints its body through the pet painter, so its skill effects can be recorded with it.
-  fx('over',pen=>deoxys.draw(pen,deoxysLife,52,false,paired||divine||ultraBoss||panorama&&!!deoxysView,deoxysAim,deoxysHit,fright,{flip:divine&&life.deoxys.x+96<world.width/2,scale:DEOXYS_SCALE*petSize,opacity:paired?life.airDuel.deoxysOpacity:1,pose:airFight&&life.airDuel.turn===2?{leftArm:Math.sin(life.airDuel.elapsed*.017)*.65,rightArm:Math.sin(life.airDuel.elapsed*.019+1)*.65,head:-.08,glow:1}:ultimate&&life.airDuel.elapsed<14500?{leftArm:.25+gather*.9,rightArm:-.25-gather*.2,head:-.1-gather*.08,glow:1}:undefined}))
+  fx('over',pen=>deoxys.draw(pen,deoxysLife,52,false,paired||divine||ultraBoss||!!deoxysView&&(panorama||!ownRenderer(deoxysView.cast.skill.id)),deoxysAim,deoxysHit,fright,{flip:divine&&life.deoxys.x+96<world.width/2,scale:DEOXYS_SCALE*petSize,opacity:paired?life.airDuel.deoxysOpacity:1,pose:airFight&&life.airDuel.turn===2?{leftArm:Math.sin(life.airDuel.elapsed*.017)*.65,rightArm:Math.sin(life.airDuel.elapsed*.019+1)*.65,head:-.08,glow:1}:ultimate&&life.airDuel.elapsed<14500?{leftArm:.25+gather*.9,rightArm:-.25-gather*.2,head:-.1-gather*.08,glow:1}:undefined}))
   const source = beat % 4 === 0 ? rayAim : fireMouth
   const target = beat % 4 === 0 ? { x: gx + 165, y: gy + 64 } : (paired||life.opponent === 'kyogre') ? { x:kx+128,y:ky+95 } : { x: rx + 110, y: ry + 85 }
   let phase = 'idle'
@@ -398,44 +432,110 @@ function draw(): void {
     status.textContent=`Rayquaza vs Deoxys · ${names[life.turn]} · ${phase} | Kyogre vs Groudon · ${life.groundState==='fight'?['Hydro Cannon','Energy Burst','Precipice Blades','Meteor Rain','Water / Fire Clash'][life.groundTurn]:'approach'}`
   }
   const creationAnchors: CreationAnchors[]=[]
-  const shadowHits=giratinaHits(life.creation)
-  const creationHits=[arceusContact(life.arceus,4)||bossContact(4,true)||shadowHits.rivals||freeHit('palkia'),arceusContact(life.arceus,5)||bossContact(5,true)||shadowHits.rivals||freeHit('dialga')]
+  const origin = life.creation.origin ? originAtlases : undefined
+  const freeOrigin=(name:typeof ORIGIN_PETS[number])=>{
+    const age=life.originAge(name),cast=life.free.castOf(name)
+    if(!originAtlases||age===undefined)return
+    return roamingOrigin(name,age,cast?.skill.name,cast?life.free.progress(cast):0,cast?.skill.launch,cast?.skill.impact)
+  }
+  const originFrames = origin ? ORIGIN_PETS.map(pet => originVisual(pet, life.creation.elapsed)) : undefined
+  const followUp=origin&&!life.creation.held&&life.creation.elapsed>=18200&&life.creation.elapsed<21500
+  const liveCast=freeMode?life.free.casts.at(-1):undefined
+  const liveLabel=liveCast?[liveCast.caster,liveCast.target].map(id=>id[0].toUpperCase()+id.slice(1)).join(' → ')+' · '+liveCast.skill.name:''
+  const originLabel = followUp?'Hydro Pump · Flash Cannon · Shadow Ball':origin ? originStatus(life.creation.elapsed) : liveLabel
+  const shadowHits=origin ? { rivals: 0, body: 0 } : giratinaHits(life.creation)
+  const originImpact = (index: number) => {
+    const progress = originFrames?.[index]?.hit ?? 0
+    return Math.max(0, 1 - Math.abs(progress - .43) * 4)
+  }
+  const creationHits=[arceusContact(life.arceus,4)||bossContact(4,true)||shadowHits.rivals||freeHit('palkia')||originImpact(1),arceusContact(life.arceus,5)||bossContact(5,true)||shadowHits.rivals||freeHit('dialga')||Math.max(originImpact(0),originImpact(2))]
   let shadowCrown:{x:number;y:number}|undefined
   const shadowProtected=giratinaShieldActive(life.creation,ultraFire||divine&&life.arceus.stage==='cast')
   let shadowAnchors:{mouth:{x:number;y:number};left:{x:number;y:number};right:{x:number;y:number}}|undefined
   if(life.creation.active){
     fx('under',pen=>drawCreationPortals(pen,life.creation))
     for(const [i,pet] of [life.creation.palkia,life.creation.dialga].entries()){
+      const name = ORIGIN_PETS[i], visual = originFrames?.[i]??freeOrigin(name)
+      const position = visual ? { x: pet.x + visual.x + (i === 0 ? -1 : 1) * 8 * creationHits[i], y: pet.y + visual.y + 3 * creationHits[i] } : pet
       const pose=creationPose(i===0?'palkia':'dialga',life.creation,fright,creationHits[i],(divine&&life.arceus.stage==='assault')||ultraAssault||freeAssault(i===0?'palkia':'dialga')),texture=creationTextures[i],sprite=creationSprites[i]
       flashFree(sprite,i===0?'palkia':'dialga',freeHit(i===0?'palkia':'dialga'))
       sprite.getContext('2d')!.putImageData(new ImageData(texture.render(pose),192,192),0,0)
+      if (originAtlases && visual) {
+        paintOriginPet(sprite, originAtlases[name], visual)
+        fx('over', pen => drawOriginChange(pen, name, petPoint(position, { x: 96, y: 86 }, petSize), visual.morph, petSize))
+      }
       pen.save();pen.imageSmoothingEnabled=false;pen.globalAlpha=life.creation.opacity
-      pen.translate(pet.x+(pet.right?192:0),pet.y);pen.scale(pet.right?-1:1,1);drawPetSprite(pen,sprite,petSize)
+      pen.translate(position.x+(pet.right?192:0),position.y);pen.scale(pet.right?-1:1,1);drawPetSprite(pen,sprite,petSize)
       if(creationHits[i]){pen.globalCompositeOperation='screen';pen.globalAlpha=life.creation.opacity*creationHits[i]*.5;drawPetSprite(pen,sprite,petSize)}
       pen.restore()
-      const anchor=(kind:'mouth'|'gem'|'hand')=>{const at=texture.anchor(kind,pose);return petPoint(pet,at,petSize,pet.right)}
+      const anchor=(kind:'mouth'|'gem'|'hand')=>{
+        const at = visual && visual.mix > .5 ? (kind === 'mouth' ? { x: 61, y: 55 } : { x: 84, y: 85 }) : texture.anchor(kind,pose)
+        return petPoint(position,at,petSize,pet.right)
+      }
       creationAnchors.push({mouth:anchor('mouth'),gem:anchor('gem'),hand:anchor('hand')});freeMouth(i===0?'palkia':'dialga',anchor('mouth'))
     }
     if(life.creation.trio){
       const pet=life.creation.giratina,hit=arceusContact(life.arceus,6)||bossContact(6,true)||shadowHits.body||freeHit('giratina'),pose=giratinaPose(life.creation,hit,(divine&&life.arceus.stage==='assault')||ultraAssault||freeAssault('giratina')),offset=giratinaHeight(life.creation)
+      const visual = originFrames?.[2]??freeOrigin('giratina')
       const shadow=shadowProtected ? .28 : life.creation.stage==='departure'?life.creation.phaseProgress:0
       const shadowPixels=shadowTexture.render(pose,shadow),shadowFlip=divine&&pet.right,shadowOrigin={x:pet.x,y:pet.y+offset}
+      if (visual) {
+        const flank = Math.min(world.width - 156, life.creation.dialga.x + 92)
+        shadowOrigin.x += visual.x + (flank - pet.x) * visual.blink
+        shadowOrigin.y += visual.y - 22 * visual.blink
+        if (visual.blink > 0) fx('under', pen => {
+          drawShadowPortal(pen, { x: pet.x + 96, y: pet.y + offset + 88 }, visual.blink, life.clock, petSize)
+          drawShadowPortal(pen, { x: flank + 96, y: pet.y + offset + 66 }, visual.blink * .8, life.clock, petSize)
+        })
+      }
       if(shadowFlip)for(let y=0;y<192;y++)for(let x=0;x<96;x++)for(let c=0;c<4;c++){const a=(y*192+x)*4+c,b=(y*192+191-x)*4+c,temp=shadowPixels[a];shadowPixels[a]=shadowPixels[b];shadowPixels[b]=temp}
       const crown=giratinaShieldCrown(shadowPixels,shadowOrigin)
       shadowCrown=petPoint(shadowOrigin,{x:crown.x-shadowOrigin.x,y:crown.y-shadowOrigin.y},petSize)
       shadowSprite.getContext('2d')!.putImageData(new ImageData(shadowPixels,192,192),0,0);flashFree(shadowSprite,'giratina',freeHit('giratina'))
-      pen.save();pen.globalAlpha=life.creation.opacity;pen.beginPath();pen.rect(0,-world.height,world.width,189+world.height);pen.clip();if(shadowProtected)fx('under',pen=>{pen.save();pen.translate(shadowOrigin.x+96,shadowOrigin.y+96);pen.scale(petSize,petSize);pen.translate(-shadowOrigin.x-96,-shadowOrigin.y-96);drawGiratinaShield(pen,shadowPixels,shadowOrigin,arceusContact(life.arceus,6),life.clock);pen.restore()});pen.globalAlpha=life.creation.opacity;drawPetSprite(pen,shadowSprite,petSize,pet.x,pet.y+offset)
-      if(hit){pen.globalCompositeOperation='screen';pen.globalAlpha=hit*.45;drawPetSprite(pen,shadowSprite,petSize,pet.x,pet.y+offset)}pen.restore()
-      const anchor=(kind:'mouth'|'left'|'right')=>{const at=shadowTexture.anchor(kind,pose);return petPoint({x:pet.x,y:pet.y+offset},at,petSize,shadowFlip)}
+      if (originAtlases && visual) {
+        paintOriginPet(shadowSprite, originAtlases.giratina, visual, shadowFlip)
+        fx('over', pen => drawOriginChange(pen, 'giratina', petPoint(shadowOrigin, { x: 96, y: 86 }, petSize), visual.morph, petSize))
+      }
+      pen.save();pen.globalAlpha=life.creation.opacity;pen.beginPath();pen.rect(0,-world.height,world.width,189+world.height);pen.clip();if(shadowProtected)fx('under',pen=>{pen.save();pen.translate(shadowOrigin.x+96,shadowOrigin.y+96);pen.scale(petSize,petSize);pen.translate(-shadowOrigin.x-96,-shadowOrigin.y-96);drawGiratinaShield(pen,shadowPixels,shadowOrigin,arceusContact(life.arceus,6),life.clock);pen.restore()});pen.globalAlpha=life.creation.opacity;drawPetSprite(pen,shadowSprite,petSize,shadowOrigin.x,shadowOrigin.y)
+      if(hit){pen.globalCompositeOperation='screen';pen.globalAlpha=hit*.45;drawPetSprite(pen,shadowSprite,petSize,shadowOrigin.x,shadowOrigin.y)}pen.restore()
+      const anchor=(kind:'mouth'|'left'|'right')=>{
+        const at = visual && visual.mix > .5 ? (kind === 'mouth' ? { x: 61, y: 65 } : { x: 96, y: 85 }) : shadowTexture.anchor(kind,pose)
+        return petPoint(shadowOrigin,at,petSize,shadowFlip)
+      }
       shadowAnchors={mouth:anchor('mouth'),left:anchor('left'),right:anchor('right')};freeMouth('giratina',shadowAnchors.mouth,{x:(shadowAnchors.left.x+shadowAnchors.right.x)/2,y:(shadowAnchors.left.y+shadowAnchors.right.y)/2})
     }
-    if(life.creation.stage==='signature-fire'&&life.creation.phaseProgress>.5)creationRift=shadowAnchors?giratinaClashes(creationAnchors[0],creationAnchors[1],shadowAnchors,true):[creationCollision(creationAnchors[0],creationAnchors[1],true)]
-    fx('over',pen=>drawCreationBattle(pen,life.creation,creationAnchors[0],creationAnchors[1],creationRift,shadowAnchors))
-    if(shadowAnchors){const shadow=shadowAnchors;fx('over',pen=>drawGiratinaEffects(pen,life.creation,shadow,creationAnchors))}
+    if (originFrames && shadowAnchors) {
+      const sources = [creationAnchors[0].gem, creationAnchors[1].mouth, shadowAnchors.mouth]
+      const targets = [creationAnchors[1].gem, creationAnchors[0].gem, creationAnchors[1].gem]
+      if(followUp){
+        const cycle=[creationAnchors[1].gem,shadowAnchors.mouth,creationAnchors[0].gem]
+        const mouths=[creationAnchors[0].mouth,creationAnchors[1].mouth,shadowAnchors.mouth]
+        ;['hydro-pump','flash-cannon','giratina-ball'].forEach((id,i)=>{
+          const elapsed=life.creation.elapsed-18200-i*550
+          if(elapsed<0||elapsed>2200)return
+          const from=mouths[i],to=cycle[i],art=skillArt(id)
+          fx('over',pen=>{
+            if(elapsed<650)art.charge(pen,from,elapsed/650,life.clock)
+            else if(elapsed<1650){
+              const q=(elapsed-650)/1000
+              art.travel({ctx:pen,from,to,head:freeLerp(from,to,q),ms:life.clock,q})
+            }else art.impact?.(pen,to,(elapsed-1650)/550,life.clock)
+          })
+        })
+      }
+      originFrames.forEach((visual, i) => {
+        if (visual.released && visual.hit < 1) fx('over', pen => drawOriginHit(pen, ORIGIN_PETS[i], sources[i], targets[i], visual.hit))
+      })
+    } else {
+      if(life.creation.stage==='signature-fire'&&life.creation.phaseProgress>.5)creationRift=shadowAnchors?giratinaClashes(creationAnchors[0],creationAnchors[1],shadowAnchors,true):[creationCollision(creationAnchors[0],creationAnchors[1],true)]
+      fx('over',pen=>drawCreationBattle(pen,life.creation,creationAnchors[0],creationAnchors[1],creationRift,shadowAnchors))
+      if(shadowAnchors){const shadow=shadowAnchors;fx('over',pen=>drawGiratinaEffects(pen,life.creation,shadow,creationAnchors))}
+    }
     if(ultraFire||divine&&life.arceus.stage==='cast'&&life.arceus.skill==='judgment'){
       fx('over',pen=>drawCreationShields(pen,life.creation,creationHits,life.clock,petSize))
     }
     if(!divine)status.textContent=`${life.creation.trio?'Palkia & Dialga vs Giratina':'Palkia vs Dialga'} · ${life.creation.stage} · Spacial Rend / Roar of Time`
+    if (!divine && originLabel) status.textContent = originLabel
   }
   const celestialAnchors:{x:number;y:number;color:string}[]=[],celestialHits=[arceusContact(life.arceus,life.celestialTargetIndex)||bossContact(life.celestialTargetIndex)||freeHit('lunala'),arceusContact(life.arceus,life.celestialTargetIndex+1)||bossContact(life.celestialTargetIndex+1)||freeHit('solgaleo')]
   if(life.sunMoon.active){
@@ -530,7 +630,8 @@ function draw(): void {
     visit.visiblePets.forEach((pet,index)=>{
       const id=FREE_GROUP_IDS.avian[index],hit=(divine?arceusContact(life.arceus,life.avianTargetIndex+index):bossContact(life.avianTargetIndex+index))||freeHit(id),pose=avianPose(visit,index,life.clock,hit,divine&&life.arceus.stage==='assault'||ultraBoss&&ultra.stage==='ultra-assault'||freeAssault(id)),texture=avianTextures[forms[index]],offset=visit.offset(index)
       const anchor=(kind:'mouth'|'hand')=>{const at=texture.anchor(pose,kind);return petPoint({x:pet.x+offset.x,y:pet.y+offset.y},at,petSize,pet.right)}
-      flashFree(avianSprites[index],id,freeHit(id));touch.identify(avianSprites[index],`avian-${index}`,forms[index]);avianAnchors.push({mouth:anchor('mouth'),hand:anchor('hand')});freeMouth(id,anchor('mouth'));avianSprites[index].getContext('2d')!.putImageData(new ImageData(texture.render(pose),192,192),0,0)
+      flashFree(avianSprites[index],id,freeHit(id));touch.identify(avianSprites[index],`avian-${index}`,forms[index]);avianAnchors.push({mouth:anchor('mouth'),hand:anchor('hand')});freeMouth(id,anchor('mouth'));if(visit.held&&!freeAssault(id)&&!divine&&!ultraBoss)visitorLoop(avianSprites[index],forms[index],life.clock)
+      else avianSprites[index].getContext('2d')!.putImageData(new ImageData(texture.render(pose),192,192),0,0)
     })
     fx('under',pen=>drawAvianEffects(pen,visit,avianAnchors,true))
     visit.visiblePets.forEach((pet,index)=>{const offset=visit.offset(index);pen.save();pen.globalAlpha=visit.opacityFor(index);pen.translate(pet.x+offset.x+(pet.right?192:0),pet.y+offset.y);if(pet.right)pen.scale(-1,1);drawPetSprite(pen,avianSprites[index],petSize);pen.restore()})
@@ -544,7 +645,8 @@ function draw(): void {
     visit.pets.forEach((pet,index)=>{
       const texture=index===0?avianTextures[visit.mewtwoForm]:riderTextures[index===1?'terapagos-stellar':index===2?visit.form:'mega-heatran'],hit=(divine?arceusContact(life.arceus,life.riderTargetIndex+index):bossContact(life.riderTargetIndex+index))||freeHit(FREE_GROUP_IDS.rider[index]),pose=riderPose(visit,index===2?1:index===0?0:2,life.clock,hit),offset=visit.offset(index)
       const anchor=(kind:'mouth'|'hand')=>{const at=texture.anchor(pose,kind);return petPoint({x:pet.x+offset.x,y:pet.y+offset.y},at,petSize,pet.right)}
-      flashFree(riderSprites[index],FREE_GROUP_IDS.rider[index],freeHit(FREE_GROUP_IDS.rider[index]));touch.identify(riderSprites[index],`rider-${index}`,index===0?visit.mewtwoForm:index===1?'terapagos-stellar':index===2?visit.form:'mega-heatran');riderAnchors.push({mouth:anchor('mouth'),hand:anchor('hand')});freeMouth(FREE_GROUP_IDS.rider[index],anchor('mouth'));riderSprites[index].getContext('2d')!.putImageData(new ImageData(texture.render(pose),192,192),0,0)
+      flashFree(riderSprites[index],FREE_GROUP_IDS.rider[index],Math.max(index===0?visit.megaGlow:0,freeHit(FREE_GROUP_IDS.rider[index])));touch.identify(riderSprites[index],`rider-${index}`,index===0?visit.mewtwoForm:index===1?'terapagos-stellar':index===2?visit.form:'mega-heatran');riderAnchors.push({mouth:anchor('mouth'),hand:anchor('hand')});freeMouth(FREE_GROUP_IDS.rider[index],anchor('mouth'));if(visit.held&&!freeAssault(FREE_GROUP_IDS.rider[index])&&!divine&&!ultraBoss)visitorLoop(riderSprites[index],texture.form,life.clock)
+      else riderSprites[index].getContext('2d')!.putImageData(new ImageData(texture.render(pose),192,192),0,0)
     })
     const psychic=Object.assign(Object.create(visit),{calyrex:visit.terapagos}) as typeof visit
     const mounted=Object.assign(Object.create(visit),{mewtwo:visit.heatran,offset:(i:number)=>visit.offset(i===0?3:2)}) as typeof visit
@@ -611,6 +713,7 @@ function draw(): void {
   document.querySelector<HTMLButtonElement>('#arena-all')!.disabled = divine||life.summoningAll
   document.querySelector<HTMLButtonElement>('#arena-summon')!.disabled = divine
   document.querySelector<HTMLButtonElement>('#arena-creation')!.disabled = divine||life.creation.active||life.necrozma.active&&!ultra.active
+  originButton.disabled = !originAtlases || divine || life.creation.active || life.necrozma.active
   Object.assign(canvas.dataset,{lunalaFold:String(celestialPose('lunala',life.sunMoon).fold),solgaleoMane:String(celestialPose('solgaleo',life.sunMoon).mane),lunalaX:String(life.sunMoon.lunala.x),solgaleoX:String(life.sunMoon.solgaleo.x),lunalaY:String(life.sunMoon.lunala.y),lunalaHit:String(celestialHits[0]),solgaleoHit:String(celestialHits[1])})
   document.querySelector<HTMLButtonElement>('#arena-unova')!.disabled=life.unova.active||divine||life.necrozma.active&&!ultraBoss
   Object.assign(canvas.dataset,{unovaStage:life.unova.stage,unovaElapsed:String(life.unova.elapsed),unovaForm:life.unova.form,unovaWhite:String(life.unova.white),unovaCount:String(life.unova.active?3:0),unovaHostOpacity:String(life.unova.opacityFor(life.unova.white?0:1)),unovaKyuremOpacity:String(life.unova.opacityFor(2)),unovaKyuremY:String(life.unova.kyurem.y),unovaKyuremHit:String(unovaHits[2]??0),unovaMissiles:String(life.unova.stage==='missile-fire'?4:0)})
@@ -729,14 +832,39 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addE
 window.addEventListener('blur',()=>{touch.endDrag();stroke=undefined;draw()})
 canvas.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();touch.selectFirst();draw()}})
 const summons=document.querySelector<HTMLDivElement>('#arena-summons')!,summonMenu=document.querySelector<HTMLButtonElement>('#arena-summon-menu')!
+const hud=document.querySelector<HTMLElement>('#arena-hud')!
+new ResizeObserver(()=>document.documentElement.style.setProperty('--hud-height',hud.offsetHeight+'px')).observe(hud)
+const options=document.querySelector<HTMLButtonElement>('#arena-options')!
+const controls=document.querySelector<HTMLElement>('#arena-controls')!
+function showTools(open:boolean,restore=false){
+  controls.hidden=!open
+  options.setAttribute('aria-expanded',String(open))
+  if(open)controls.querySelector<HTMLButtonElement>('button[aria-pressed=true]')?.focus()
+  else {closeSummons();if(restore)options.focus()}
+}
+options.addEventListener('click',()=>showTools(controls.hidden))
+document.addEventListener('pointerdown',e=>{
+  if(!controls.hidden&&!controls.contains(e.target as Node)&&!options.contains(e.target as Node))showTools(false)
+})
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!controls.hidden&&summons.hidden){e.preventDefault();showTools(false,true)}
+})
+controls.addEventListener('click',e=>{
+  if(e.isTrusted&&(e.target as HTMLElement).closest('button[data-mode],#arena-summons button,#arena-desktop'))showTools(false,true)
+})
 function closeSummons(restoreFocus=false):void{summons.hidden=true;summonMenu.setAttribute('aria-expanded','false');if(restoreFocus)summonMenu.focus()}
 summonMenu.addEventListener('click',()=>{const open=summons.hidden;summons.hidden=!open;summonMenu.setAttribute('aria-expanded',String(open));if(open)summons.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()})
+summons.addEventListener('click',event=>{
+  if(randomMode&&(event.target as HTMLElement).closest('button')){
+    document.querySelector<HTMLButtonElement>('button[data-mode=play]')!.click()
+  }
+},true)
 summons.addEventListener('click',event=>{if((event.target as HTMLElement).closest('button'))closeSummons(true)})
 document.addEventListener('pointerdown',event=>{if(!summons.contains(event.target as Node)&&!summonMenu.contains(event.target as Node))closeSummons()})
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!summons.hidden){closeSummons(true);event.preventDefault()}})
 
 document.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button => button.addEventListener('click', () => {
-  if(button.dataset.mode==='random'){randomMode=true;document.querySelectorAll('button[data-mode]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));draw();return}
+  if(button.dataset.mode==='random'||button.dataset.mode==='shrine'){randomMode=true;if(randomWorld)randomWorld.shrine=button.dataset.mode==='shrine';document.querySelectorAll('button[data-mode]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));draw();return}
   const mode = button.dataset.mode; if (mode !== 'play' && mode !== 'duel' && mode !== 'rest') return
   randomMode=false
   life.select(mode as ArenaMode); actions()
@@ -754,12 +882,14 @@ document.querySelector<HTMLButtonElement>('#arena-summon')!.addEventListener('cl
   document.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === life.mode)))
   draw()
 })
-document.querySelector<HTMLButtonElement>('#arena-creation')!.addEventListener('click',()=>{
-  if(!life.summonCreation())return
+function summonCreation(origin = false): void {
+  if(!life.summonCreation(undefined, origin))return
   actions()
   document.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.mode===life.mode)))
   draw()
-})
+}
+document.querySelector<HTMLButtonElement>('#arena-creation')!.addEventListener('click',()=>summonCreation())
+originButton.addEventListener('click',()=>{ if (originAtlases) summonCreation(true) })
 document.querySelector('#arena-celestial')!.addEventListener('click',()=>{if(!life.summonSunMoon())return;actions();document.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.mode===life.mode)));draw()})
 document.querySelector('#arena-kalos')!.addEventListener('click',()=>{if(life.summonKalos()){document.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.mode==='play')));actions();draw()}})
 document.querySelector<HTMLButtonElement>('#arena-rider')!.addEventListener('click',()=>{life.summonRider();actions();draw()});
@@ -773,12 +903,17 @@ widePanel.addEventListener('change',draw)
 new ResizeObserver(draw).observe(canvas)
 async function load(): Promise<void> {
   await deoxys.load()
+  const originBase = Object.fromEntries(ORIGIN_PETS.map(pet => [pet, document.querySelector<HTMLImageElement>(`#arena-${pet}`)!])) as Record<typeof ORIGIN_PETS[number], HTMLImageElement>
+  void loadOriginAtlases(originBase).then(atlases => { originAtlases = atlases; draw() }).catch(() => {
+    originButton.title = 'Origin Trio sprites could not load. Reinstall the extension to restore them.'
+  })
   const images = ['#arena-ray', '#arena-groudon', '#arena-kyogre','#arena-arceus','#arena-palkia','#arena-dialga','#arena-giratina','#arena-lunala','#arena-solgaleo',...['normal','dawn','dusk','ultra'].map(form=>`#arena-necrozma-${form}`),...UNOVA_FORMS.map(form=>`#arena-${form}`),...KALOS_FORMS.map(form=>`#arena-${form}`),...GALAR_FORMS.map(form=>`#arena-${form}`),...AVIAN_FORMS.map(form=>`#arena-${form}`),...RIDER_FORMS.map(form=>`#arena-${form}`),...PORTAL_FORMS.map(form=>`#arena-${form}`)].map(id => document.querySelector<HTMLImageElement>(id)!)
   await Promise.all(images.map(image => image.complete && image.naturalWidth ? Promise.resolve() : new Promise<void>((resolve, reject) => { image.addEventListener('load', () => resolve(), { once: true }); image.addEventListener('error', reject, { once: true }) })))
-  randomWorld=new RandomWorld(images.filter(image=>!/-dawn|-dusk|-normal|-attack|-defense|-speed|kyurem-white|kyurem-black|mega-zygarde|eternatus-eternamax|mega-mewtwo/.test(image.id)&&image.id!=='arena-necrozma-ultra').concat([document.querySelector<HTMLImageElement>('#arena-deoxys-normal')!,document.querySelector<HTMLImageElement>('#arena-necrozma-ultra')!]))
+  randomWorld=new RandomWorld(images.concat(DEOXYS_FORMS.map(form=>document.querySelector<HTMLImageElement>(`#arena-deoxys-${form}`)!)))
+  randomWorld.shrine=document.querySelector('button[data-mode=shrine]')?.getAttribute('aria-pressed')==='true'
   const source = document.createElement('canvas'); source.width = source.height = 128; const context = source.getContext('2d')!
   const data = images.map(image => { context.clearRect(0, 0, 128, 128); context.drawImage(image, 0, 0, 128, 128, 0, 0, 128, 128); return context.getImageData(0, 0, 128, 128).data })
-  rayTexture = new MegaTexture(data[0]); groundTexture = new GroudonTexture(data[1]); seaTexture = new KyogreTexture(data[2]); divineTexture=new ArceusTexture(data[3]); creationTextures=[new CreationTexture('palkia',data[4]),new CreationTexture('dialga',data[5])]; shadowTexture=new GiratinaTexture(data[6]);celestialTextures=[new CelestialTexture('lunala',data[7]),new CelestialTexture('solgaleo',data[8])];necrozmaTextures=Object.fromEntries((['normal','dawn','dusk','ultra'] as const).map((form,i)=>[form,new NecrozmaTexture(form,data[9+i])])) as Record<NecrozmaForm,NecrozmaTexture>;unovaTextures=Object.fromEntries(UNOVA_FORMS.map((form,i)=>[form,new UnovaTexture(form,data[13+i])])) as Record<UnovaForm,UnovaTexture>;kalosTextures=Object.fromEntries(KALOS_FORMS.map((form,i)=>[form,new KalosTexture(form,data[18+i])])) as Record<KalosForm,KalosTexture>;galarTextures=Object.fromEntries(GALAR_FORMS.map((form,i)=>[form,new GalarTexture(form,data[22+i])])) as Record<GalarForm,GalarTexture>;avianTextures=Object.fromEntries(AVIAN_FORMS.map((form,i)=>[form,new AvianTexture(form,data[26+i])])) as Record<AvianForm,AvianTexture>;riderTextures=Object.fromEntries(RIDER_FORMS.map((form,i)=>[form,new AvianTexture(form,data[31+i])])) as Record<RiderForm,AvianTexture>;portalImages=Object.fromEntries(PORTAL_FORMS.map(form=>[form,document.querySelector<HTMLImageElement>(`#arena-${form}`)!])) as Record<PortalForm,HTMLImageElement>;ready = true; actions(); draw()
+  rayTexture = new MegaTexture(data[0]); groundTexture = new GroudonTexture(data[1]); seaTexture = new KyogreTexture(data[2]); divineTexture=new ArceusTexture(data[3]); creationTextures=[new CreationTexture('palkia',data[4]),new CreationTexture('dialga',data[5])]; shadowTexture=new GiratinaTexture(data[6]);celestialTextures=[new CelestialTexture('lunala',data[7]),new CelestialTexture('solgaleo',data[8])];necrozmaTextures=Object.fromEntries((['normal','dawn','dusk','ultra'] as const).map((form,i)=>[form,new NecrozmaTexture(form,data[9+i])])) as Record<NecrozmaForm,NecrozmaTexture>;unovaTextures=Object.fromEntries(UNOVA_FORMS.map((form,i)=>[form,new UnovaTexture(form,data[13+i])])) as Record<UnovaForm,UnovaTexture>;kalosTextures=Object.fromEntries(KALOS_FORMS.map((form,i)=>[form,new KalosTexture(form,data[18+i])])) as Record<KalosForm,KalosTexture>;galarTextures=Object.fromEntries(GALAR_FORMS.map((form,i)=>[form,new GalarTexture(form,data[22+i])])) as Record<GalarForm,GalarTexture>;avianTextures=Object.fromEntries(AVIAN_FORMS.map((form,i)=>[form,new AvianTexture(form,data[26+i])])) as Record<AvianForm,AvianTexture>;riderTextures=Object.fromEntries(RIDER_FORMS.map((form,i)=>[form,new AvianTexture(form,data[26+AVIAN_FORMS.length+i])])) as Record<RiderForm,AvianTexture>;portalImages=Object.fromEntries(PORTAL_FORMS.map(form=>[form,document.querySelector<HTMLImageElement>(`#arena-${form}`)!])) as Record<PortalForm,HTMLImageElement>;ready = true; actions(); draw()
 }
 void load().catch(() => { status.textContent = 'Unable to load sprites. Reinstall the extension.' })
 function tick(now: number): void {

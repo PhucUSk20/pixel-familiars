@@ -202,6 +202,7 @@ All animation runs locally with **no additional AI calls or tokens**. Actions ar
 - **Auto**: independent roaming and activities, occasional battles and rare Arceus visits. Only nearby pets step back when Arceus arrives; landed Judgment volleys add slight knockback. Residents resume exploration after departure.
 - **Duel**: Rayquaza fights Deoxys in the sky while Kyogre and Groudon exchange attacks below, with independent battle timing.
 - **Space / Time**: summon a rival duel (55%) or Palkia and Dialga allied against Giratina (45%). After any visit without Giratina, the next visit guarantees it. Resident battles continue. Arceus has a 35% chance to intervene, triggering a synchronized combined assault and Judgment. [Encounter and GIF](docs/SPACE-TIME.md).
+- **Origin Trio**: watch Dialga, Palkia and Giratina change to their Origin Formes, then use Roar of Time, Spacial Rend and Shadow Force. [Encounter details](docs/SPACE-TIME.md#origin-trio).
 - **Summon Arceus**: immediate visit from any mode; switches to Auto and pauses battles. Arceus blocks the residentsâ€™ combined assault and counters with Judgment.
 - **Rest**: all four resident pets settle down while their breathing animations continue; active Arceus and rival visits end.
 

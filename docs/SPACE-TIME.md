@@ -22,6 +22,14 @@ A normal encounter lasts about 24 seconds. Arceus intervention extends the scene
 
 The recording is labeled **Demo** and forces the hand-orb and intervention branches for visibility. Production uses the single 35% roll; it has no hidden preview controls.
 
+## Origin Trio
+
+In Spark Arena, choose **Summon → Origin Trio**. The three pets arrive in their regular forms. Watch Dialga bend time as it changes, Palkia tear open space, and Giratina emerge from a dark vortex. In Origin Forme, Dialga moves with a heavy hover, Palkia takes springing steps, and Giratina glides with an undulating body. They take turns using Spacial Rend, Roar of Time and Shadow Force. Giratina disappears into shadow and resurfaces near Dialga's flank. **Rest** ends the encounter.
+
+The Arena uses the supplied Origin Forme loops and signature-move GIFs. Its transitions, locomotion and strikes use original pixel effects guided by the official descriptions of [Dialga](https://legends.arceus.pokemon.com/en-us/pokemon/dialga/) and [Palkia](https://legends.arceus.pokemon.com/en-us/pokemon/palkia/) and [Giratina's use of Shadow Force in the animated films](https://bulbapedia.bulbagarden.net/wiki/Shadow_Force#In_animation).
+
+Rebuild the transparent sprite atlases with `python tools/codex/import-origin-trio.py` (Pillow), then run `node tools/codex/origin-trio-smoke.mjs` to check the encounter and capture preview frames in `dist/`.
+
 ## Giratina scenario
 
 The first encounter, and encounters following a Giratina visit, choose once: 55% Palkia versus Dialga, or 45% both allied against Giratina. If the previous Space/Time appearance omitted Giratina, the next appearance guarantees it. This history survives Rest and cancellation during the current Arena session and applies to manual summons, Auto visits and arrivals after Arceus. Giratina rises from a dark ground rupture, returns shadow lashes and fires two violet orbs at the rivals. The four residents continue their own aerial and ground battles during either encounter. Arceus pauses these battles; all present pets fire together at its shield, with two white shock rings per plasma stream. All temporary visitors depart after Judgment. [Giratina GIF and details](GIRATINA.md).

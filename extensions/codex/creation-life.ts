@@ -8,6 +8,7 @@ export class CreationLife {
   heldForUltra=false
   shadowShield = false
   trio = false
+  origin = false
   giratina: CreationActor = {x:144,y:-160,right:true}
   ordinary: 'mouth' | 'orb' = 'mouth'
   shields: [boolean,boolean] = [false,false]
@@ -40,14 +41,21 @@ export class CreationLife {
     if (!Number.isFinite(width) || width < 480) return
     resizeGroup([this.palkia,this.dialga,this.giratina],this.width,width);this.width=width
   }
-  begin(trio?: boolean): boolean {
+  begin(trio?: boolean, origin = false): boolean {
     if (this.active) return false
     this.active = true; this.elapsed = 0; this.held = false;this.heldForUltra=false; this.rolled = false
-    this.trio = trio ?? (this.previousTrio === false || this.random()<.45)
-    this.previousTrio = this.trio
+    this.origin = origin
+    this.trio = origin || (trio ?? (this.previousTrio === false || this.random()<.45))
+    if (!origin) this.previousTrio = this.trio
     this.ordinary = this.random() < .5 ? 'mouth' : 'orb'
     this.shadowShield = false; this.shields = [false,false]; this.joiningArceus = false; this.rupture = false
     placeGroup([this.palkia,this.dialga,this.giratina],this.width,'creation')
+    if (origin) {
+      const spread = Math.min(164, this.width * .26)
+      this.palkia.x = this.giratina.x - spread
+      this.dialga.x = this.giratina.x + spread
+      this.giratina.y += 18
+    }
     this.palkia.right = true; this.dialga.right = false
     return true
   }
@@ -55,14 +63,14 @@ export class CreationLife {
   holdForArceus(): void { if (this.active) { this.held = true;this.heldForUltra=false; this.joiningArceus = false; this.elapsed = Math.max(this.elapsed,19300); this.rolled = true } }
   holdForUltra():void {this.holdForArceus();if(this.active)this.heldForUltra=true}
   leave(): void { if (this.active) { this.held = false;this.heldForUltra=false; this.elapsed = 21500; this.rolled = true } }
-  cancel(clock: number): void { this.active = false; this.held = false;this.heldForUltra=false; this.shadowShield = false; this.elapsed = 0; this.nextVisit = clock + 45000 + this.random() * 60000 }
+  cancel(clock: number): void { this.active = false; this.origin = false; this.held = false;this.heldForUltra=false; this.shadowShield = false; this.elapsed = 0; this.nextVisit = clock + 45000 + this.random() * 60000 }
   advance(delta: number, clock: number): 'arceus' | 'finished' | undefined {
     if (!this.active || this.held || !Number.isFinite(delta) || delta <= 0) return
     const before=this.elapsed
     this.elapsed += delta
-    if(!this.joiningArceus && before<16200 && this.elapsed>=16200)this.rupture=true
+    if(!this.origin && !this.joiningArceus && before<16200 && this.elapsed>=16200)this.rupture=true
     if(this.joiningArceus && this.elapsed >= 3200){this.holdForArceus();return}
-    if (!this.rolled && this.elapsed >= 19300) {
+    if (!this.origin && !this.rolled && this.elapsed >= 19300) {
       this.rolled = true
       if (this.random() < .35) { this.holdForArceus(); return 'arceus' }
     }

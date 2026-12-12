@@ -1,4 +1,5 @@
 import {checkPortalParadox} from './portal-paradox-smoke.mjs'
+import {checkOriginTrio} from './origin-trio-smoke.mjs'
 import {checkRider} from './rider-smoke.mjs'
 import {checkAvian} from './avian-smoke.mjs'
 import {checkLayout} from './layout-smoke.mjs'
@@ -134,6 +135,7 @@ const server = createServer(async (request, response) => {
   else if (request.url === '/arceus-fixture.js') { response.setHeader('Content-Type','text/javascript');response.end(divineFixture) }
   else if (request.url === '/arceus-demo') { response.setHeader('Content-Type','text/html');response.end(arenaMarkup.replace('/arena.js','/arceus-fixture.js').replace('No AI tokens','Demo')) }
   else if (request.url === '/arena') { response.setHeader('Content-Type', 'text/html'); response.end(arenaMarkup) }
+  else if (/^\/origin-(palkia|dialga|giratina)(-skill)?\.png$/.test(request.url)) { response.setHeader('Content-Type','image/png');response.end(await readFile(`extensions/codex/${request.url.slice(1,-4)}-128px-atlas.png`)) }
   else if (/^\/(hoopa-unbound|mega-latias|mega-latios|koraidon|miraidon|mega-heatran|terapagos-stellar|calyrex-ice-rider|calyrex-shadow-rider|ho-oh|lugia|mewtwo|mega-mewtwo-x|mega-mewtwo-y|zacian-crowned|zamazenta-crowned|eternatus|eternatus-eternamax|xerneas|yveltal|zygarde-complete|mega-zygarde-complete|reshiram|zekrom|kyurem|kyurem-white|kyurem-black|palkia|dialga|giratina|lunala|solgaleo|necrozma-normal|necrozma-dawn|necrozma-dusk|necrozma-ultra)\.png$/.test(request.url)) {response.setHeader('Content-Type','image/png');response.end(await readFile(`extensions/codex/${request.url.slice(1).replace('.png','-128px-atlas.png')}`))}
   else if (request.url === '/arceus.png') { response.setHeader('Content-Type','image/png');response.end(await readFile('extensions/codex/arceus-128px-atlas.png')) }
   else if (request.url === '/arena.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(await readFile('dist/arena.js')) }
@@ -209,6 +211,7 @@ try {
   await checkUltra(browser,url)
   await checkArceus(browser, url)
   await checkCreation(browser, url)
+  await checkOriginTrio(browser, url)
   await checkKyogre(browser,url)
   await checkDeoxys(browser,url)
   await checkGroudon(browser, url)

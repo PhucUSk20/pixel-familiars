@@ -41,6 +41,9 @@ test('VSIX contains install metadata and all runtime assets, excludes repository
     assert.ok(archive['extension/docs/images/kalos-guardians.gif'])
     assert.ok(archive['extension/extensions/codex/arceus-128px-atlas.png'])
     for(const species of ['palkia','dialga','giratina','lunala','solgaleo',...['normal','dawn','dusk','ultra'].map(f=>'necrozma-'+f)])assert.ok(archive[`extension/extensions/codex/${species}-128px-atlas.png`])
+    for (const pet of ['palkia', 'dialga', 'giratina']) {
+      for (const kind of ['', '-skill']) assert.ok(archive[`extension/extensions/codex/origin-${pet}${kind}-128px-atlas.png`])
+    }
     assert.ok(archive['extension/docs/images/arceus-judgment.gif'])
     assert.ok(archive['extension/docs/GIRATINA.md'])
     assert.ok(archive['extension/docs/AERIAL-FINALE.md'])

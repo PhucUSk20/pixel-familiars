@@ -1,3 +1,4 @@
+import {plasma} from './clash-light'
 import type { SkillArt, SkillCue } from './free-skills'
 import { teraStars } from './stellar-magma-effects'
 import { portalPunch } from './portal-paradox-life'
@@ -92,8 +93,14 @@ const eonCharge = (color: string, dark: boolean) => (ctx: Ctx, at: Point, q: num
   for (let i = 0; i < 12; i++) Portal.ring(ctx, toward(at, i * 2.399 + t * 3, 22 * (1 - q)), 2, '#f1eaff')
 }
 const eonBall = (trail: string, ball: string, ultimate: boolean, spin = 1, satellite = '#e0b3ff') => ({ ctx, from, head, to, q, ms }: { ctx: Ctx; from: Point; head: Point; to: Point; q: number; ms: number }): void => {
-  for (let j = 1; j <= 8; j++) { ctx.save(); ctx.globalAlpha *= .5 * (1 - j / 9); Portal.orb(ctx, lerp(from, to, Math.max(0, q - j * .03)), ultimate ? 22 : 12, trail, ultimate); ctx.restore() }
-  Portal.orb(ctx, head, ultimate ? 25 : 15, ball, ultimate)
+  for(let j=1;j<=18;j++){
+    const p=lerp(from,to,Math.max(0,q-j*.013))
+    const a=ms*.009+j*1.7
+    ctx.save();ctx.translate(p.x+Math.cos(a)*j*.67,p.y+Math.sin(a)*j*.65);ctx.rotate(a)
+    ctx.globalAlpha*=1-j/19;ctx.fillStyle=j%2?trail:'#fff'
+    ctx.beginPath();ctx.ellipse(0,0,4,1.35,0,0,Math.PI*2);ctx.fill();ctx.restore()
+  }
+  plasma(ctx,head,ultimate?24:13,ball,ultimate?satellite:'#7254b8','#fff')
   if (ultimate) for (let j = 0; j < 6; j++) Portal.orb(ctx, toward(head, seconds(ms) * 5 * spin + j * Math.PI / 3, 28), 3, satellite)
 }
 const paradoxCharge = (color: string) => (ctx: Ctx, at: Point, q: number, ms: number): void => {

@@ -1,5 +1,5 @@
 import {resizeGroup} from './arena-layout'
-export const AVIAN_FORMS=['ho-oh','lugia','mewtwo','mega-mewtwo-x','mega-mewtwo-y'] as const
+export const AVIAN_FORMS=['ho-oh','lugia','mega-mewtwo-x','mega-mewtwo-y'] as const
 export type AvianForm=typeof AVIAN_FORMS[number]
 const stages=['arrival','ordinary-charge','ordinary-fire','ordinary-impact','signature-charge','signature-fire','signature-impact','mega-transform','mega-charge','mega-fire','mega-impact','departure'] as const
 const times=[0,3600,5600,8500,9800,12800,16000,17500,20300,23600,27300,29000,32000]
@@ -12,7 +12,7 @@ export class AvianLife {
  get visiblePets(){return !this.active?[]:this.pets.slice(0,2)}
  get stage():typeof stages[number]|'idle'|'soar'|'await-boss'{return !this.active?'idle':this.held?'await-boss':this.elapsed>=17500?(this.elapsed<35000?'soar':'departure'):stages.find((_,i)=>this.elapsed<times[i+1])??'departure'}
  get progress(){if(this.stage==='departure')return Math.max(0,Math.min(1,(this.elapsed-35000)/3000));const i=stages.indexOf(this.stage as typeof stages[number]);return i<0?0:Math.max(0,Math.min(1,(this.elapsed-times[i])/(times[i+1]-times[i])))}
- get form():AvianForm{return this.hasMewtwo&&this.elapsed>=18900?this.mega==='x'?'mega-mewtwo-x':'mega-mewtwo-y':'mewtwo'}
+ get form():AvianForm{return this.mega==='x'?'mega-mewtwo-x':'mega-mewtwo-y'}
  get opacity(){return !this.active?0:this.stage==='arrival'?Math.min(1,this.elapsed/900):this.stage==='departure'?1-this.progress:1}
  opacityFor(index:number){return index===2&&!this.hasMewtwo?0:this.opacity*(index===2&&this.stage==='arrival'?Math.max(0,Math.min(1,(this.elapsed-1800)/1200)):1)}
  offset(index:number){

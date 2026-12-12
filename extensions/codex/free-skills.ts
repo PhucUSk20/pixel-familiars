@@ -1,3 +1,4 @@
+import {plasma} from './clash-light'
 import { LEGEND_ART } from './free-art-legends'
 import { REGION_ART } from './free-art-regions'
 import { ENCOUNTER_ART } from './free-art-encounters'
@@ -53,7 +54,7 @@ export function disc(ctx: CanvasRenderingContext2D, at: Point, radius: number, c
 }
 /** The air-duel orb: warm rim, coloured body and a bright highlight. */
 export function orb(ctx: CanvasRenderingContext2D, at: Point, radius: number, core: string, rim = '#ffefcb', light = '#fffbe8'): void {
-  disc(ctx, at, radius + 2, rim); disc(ctx, at, radius, core); disc(ctx, { x: at.x - radius * .3, y: at.y - radius * .3 }, radius * .4, light)
+  plasma(ctx,at,Math.max(1,radius+2),core,rim,light)
 }
 export function ring(ctx: CanvasRenderingContext2D, at: Point, radius: number, color: string, flat = 1, width = 2, rotation = 0): void {
   ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath()
@@ -102,6 +103,53 @@ const AREA_ONLY: SkillArt = { palette: ['#ffffff', '#888888', '#ffffff'], charge
 
 export const SKILL_ART: Readonly<Record<string, SkillArt>> = {
   ...LEGEND_ART, ...REGION_ART, ...ENCOUNTER_ART,
+  'luster-purge':{
+    ...ENCOUNTER_ART['luster-purge'],beam:true,
+    charge:chargeOrb('#ff98de','#fff'),
+    travel({ctx,from,head}){
+      orb(ctx,from,9,'#f995da')
+      stroke(ctx,from,head,14,'#ec8ccc');stroke(ctx,from,head,6,'#fff0fb')
+    },
+  },
+  'giratina-ball': ENCOUNTER_ART['shadow-bomb'],
+  'aura-sphere': {
+    palette:['#4acfff','#2449bd','#edffff'],charge:chargeOrb('#64dfff','#277cf7'),
+    travel(p){
+      projectile('#5defff','#3374dd',11)(p)
+      for(let i=0;i<3;i++)ring(p.ctx,p.head,15,'#cefcff',.42,2,p.ms*.006+i)
+    },
+  },
+  psychic:{
+    ...PSYCHIC,
+    travel({ctx,from,head,q,ms}){
+      for(let i=0;i<4;i++)ring(ctx,lerp(from,head,1-i*.21),6+q*14,'#ec94ff',.48,2,ms*.003+i)
+    },
+    impact(ctx,p,f){ring(ctx,p,30*(1-f),'#ffbcff',.65,3,f*Math.PI)},
+  },
+  'hydro-pump':{
+    palette:['#57ccff','#1850be','#faffff'],beam:true,charge:chargeOrb('#46c6ff','#dafafa'),
+    travel({ctx,from,head,ms}){
+      stroke(ctx,from,head,15,'#2574c5');stroke(ctx,from,head,9,'#96efff')
+      for(let i=0;i<7;i++)ring(ctx,lerp(from,head,(ms/450+i/7)%1),10,'#efffff',.36,2,Math.atan2(head.y-from.y,head.x-from.x)+Math.PI/2)
+      sparks(ctx,head,17,'#a3edff',11,ms)
+    },
+  },
+  'flash-cannon':{
+    palette:['#a9e5ff','#606e9b','#ffffff'],beam:true,charge:chargeOrb('#ffffff','#b2e1ff'),
+    travel({ctx,from,head,ms}){
+      stroke(ctx,from,head,14,'#778eba');stroke(ctx,from,head,7,'#fff')
+      bolt(ctx,from,head,'#a5faff',ms,0,2,8);sparks(ctx,head,20,'#fff',9,ms)
+    },
+  },
+  'psystrike-orb':{
+    ...ENCOUNTER_ART['psystrike-orb'],
+    travel({ctx,from,head,q}){
+      const angle=Math.atan2(head.y-from.y,head.x-from.x)
+      ctx.save();ctx.translate(head.x,head.y);ctx.rotate(angle)
+      crescent(ctx,{x:-12,y:0},0,12+q*18,['#9855dd','#ec88fa','#fff5ff'])
+      ctx.restore()
+    },
+  },
   'extreme-speed': { palette: ['#68f1c8', '#2a8f73', '#e9fff5'], charge: chargeOrb('#b5ffe2', '#68f1c8'), travel: () => undefined },
   // Kyogre's water skills and Deoxys' Psycho Boost fly through their own authored renderers.
   'psycho-boost': PSYCHIC,
@@ -113,7 +161,9 @@ export const SKILL_ART: Readonly<Record<string, SkillArt>> = {
   'meteor-rain': { ...AREA_ONLY, palette: ['#ff9254', '#8b2f1a', '#ffe08a'] },
 }
 const FALLBACK: SkillArt = { palette: ['#ffffff', '#9aa3b5', '#ffffff'], charge: chargeOrb('#ffffff', '#cfd8e3'), travel: projectile('#ffffff', '#9aa3b5') }
-export const skillArt = (id: string): SkillArt => SKILL_ART[id] ?? FALLBACK
+const additionalArt=new Map<string,SkillArt>()
+export function registerMoveArt(id:string,art:SkillArt){additionalArt.set(id,art)}
+export const skillArt = (id: string): SkillArt => SKILL_ART[id] ?? additionalArt.get(id) ?? FALLBACK
 
 /** Speed streaks behind every rushing body, plus Rayquaza's Extreme Speed crescent; skills add their own detail through `rush`. */
 export function drawRushArt(ctx: CanvasRenderingContext2D, id: string, body: Point, direction: number): void {
