@@ -56,11 +56,44 @@ try{
   assert.equal(await page.evaluate(()=>window.messages.at(-1).type),'open-pets')
   await page.evaluate(()=>window.postMessage({type:'preferences',zoom:125,skills:'{}'},'*'))
   await page.waitForSelector('#arena[data-pet-zoom="125"]')
-  for(const viewport of [{width:240,height:350},{width:1100,height:620},{width:1600,height:180}]){
+  await page.evaluate(()=>window.postMessage({type:'tasks',top:[{id:42,name:'Example',bytes:2**30},{id:91,name:'Other',bytes:202*2**20}]},'*'))
+  await page.waitForSelector('#top-task:not([hidden])')
+  await page.locator('#top-task').focus()
+  assert.match(await page.locator('#task-details').innerText(),/Example.*#42/)
+  assert.equal(await page.locator('#top-task i').innerText(),'EX')
+  await page.locator('#top-task').blur()
+  for(const viewport of [{width:224,height:160},{width:240,height:350},{width:380,height:290},{width:461,height:300},{width:1100,height:620},{width:1600,height:180}]){
    await page.setViewportSize(viewport)
    await page.evaluate(()=>window.randomTick(performance.now()+6000))
-   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+   assert.ok(await page.evaluate(()=>{
+     const plots=['cpu-plot','ram-plot'].map(id=>document.getElementById(id).getBoundingClientRect().width)
+     const size=document.getElementById('ram-size')
+     return document.documentElement.scrollWidth<=innerWidth&&Math.abs(plots[0]-plots[1])<8&&Math.min(...plots)>22&&
+       (size.offsetWidth>0)===(innerWidth>460)&&document.getElementById('arena-hud').getBoundingClientRect().bottom<=innerHeight+1
+   }),JSON.stringify(viewport))
   }
+  const hud=page.locator('#arena-hud')
+  const fullHeight=(await hud.boundingBox()).height
+  for(const hiddenRows of [['google'],['codex','google'],['system','google','claude','codex'],[]]){
+    await page.evaluate(hiddenRows=>window.postMessage({type:'preferences',zoom:125,skills:'{}',hiddenRows},'*'),hiddenRows)
+    await page.waitForFunction(count=>document.querySelectorAll('.quota-provider:not([hidden])').length===count,
+      3-hiddenRows.filter(id=>id!=='system').length,{polling:50,timeout:2500})
+    assert.equal(await page.locator('#spark-meter').isVisible(),!hiddenRows.includes('system'))
+    assert.equal(await page.locator('[data-provider=google]').isVisible(),!hiddenRows.includes('google'))
+    assert.equal((await hud.boundingBox()).height<fullHeight,hiddenRows.length>0)
+    assert.ok(await page.locator('#arena-options').isVisible())
+  }
+  await page.route(server.url,async route=>{
+    const response=await route.fetch()
+    const body=(await response.text()).replace('<body ','<body data-settings="true" data-tasks="true" ')
+    await route.fulfill({response,body})
+  })
+  await page.reload()
+  const gemini=page.locator('#spark-display input[value=google]')
+  await gemini.uncheck()
+  assert.deepEqual(await page.evaluate(()=>window.messages.at(-1).hiddenRows),['google'])
+  await gemini.check()
+  assert.deepEqual(await page.evaluate(()=>window.messages.at(-1).hiddenRows),[])
   await page.close()
   console.log('Spark passed at '+density+'x')
  }

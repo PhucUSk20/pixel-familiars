@@ -1,48 +1,81 @@
-import {execFile} from 'node:child_process'
-import {join} from 'node:path'
+import * as vscode from 'vscode'
+import {spawn,type ChildProcessWithoutNullStreams} from 'node:child_process'
+import {join,relative,sep} from 'node:path'
+import {createInterface} from 'node:readline'
 
-// Scope sizing to a pinned window with a single-use title and the host Code PID.
-export function fitMiniplayer(token:string):Promise<boolean>{
-  const pid=process.env.VSCODE_PID
-  if(process.platform!=='win32'||!pid||!/^\d+$/.test(pid)||!/^\w{12}$/.test(token)||!process.env.SystemRoot)return Promise.resolve(false)
-  const exe=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
-  const script=`
-$ErrorActionPreference='Stop'
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type @'
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-public static class SparkWindow {
-  public delegate bool Callback(IntPtr h,IntPtr arg);
-  [DllImport("user32.dll")] static extern bool EnumWindows(Callback f,IntPtr arg);
-  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h,int index);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
-  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint id);
-  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr z,int x,int y,int w,int height,uint flags);
-  public static IntPtr Find(uint pid,string token){
-    var result=IntPtr.Zero;
-    EnumWindows((h,a)=>{
-      uint id;
-      GetWindowThreadProcessId(h,out id);
-      if(id!=pid||(GetWindowLong(h,-20)&8)==0)return true;
-      var title=new StringBuilder(1024);
-      GetWindowText(h,title,title.Capacity);
-      if(!title.ToString().Contains(token))return true;
-      result=h;
-      return false;
-    },IntPtr.Zero);
-    return result;
+/** A local WebView2 surface with a private, newline-delimited stdio channel. */
+export class SparkWindow {
+  private readonly messages=new vscode.EventEmitter<any>()
+  private readonly closed=new vscode.EventEmitter<void>()
+  private readonly visibility=new vscode.EventEmitter<void>()
+  readonly onDidDispose=this.closed.event
+  readonly onDidChangeVisibility=this.visibility.event
+  readonly onDidReceiveMessage=this.messages.event
+  readonly webview=this
+  readonly cspSource='https://spark.invalid'
+  private child?:ChildProcessWithoutNullStreams
+  private timeout?:NodeJS.Timeout
+  private finished=false
+  private error=''
+  visible=false
+
+  constructor(private root:string,private density?:number){}
+
+  setDensity(value:number){
+    if(this.density===value)return
+    this.density=value
+    if(this.child?.stdin.writable)this.child.stdin.write('density '+value+'\n')
   }
-}
-'@
-$h=[SparkWindow]::Find(${pid},'Spark Mini ${token}')
-if($h -eq [IntPtr]::Zero){exit 1}
-$b=[System.Windows.Forms.Screen]::FromHandle($h).WorkingArea
-$w=[Math]::Min(480,$b.Width-24)
-$height=[Math]::Min(358,$b.Height-24)
-if(![SparkWindow]::SetWindowPos($h,[IntPtr]::Zero,$b.Right-$w-12,$b.Bottom-$height-12,$w,$height,20)){exit 1}
-`
-  return new Promise(resolve=>execFile(exe,['-NoProfile','-NonInteractive','-Command',script],
-    {timeout:6000,windowsHide:true},error=>resolve(!error)))
+
+  asWebviewUri(uri:vscode.Uri){
+    return vscode.Uri.parse(this.cspSource+'/'+relative(this.root,uri.fsPath).split(sep).join('/'))
+  }
+
+  set html(markup:string){
+    const child=this.child=spawn(join(this.root,'dist','mini','SparkMini.exe'),[],{stdio:'pipe',windowsHide:false})
+    const fail=(e:Error)=>this.finish(e.message)
+    child.once('error',fail)
+    child.stdin.on('error',fail)
+    child.stderr.on('data',chunk=>{this.error=String(chunk).slice(0,240)})
+    child.once('exit',code=>this.finish(code||!this.visible?this.error||'The player closed before it was ready.':undefined))
+    this.timeout=setTimeout(()=>this.finish('WebView2 took too long to start.'),20000)
+    const output=createInterface({input:child.stdout})
+    output.on('line',line=>{
+      if(this.finished||line.length>110000)return
+      let message
+      try{message=JSON.parse(line)}catch{return}
+      if(message?.type==='arena-ready'){
+        clearTimeout(this.timeout)
+        this.visible=true
+        this.visibility.fire()
+      }
+      this.messages.fire(message)
+    })
+    const zoom=vscode.workspace.getConfiguration('window').get<number>('zoomLevel',0)
+    const scale=this.density?'density '+this.density:'zoom '+Math.pow(1.2,zoom)
+    child.stdin.write(scale+'\n'+Buffer.from(markup).toString('base64')+'\n')
+  }
+
+  postMessage(data:unknown){
+    if(this.visible&&this.child?.stdin.writable)this.child.stdin.write(JSON.stringify(data)+'\n')
+  }
+
+  reveal(){
+    if(this.child?.stdin.writable)this.child.stdin.write('show\n')
+  }
+
+  private finish(error?:string){
+    if(this.finished)return
+    this.finished=true
+    clearTimeout(this.timeout)
+    const child=this.child
+    if(child){
+      child.stdin.end()
+      if(child.exitCode===null)setTimeout(()=>{if(child.exitCode===null)child.kill()},1500).unref()
+    }
+    this.closed.fire()
+    this.closed.dispose();this.messages.dispose();this.visibility.dispose()
+    if(error)void vscode.window.showErrorMessage('Spark Mini could not run. Check the Microsoft Edge WebView2 Runtime. '+error)
+  }
+  dispose(){this.finish()}
 }

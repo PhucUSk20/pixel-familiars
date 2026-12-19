@@ -13,7 +13,10 @@ import {arenaHudState, arenaUsageRows, arenaReset} from './arena-hud'
 import {DEOXYS_FORMS} from './deoxys-rig'
 import {catalogByGeneration, hiddenForms, PET_CATALOG, readHiddenPets} from './hidden-pets'
 declare function acquireVsCodeApi():{postMessage(message:unknown):void}
-const api=typeof acquireVsCodeApi==='function'?acquireVsCodeApi():undefined
+type WebViewBridge={postMessage:(text:string)=>void;addEventListener:(name:'message',receive:(e:MessageEvent)=>void)=>void}
+const bridge=document.body.dataset.native==='true'?(window as Window&{chrome?:{webview?:WebViewBridge}}).chrome?.webview:undefined
+const api=typeof acquireVsCodeApi==='function'?acquireVsCodeApi():bridge?{postMessage:(message:unknown)=>bridge.postMessage(JSON.stringify(message))}:undefined
+bridge?.addEventListener('message',({data})=>window.dispatchEvent(new MessageEvent('message',{data})))
 let hydrogen:{count?:number,reset?:number,context?:number,partial?:boolean}={}
 const limitsButton=document.querySelector<HTMLButtonElement>('#hydrogen-link')!
 limitsButton.onclick=()=>api?.postMessage({type:'hydrogen-limits'})
@@ -81,12 +84,12 @@ function resourcePlot(id:string,color:string){
     chart.clearRect(0,0,240,32)
     chart.beginPath()
     for(let i=0;i<history.length;i++){
-      const x=240-(history.length-1-i)*8,y=30-history[i]*.28
-      if(!i)chart.moveTo(x-8,y)
+      const x=history.length===1?240:i*240/(history.length-1),y=30-history[i]*.28
+      if(!i)chart.moveTo(0,y)
       chart.lineTo(x,y)
     }
     chart.lineWidth=3;chart.strokeStyle=color;chart.stroke()
-    chart.lineTo(240,32);chart.lineTo(240-history.length*8,32)
+    chart.lineTo(240,32);chart.lineTo(0,32)
     chart.fillStyle=color+'33';chart.fill()
   }
 }
@@ -112,7 +115,21 @@ let suspended=false
 const settings=document.body.dataset.settings==='true'||(!api&&location.hash==='#pets')
 document.body.dataset.settings=String(settings)
 document.getElementById('arena-controls')!.hidden=!settings
-if(!settings){renderUsage(); api?.postMessage({type:'arena-ready'})}
+if(!settings){
+  renderUsage()
+  api?.postMessage({type:'arena-ready',density:window.devicePixelRatio})
+  if(!mini&&api){
+    // A window-specific zoom change may never update the shared VS Code setting.
+    const watchDensity=()=>{
+      const density=window.devicePixelRatio
+      window.matchMedia('(resolution: '+density+'dppx)').addEventListener('change',()=>{
+        api.postMessage({type:'spark-density',density:window.devicePixelRatio})
+        watchDensity()
+      },{once:true})
+    }
+    watchDensity()
+  }
+}
 const initial=JSON.parse(decodeURIComponent(document.body.dataset.preferences??'null'))
 const skillsKey='spark-skills-v1'
 function readSkills(){try{return localStorage.getItem(skillsKey)??'{}'}catch{return '{}'}}
@@ -161,12 +178,76 @@ function draw(){
   ctx.drawImage(world,0,0,cw,ch)
   Object.assign(canvas.dataset,{ready:'true',mode:'valley',worldHeight:String(h),elapsed:String(randomWorld.social.clock),randomCount:String(randomWorld.pets.length),randomInteractions:String(randomWorld.social.interactions),teamHits:String(randomWorld.social.teamHits),randomClashes:String(randomWorld.social.clashes),petZoom:String(petZoom),worldWidth:String(w)})
 }
-function preferences(){return {zoom:petZoom,skills:readSkills()}}
+const rowToggles=Array.from(document.querySelectorAll<HTMLInputElement>('#spark-display input'))
+function hiddenRows(){return rowToggles.filter(input=>!input.checked).map(input=>input.value)}
+const topTask=document.getElementById('top-task')!
+const taskIcon=topTask.querySelector('img')!
+const initials=topTask.querySelector('i')!
+const details=document.getElementById('task-details')!
+function memorySize(bytes:number){
+  return bytes>=2**30?(bytes/2**30).toFixed(1)+' GB':Math.round(bytes/2**20)+' MB'
+}
+type MemoryTask={id:number;name:string;bytes:number}
+window.addEventListener('message',({data})=>{
+  if(data?.type!=='tasks'||!Array.isArray(data.top))return
+  const tasks:MemoryTask[]=data.top.slice(0,3)
+  const first=tasks[0]
+  topTask.hidden=!first||hiddenRows().includes('tasks')
+  if(topTask.hidden)return
+  const hasIcon=typeof data.icon==='string'&&data.icon.startsWith('iVBOR')
+  taskIcon.hidden=!hasIcon
+  if(hasIcon){
+    const src='data:image/png;base64,'+data.icon
+    if(taskIcon.src!==src)taskIcon.src=src
+  }
+  initials.hidden=hasIcon
+  initials.textContent=first.name.slice(0,2).toUpperCase()
+  topTask.querySelector('em')!.textContent=first.name
+  topTask.querySelector('output')!.textContent=memorySize(first.bytes)
+  const header=document.createElement('header')
+  header.textContent='Top RAM ? Process / PID ? Working set'
+  details.replaceChildren(header)
+  for(const task of tasks){
+    const row=document.createElement('div'),name=document.createElement('label'),usage=document.createElement('output')
+    name.textContent=task.name+'  #'+task.id
+    usage.textContent=memorySize(task.bytes)
+    row.append(name,usage)
+    details.append(row)
+  }
+  topTask.setAttribute('aria-label',tasks.map(t=>t.name+' PID '+t.id+' '+memorySize(t.bytes)).join(', '))
+})
+function applyRows(hidden:unknown){
+  for(const input of rowToggles)input.checked=!Array.isArray(hidden)||!hidden.includes(input.value)
+  const excluded=hiddenRows()
+  meter.hidden=excluded.includes('system')
+  if(excluded.includes('tasks')||meter.hidden)topTask.hidden=true
+  document.querySelector<HTMLInputElement>('#task-option input')!.disabled=meter.hidden
+  const providers=Array.from(document.querySelectorAll<HTMLElement>('#arena-hud .quota-provider'))
+  for(const row of providers)row.hidden=excluded.includes(row.dataset.provider!)
+  document.getElementById('arena-hud')!.dataset.rows=String(providers.filter(row=>!row.hidden).length)
+}
+applyRows(initial?.hiddenRows)
+for(const input of rowToggles)input.onchange=()=>{applyRows(hiddenRows());publish()}
+function preferences(){return {zoom:petZoom,skills:readSkills(),hiddenRows:hiddenRows()}}
 function publish(){api?.postMessage({type:'preferences',...preferences()})}
 const pin=document.getElementById('spark-pin')!
 const away=document.getElementById('spark-away')!
 const bringBack=()=>api?.postMessage({type:'return-spark'})
 document.getElementById('spark-return')!.onclick=bringBack
+if(bridge){
+  const clean=document.getElementById('mini-clean')!
+  clean.onclick=()=>{
+    const hide=document.body.dataset.clean!=='true'
+    document.body.dataset.clean=String(hide)
+    clean.setAttribute('aria-pressed',String(hide))
+  }
+  document.getElementById('mini-grip')!.onpointerdown=e=>{
+    if(e.button===0){e.preventDefault();bridge.postMessage('drag')}
+  }
+  document.getElementById('mini-restore')!.onclick=bringBack
+  document.getElementById('mini-close')!.onclick=()=>bridge.postMessage('close')
+  window.addEventListener('keydown',e=>{if(e.key==='Escape')bridge.postMessage('close')})
+}
 if(mini){
   pin.title='Return to Spark'
   pin.setAttribute('aria-label',pin.title)
@@ -187,6 +268,7 @@ document.getElementById('arena-options')!.onclick=()=>{
 window.addEventListener('spark-skills-changed',publish)
 window.addEventListener('message',({data})=>{
   if(data?.type!=='preferences'||settings)return
+  applyRows(data.hiddenRows)
   if(readSkills()!==data.skills){
     saveSkills(data.skills)
     randomWorld?.skills.reload()

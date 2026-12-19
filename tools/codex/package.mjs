@@ -1,4 +1,5 @@
-// Local VSIX packaging only. No publishing, signing, credentials or native binaries.
+import {miniFiles} from './build-mini.mjs'
+// Local VSIX packaging only. No publishing, signing, credentials.
 import { readFile, realpath, mkdir, writeFile, rename, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join, relative, isAbsolute, resolve } from 'node:path'
@@ -6,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { zipSync, strToU8 } from 'fflate'
 
 export const files = [
+  ...(process.platform==='win32'?miniFiles.map(name=>['dist/mini/'+name,'dist/mini/'+name]):[]),
   ['extensions/codex/valley-isles.png','extensions/codex/valley-isles.png'],
   ['extensions/codex/valley-gardens.png','extensions/codex/valley-gardens.png'],
   ['extensions/codex/valley.png','extensions/codex/valley.png'],
@@ -100,7 +102,7 @@ export async function packageExtension(directory) {
     <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true"/>
   </Assets>
 </PackageManifest>`)
-  const types = { cjs: 'application/octet-stream', js: 'application/javascript', mjs: 'application/javascript', json: 'application/json', md: 'text/markdown', svg: 'image/svg+xml', png: 'image/png', gif: 'image/gif', txt: 'text/plain', vsixmanifest: 'text/xml' }
+  const types = { exe:'application/octet-stream', dll:'application/octet-stream', cjs: 'application/octet-stream', js: 'application/javascript', mjs: 'application/javascript', json: 'application/json', md: 'text/markdown', svg: 'image/svg+xml', png: 'image/png', gif: 'image/gif', txt: 'text/plain', vsixmanifest: 'text/xml' }
   entries['[Content_Types].xml'] = strToU8(`<?xml version="1.0" encoding="utf-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${Object.entries(types).map(([extension, type]) => `<Default Extension=".${extension}" ContentType="${type}"/>`).join('')}</Types>`)
   const dist = await realpath(join(root, 'dist'))
   const distRelative = relative(root, dist)

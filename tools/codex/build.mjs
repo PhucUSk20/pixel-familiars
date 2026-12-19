@@ -1,3 +1,4 @@
+import {buildMini} from './build-mini.mjs'
 import { build } from 'esbuild'
 await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/extension.ts'], outfile: 'dist/extension.cjs', bundle: true, platform: 'node', format: 'cjs', target: 'node20', external: ['vscode'] })
 await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/webview.ts'], outfile: 'dist/webview.js', bundle: true, platform: 'browser', target: 'es2022' })
@@ -11,3 +12,5 @@ await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/a
 await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/kyogre-webview.ts'], outfile: 'dist/kyogre.js', bundle: true, platform: 'browser', target: 'es2022' })
 
 await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/deoxys-webview.ts'], outfile: 'dist/deoxys.js', bundle: true, platform: 'browser', target: 'es2022' })
+
+await buildMini()

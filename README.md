@@ -12,11 +12,13 @@ A living pixel-art island in VS Code, included with **Pixel Familiars**. Watch p
 
 ## Pin Spark above your work
 
-Click the miniplayer icon beside the usage bar or run **Pixel Familiars: Pin Spark Miniplayer**. Spark opens in a floating VS Code editor. Drag its title bar to move it and resize from the edges. Use **Bring back** or close the floating editor to resume the original island. Pet settings are shared. The floating view starts a fresh encounter.
+Click the miniplayer icon beside the usage bar or run **Pixel Familiars: Pin Spark Miniplayer**. On local Windows x64 builds, Spark opens in a borderless WebView2 window above VS Code and other ordinary windows. The default size is 348 ? 264 at 100% zoom. With Spark visible in VS Code, the player follows editor zoom changes between 60% and 160%. Hover to reveal the drag handle, stats toggle, return arrow and close button. Drag the edges to resize. Press **Esc** to close.
 
-On Windows, a local PowerShell helper sizes the pinned window to 480 by 358 pixels when available. Other hosts use the VS Code window size. If automatic pinning is unavailable, choose **Set Always on Top** from the floating window title bar.
+The original island pauses while the miniplayer runs its own encounter. Both share pet settings. Other platforms and remote sessions use a floating VS Code editor with its own title bar.
 
-**CPU** and **RAM** show system-wide usage on the extension host, sampled every two seconds while Spark is visible. Each graph covers up to one minute. In a remote workspace these readings describe the remote host. Hover for memory details.
+In **Spark ? Pets**, use **Show in Spark** to hide Gemini, Codex, Claude or the CPU and RAM graphs. These choices apply to both the sidebar and miniplayer.
+
+**CPU** and **RAM** show system-wide usage on the extension host, sampled every two seconds while Spark is visible. Each graph covers up to one minute. In a remote workspace these readings describe the remote host. Hover for memory details. On local Windows x64, **Top RAM app** shows the icon of the largest process by working set, refreshed every six seconds. Hover or focus the icon for the top three processes and their PIDs. Shared memory can count in more than one process, so these figures can differ from Task Manager. Disable **Top RAM app** in **Show in Spark** to stop this check.
 
 ## Choose your pets
 
@@ -125,6 +127,8 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 | Terapagos Stellar | Tera Starstorm | Ice Beam · Hyper Beam |
 
 ## Build locally
+
+On Windows the build uses the .NET Framework x64 compiler and downloads a checksum-verified Microsoft WebView2 SDK from NuGet on the first run. The player requires the Edge WebView2 Runtime.
 
 ~~~sh
 npm ci
