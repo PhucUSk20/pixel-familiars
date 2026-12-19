@@ -202,10 +202,8 @@ window.addEventListener('message',({data})=>{
   }
   initials.hidden=hasIcon
   initials.textContent=first.name.slice(0,2).toUpperCase()
-  topTask.querySelector('em')!.textContent=first.name
-  topTask.querySelector('output')!.textContent=memorySize(first.bytes)
   const header=document.createElement('header')
-  header.textContent='Top RAM ? Process / PID ? Working set'
+  header.textContent='Top RAM \u00b7 Process / PID'
   details.replaceChildren(header)
   for(const task of tasks){
     const row=document.createElement('div'),name=document.createElement('label'),usage=document.createElement('output')

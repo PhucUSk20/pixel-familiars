@@ -2,6 +2,10 @@
 
 A living pixel-art island in VS Code, included with **Pixel Familiars**. Watch pets roam, meet and battle while the usage bar keeps your coding limits in view.
 
+<img src="docs/skills/mega-rayquaza/dragon-ascent.webp" width="32%" alt="Mega Rayquaza using Dragon Ascent"> <img src="docs/skills/lugia/aeroblast.webp" width="32%" alt="Lugia using Aeroblast"> <img src="docs/skills/zacian-crowned/behemoth-blade.webp" width="32%" alt="Zacian Crowned using Behemoth Blade">
+
+[Watch all moves](#pet-directory) · [Open Spark](#open-spark) · [Pin the miniplayer](#pin-spark-above-your-work)
+
 ![Spark with the shrine, floating gardens and quota bar](docs/images/spark-valley.png)
 
 ## Open Spark
@@ -12,13 +16,13 @@ A living pixel-art island in VS Code, included with **Pixel Familiars**. Watch p
 
 ## Pin Spark above your work
 
-Click the miniplayer icon beside the usage bar or run **Pixel Familiars: Pin Spark Miniplayer**. On local Windows x64 builds, Spark opens in a borderless WebView2 window above VS Code and other ordinary windows. The default size is 348 ? 264 at 100% zoom. With Spark visible in VS Code, the player follows editor zoom changes between 60% and 160%. Hover to reveal the drag handle, stats toggle, return arrow and close button. Drag the edges to resize. Press **Esc** to close.
+Click the miniplayer icon beside the usage bar or run **Pixel Familiars: Pin Spark Miniplayer**. On local Windows x64 builds, Spark opens in a borderless WebView2 window above VS Code and other ordinary windows. The default size is 348 × 264 at 100% zoom. With Spark visible in VS Code, the player follows editor zoom changes between 60% and 160%. Hover to reveal the drag handle, stats toggle, return arrow and close button. Drag the edges to resize. Press **Esc** to close.
 
 The original island pauses while the miniplayer runs its own encounter. Both share pet settings. Other platforms and remote sessions use a floating VS Code editor with its own title bar.
 
-In **Spark ? Pets**, use **Show in Spark** to hide Gemini, Codex, Claude or the CPU and RAM graphs. These choices apply to both the sidebar and miniplayer.
+In **Spark · Pets**, use **Show in Spark** to hide Gemini, Codex, Claude or the CPU and RAM graphs. These choices apply to both the sidebar and miniplayer.
 
-**CPU** and **RAM** show system-wide usage on the extension host, sampled every two seconds while Spark is visible. Each graph covers up to one minute. In a remote workspace these readings describe the remote host. Hover for memory details. On local Windows x64, **Top RAM app** shows the icon of the largest process by working set, refreshed every six seconds. Hover or focus the icon for the top three processes and their PIDs. Shared memory can count in more than one process, so these figures can differ from Task Manager. Disable **Top RAM app** in **Show in Spark** to stop this check.
+**CPU** and **RAM** show system-wide usage on the extension host, sampled every two seconds while Spark is visible. Each graph covers up to one minute. In a remote workspace these readings describe the remote host. Hover for memory details. On local Windows x64, **Top RAM app** places a small icon in the lower right corner of the island for the process with the largest working set. It refreshes every six seconds. Hover or focus the icon for the top three processes and their PIDs. Shared memory can count in more than one process, so these figures can differ from Task Manager. Disable **Top RAM app** in **Show in Spark** to stop this check.
 
 ## Choose your pets
 
@@ -30,101 +34,476 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 
 ## Pet directory
 
-47 forms across 9 generations with 68 distinct selectable moves. Each row lists the featured finisher first. **Bold** marks signature moves in the remaining list. See the [full skill catalog](docs/SPARK-SKILLS.md) for exclusivity, power and film notes.
+47 forms across 9 generations with 68 distinct selectable moves. Each preview shows the featured finisher in Spark. Expand **More moves** below any pet to watch its other skills. **Bold** names mark signature moves. See the [full skill catalog](docs/SPARK-SKILLS.md) for exclusivity, power and film notes.
 
 [Gen 1](#gen-1) · [Gen 2](#gen-2) · [Gen 3](#gen-3) · [Gen 4](#gen-4) · [Gen 5](#gen-5) · [Gen 6](#gen-6) · [Gen 7](#gen-7) · [Gen 8](#gen-8) · [Gen 9](#gen-9)
 
 ### Gen 1
 
-| Pet or form | Ultimate | Other skills |
-| --- | --- | --- |
-| Mega Mewtwo X | Psystrike | **Psystrike (Anime)** · Aura Sphere · Shadow Ball · Ice Beam |
-| Mega Mewtwo Y | Psystrike | **Psystrike (Anime)** · Aura Sphere · Shadow Ball · Ice Beam |
+<table>
+<tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
+<tr>
+<td valign="top"><img src="docs/skills/mega-mewtwo-x/psystrike.webp" width="330" alt="Mega Mewtwo X using Psystrike"></td>
+<td valign="top"><strong>Mega Mewtwo X</strong><br>Psystrike &middot; <em>Unique</em>
+<p><strong>Psystrike (Anime)</strong> &middot; Aura Sphere &middot; Shadow Ball &middot; Ice Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (4)</summary><table>
+<tr><td><strong>Psystrike (Anime)</strong><br><img src="docs/skills/mega-mewtwo-x/psystrike-anime.webp" width="310" alt="Mega Mewtwo X using Psystrike (Anime)"></td><td>Aura Sphere<br><img src="docs/skills/mega-mewtwo-x/aura-sphere.webp" width="310" alt="Mega Mewtwo X using Aura Sphere"></td></tr>
+<tr><td>Shadow Ball<br><img src="docs/skills/mega-mewtwo-x/shadow-ball.webp" width="310" alt="Mega Mewtwo X using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/mega-mewtwo-x/ice-beam.webp" width="310" alt="Mega Mewtwo X using Ice Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/mega-mewtwo-y/psystrike.webp" width="330" alt="Mega Mewtwo Y using Psystrike"></td>
+<td valign="top"><strong>Mega Mewtwo Y</strong><br>Psystrike &middot; <em>Unique</em>
+<p><strong>Psystrike (Anime)</strong> &middot; Aura Sphere &middot; Shadow Ball &middot; Ice Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (4)</summary><table>
+<tr><td><strong>Psystrike (Anime)</strong><br><img src="docs/skills/mega-mewtwo-y/psystrike-anime.webp" width="310" alt="Mega Mewtwo Y using Psystrike (Anime)"></td><td>Aura Sphere<br><img src="docs/skills/mega-mewtwo-y/aura-sphere.webp" width="310" alt="Mega Mewtwo Y using Aura Sphere"></td></tr>
+<tr><td>Shadow Ball<br><img src="docs/skills/mega-mewtwo-y/shadow-ball.webp" width="310" alt="Mega Mewtwo Y using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/mega-mewtwo-y/ice-beam.webp" width="310" alt="Mega Mewtwo Y using Ice Beam"></td></tr>
+</table></details>
+</td></tr>
+</table>
 
 ### Gen 2
 
-| Pet or form | Ultimate | Other skills |
-| --- | --- | --- |
-| Ho Oh | Sacred Fire | Fire Blast · Flamethrower |
-| Lugia | Aeroblast | **Aeroblast (Anime)** · Hydro Pump · Blizzard |
+<table>
+<tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
+<tr>
+<td valign="top"><img src="docs/skills/ho-oh/sacred-fire.webp" width="330" alt="Ho Oh using Sacred Fire"></td>
+<td valign="top"><strong>Ho Oh</strong><br>Sacred Fire &middot; <em>Unique</em>
+<p>Fire Blast &middot; Flamethrower</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Fire Blast<br><img src="docs/skills/ho-oh/fire-blast.webp" width="310" alt="Ho Oh using Fire Blast"></td><td>Flamethrower<br><img src="docs/skills/ho-oh/flamethrower.webp" width="310" alt="Ho Oh using Flamethrower"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/lugia/aeroblast.webp" width="330" alt="Lugia using Aeroblast"></td>
+<td valign="top"><strong>Lugia</strong><br>Aeroblast &middot; <em>Unique</em>
+<p><strong>Aeroblast (Anime)</strong> &middot; Hydro Pump &middot; Blizzard</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td><strong>Aeroblast (Anime)</strong><br><img src="docs/skills/lugia/aeroblast-anime.webp" width="310" alt="Lugia using Aeroblast (Anime)"></td><td>Hydro Pump<br><img src="docs/skills/lugia/hydro-pump.webp" width="310" alt="Lugia using Hydro Pump"></td></tr>
+<tr><td>Blizzard<br><img src="docs/skills/lugia/blizzard.webp" width="310" alt="Lugia using Blizzard"></td></tr>
+</table></details>
+</td></tr>
+</table>
 
 ### Gen 3
 
-| Pet or form | Ultimate | Other skills |
-| --- | --- | --- |
-| Mega Rayquaza | Dragon Ascent | Extreme Speed · Dragon Pulse · Hyper Beam |
-| Primal Groudon | Precipice Blades | Earth Power · Fire Blast · Flamethrower |
-| Primal Kyogre | Origin Pulse | Hydro Pump · Blizzard · Thunder |
-| Deoxys Normal | Psycho Boost | Shadow Ball · Ice Beam · Hyper Beam |
-| Deoxys Attack | Psycho Boost | Shadow Ball · Ice Beam · Hyper Beam |
-| Deoxys Defense | Psycho Boost | Shadow Ball · Ice Beam · Hyper Beam |
-| Deoxys Speed | Psycho Boost | Shadow Ball · Ice Beam · Hyper Beam |
-| Mega Latias | Mist Ball | Dragon Pulse · Ice Beam |
-| Mega Latios | Luster Purge | Dragon Pulse · Ice Beam |
+<table>
+<tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
+<tr>
+<td valign="top"><img src="docs/skills/mega-rayquaza/dragon-ascent.webp" width="330" alt="Mega Rayquaza using Dragon Ascent"></td>
+<td valign="top"><strong>Mega Rayquaza</strong><br>Dragon Ascent &middot; <em>Unique</em>
+<p>Extreme Speed &middot; Dragon Pulse &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Extreme Speed<br><img src="docs/skills/mega-rayquaza/extreme-speed.webp" width="310" alt="Mega Rayquaza using Extreme Speed"></td><td>Dragon Pulse<br><img src="docs/skills/mega-rayquaza/dragon-pulse.webp" width="310" alt="Mega Rayquaza using Dragon Pulse"></td></tr>
+<tr><td>Hyper Beam<br><img src="docs/skills/mega-rayquaza/hyper-beam.webp" width="310" alt="Mega Rayquaza using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/primal-groudon/precipice-blades.webp" width="330" alt="Primal Groudon using Precipice Blades"></td>
+<td valign="top"><strong>Primal Groudon</strong><br>Precipice Blades &middot; <em>Unique</em>
+<p>Earth Power &middot; Fire Blast &middot; Flamethrower</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Earth Power<br><img src="docs/skills/primal-groudon/earth-power.webp" width="310" alt="Primal Groudon using Earth Power"></td><td>Fire Blast<br><img src="docs/skills/primal-groudon/fire-blast.webp" width="310" alt="Primal Groudon using Fire Blast"></td></tr>
+<tr><td>Flamethrower<br><img src="docs/skills/primal-groudon/flamethrower.webp" width="310" alt="Primal Groudon using Flamethrower"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/primal-kyogre/origin-pulse.webp" width="330" alt="Primal Kyogre using Origin Pulse"></td>
+<td valign="top"><strong>Primal Kyogre</strong><br>Origin Pulse &middot; <em>Unique</em>
+<p>Hydro Pump &middot; Blizzard &middot; Thunder</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Hydro Pump<br><img src="docs/skills/primal-kyogre/hydro-pump.webp" width="310" alt="Primal Kyogre using Hydro Pump"></td><td>Blizzard<br><img src="docs/skills/primal-kyogre/blizzard.webp" width="310" alt="Primal Kyogre using Blizzard"></td></tr>
+<tr><td>Thunder<br><img src="docs/skills/primal-kyogre/thunder.webp" width="310" alt="Primal Kyogre using Thunder"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/deoxys-normal/psycho-boost.webp" width="330" alt="Deoxys Normal using Psycho Boost"></td>
+<td valign="top"><strong>Deoxys Normal</strong><br>Psycho Boost &middot; <em>Signature</em>
+<p>Shadow Ball &middot; Ice Beam &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Shadow Ball<br><img src="docs/skills/deoxys-normal/shadow-ball.webp" width="310" alt="Deoxys Normal using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/deoxys-normal/ice-beam.webp" width="310" alt="Deoxys Normal using Ice Beam"></td></tr>
+<tr><td>Hyper Beam<br><img src="docs/skills/deoxys-normal/hyper-beam.webp" width="310" alt="Deoxys Normal using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/deoxys-attack/psycho-boost.webp" width="330" alt="Deoxys Attack using Psycho Boost"></td>
+<td valign="top"><strong>Deoxys Attack</strong><br>Psycho Boost &middot; <em>Signature</em>
+<p>Shadow Ball &middot; Ice Beam &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Shadow Ball<br><img src="docs/skills/deoxys-attack/shadow-ball.webp" width="310" alt="Deoxys Attack using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/deoxys-attack/ice-beam.webp" width="310" alt="Deoxys Attack using Ice Beam"></td></tr>
+<tr><td>Hyper Beam<br><img src="docs/skills/deoxys-attack/hyper-beam.webp" width="310" alt="Deoxys Attack using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/deoxys-defense/psycho-boost.webp" width="330" alt="Deoxys Defense using Psycho Boost"></td>
+<td valign="top"><strong>Deoxys Defense</strong><br>Psycho Boost &middot; <em>Signature</em>
+<p>Shadow Ball &middot; Ice Beam &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Shadow Ball<br><img src="docs/skills/deoxys-defense/shadow-ball.webp" width="310" alt="Deoxys Defense using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/deoxys-defense/ice-beam.webp" width="310" alt="Deoxys Defense using Ice Beam"></td></tr>
+<tr><td>Hyper Beam<br><img src="docs/skills/deoxys-defense/hyper-beam.webp" width="310" alt="Deoxys Defense using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/deoxys-speed/psycho-boost.webp" width="330" alt="Deoxys Speed using Psycho Boost"></td>
+<td valign="top"><strong>Deoxys Speed</strong><br>Psycho Boost &middot; <em>Signature</em>
+<p>Shadow Ball &middot; Ice Beam &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Shadow Ball<br><img src="docs/skills/deoxys-speed/shadow-ball.webp" width="310" alt="Deoxys Speed using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/deoxys-speed/ice-beam.webp" width="310" alt="Deoxys Speed using Ice Beam"></td></tr>
+<tr><td>Hyper Beam<br><img src="docs/skills/deoxys-speed/hyper-beam.webp" width="310" alt="Deoxys Speed using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/mega-latias/mist-ball.webp" width="330" alt="Mega Latias using Mist Ball"></td>
+<td valign="top"><strong>Mega Latias</strong><br>Mist Ball &middot; <em>Unique</em>
+<p>Dragon Pulse &middot; Ice Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Dragon Pulse<br><img src="docs/skills/mega-latias/dragon-pulse.webp" width="310" alt="Mega Latias using Dragon Pulse"></td><td>Ice Beam<br><img src="docs/skills/mega-latias/ice-beam.webp" width="310" alt="Mega Latias using Ice Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/mega-latios/luster-purge.webp" width="330" alt="Mega Latios using Luster Purge"></td>
+<td valign="top"><strong>Mega Latios</strong><br>Luster Purge &middot; <em>Unique</em>
+<p>Dragon Pulse &middot; Ice Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Dragon Pulse<br><img src="docs/skills/mega-latios/dragon-pulse.webp" width="310" alt="Mega Latios using Dragon Pulse"></td><td>Ice Beam<br><img src="docs/skills/mega-latios/ice-beam.webp" width="310" alt="Mega Latios using Ice Beam"></td></tr>
+</table></details>
+</td></tr>
+</table>
 
 ### Gen 4
 
-| Pet or form | Ultimate | Other skills |
-| --- | --- | --- |
-| Arceus | Judgment | Hyper Beam · Blizzard · Thunder |
-| Dialga | Roar of Time | Flash Cannon · Dragon Pulse · Aura Sphere |
-| Dialga Origin | Roar of Time | Flash Cannon · Dragon Pulse · Aura Sphere |
-| Giratina | Shadow Force | Shadow Ball · Aura Sphere · Dragon Pulse |
-| Giratina Origin | Shadow Force | Shadow Ball · Aura Sphere · Dragon Pulse |
-| Palkia | Spacial Rend | Hydro Pump · Aura Sphere · Dragon Pulse |
-| Palkia Origin | Spacial Rend | Hydro Pump · Aura Sphere · Dragon Pulse |
-| Regigigas | Crush Grip | Giga Impact · Hammer Arm · Heavy Slam · Hyper Beam |
-| Mega Heatran | Magma Storm | Earth Power · Flash Cannon · Flamethrower |
+<table>
+<tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
+<tr>
+<td valign="top"><img src="docs/skills/arceus/judgment.webp" width="330" alt="Arceus using Judgment"></td>
+<td valign="top"><strong>Arceus</strong><br>Judgment &middot; <em>Unique</em>
+<p>Hyper Beam &middot; Blizzard &middot; Thunder</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Hyper Beam<br><img src="docs/skills/arceus/hyper-beam.webp" width="310" alt="Arceus using Hyper Beam"></td><td>Blizzard<br><img src="docs/skills/arceus/blizzard.webp" width="310" alt="Arceus using Blizzard"></td></tr>
+<tr><td>Thunder<br><img src="docs/skills/arceus/thunder.webp" width="310" alt="Arceus using Thunder"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/dialga/roar-of-time.webp" width="330" alt="Dialga using Roar of Time"></td>
+<td valign="top"><strong>Dialga</strong><br>Roar of Time &middot; <em>Unique</em>
+<p>Flash Cannon &middot; Dragon Pulse &middot; Aura Sphere</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Flash Cannon<br><img src="docs/skills/dialga/flash-cannon.webp" width="310" alt="Dialga using Flash Cannon"></td><td>Dragon Pulse<br><img src="docs/skills/dialga/dragon-pulse.webp" width="310" alt="Dialga using Dragon Pulse"></td></tr>
+<tr><td>Aura Sphere<br><img src="docs/skills/dialga/aura-sphere.webp" width="310" alt="Dialga using Aura Sphere"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/dialga-origin/roar-of-time.webp" width="330" alt="Dialga Origin using Roar of Time"></td>
+<td valign="top"><strong>Dialga Origin</strong><br>Roar of Time &middot; <em>Unique</em>
+<p>Flash Cannon &middot; Dragon Pulse &middot; Aura Sphere</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Flash Cannon<br><img src="docs/skills/dialga-origin/flash-cannon.webp" width="310" alt="Dialga Origin using Flash Cannon"></td><td>Dragon Pulse<br><img src="docs/skills/dialga-origin/dragon-pulse.webp" width="310" alt="Dialga Origin using Dragon Pulse"></td></tr>
+<tr><td>Aura Sphere<br><img src="docs/skills/dialga-origin/aura-sphere.webp" width="310" alt="Dialga Origin using Aura Sphere"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/giratina/shadow-force.webp" width="330" alt="Giratina using Shadow Force"></td>
+<td valign="top"><strong>Giratina</strong><br>Shadow Force &middot; <em>Unique</em>
+<p>Shadow Ball &middot; Aura Sphere &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Shadow Ball<br><img src="docs/skills/giratina/shadow-ball.webp" width="310" alt="Giratina using Shadow Ball"></td><td>Aura Sphere<br><img src="docs/skills/giratina/aura-sphere.webp" width="310" alt="Giratina using Aura Sphere"></td></tr>
+<tr><td>Dragon Pulse<br><img src="docs/skills/giratina/dragon-pulse.webp" width="310" alt="Giratina using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/giratina-origin/shadow-force.webp" width="330" alt="Giratina Origin using Shadow Force"></td>
+<td valign="top"><strong>Giratina Origin</strong><br>Shadow Force &middot; <em>Unique</em>
+<p>Shadow Ball &middot; Aura Sphere &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Shadow Ball<br><img src="docs/skills/giratina-origin/shadow-ball.webp" width="310" alt="Giratina Origin using Shadow Ball"></td><td>Aura Sphere<br><img src="docs/skills/giratina-origin/aura-sphere.webp" width="310" alt="Giratina Origin using Aura Sphere"></td></tr>
+<tr><td>Dragon Pulse<br><img src="docs/skills/giratina-origin/dragon-pulse.webp" width="310" alt="Giratina Origin using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/palkia/spacial-rend.webp" width="330" alt="Palkia using Spacial Rend"></td>
+<td valign="top"><strong>Palkia</strong><br>Spacial Rend &middot; <em>Unique</em>
+<p>Hydro Pump &middot; Aura Sphere &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Hydro Pump<br><img src="docs/skills/palkia/hydro-pump.webp" width="310" alt="Palkia using Hydro Pump"></td><td>Aura Sphere<br><img src="docs/skills/palkia/aura-sphere.webp" width="310" alt="Palkia using Aura Sphere"></td></tr>
+<tr><td>Dragon Pulse<br><img src="docs/skills/palkia/dragon-pulse.webp" width="310" alt="Palkia using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/palkia-origin/spacial-rend.webp" width="330" alt="Palkia Origin using Spacial Rend"></td>
+<td valign="top"><strong>Palkia Origin</strong><br>Spacial Rend &middot; <em>Unique</em>
+<p>Hydro Pump &middot; Aura Sphere &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Hydro Pump<br><img src="docs/skills/palkia-origin/hydro-pump.webp" width="310" alt="Palkia Origin using Hydro Pump"></td><td>Aura Sphere<br><img src="docs/skills/palkia-origin/aura-sphere.webp" width="310" alt="Palkia Origin using Aura Sphere"></td></tr>
+<tr><td>Dragon Pulse<br><img src="docs/skills/palkia-origin/dragon-pulse.webp" width="310" alt="Palkia Origin using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/regigigas/crush-grip.webp" width="330" alt="Regigigas using Crush Grip"></td>
+<td valign="top"><strong>Regigigas</strong><br>Crush Grip &middot; <em>Unique</em>
+<p>Giga Impact &middot; Hammer Arm &middot; Heavy Slam &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (4)</summary><table>
+<tr><td>Giga Impact<br><img src="docs/skills/regigigas/giga-impact.webp" width="310" alt="Regigigas using Giga Impact"></td><td>Hammer Arm<br><img src="docs/skills/regigigas/hammer-arm.webp" width="310" alt="Regigigas using Hammer Arm"></td></tr>
+<tr><td>Heavy Slam<br><img src="docs/skills/regigigas/heavy-slam.webp" width="310" alt="Regigigas using Heavy Slam"></td><td>Hyper Beam<br><img src="docs/skills/regigigas/hyper-beam.webp" width="310" alt="Regigigas using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/mega-heatran/magma-storm.webp" width="330" alt="Mega Heatran using Magma Storm"></td>
+<td valign="top"><strong>Mega Heatran</strong><br>Magma Storm &middot; <em>Unique</em>
+<p>Earth Power &middot; Flash Cannon &middot; Flamethrower</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Earth Power<br><img src="docs/skills/mega-heatran/earth-power.webp" width="310" alt="Mega Heatran using Earth Power"></td><td>Flash Cannon<br><img src="docs/skills/mega-heatran/flash-cannon.webp" width="310" alt="Mega Heatran using Flash Cannon"></td></tr>
+<tr><td>Flamethrower<br><img src="docs/skills/mega-heatran/flamethrower.webp" width="310" alt="Mega Heatran using Flamethrower"></td></tr>
+</table></details>
+</td></tr>
+</table>
 
 ### Gen 5
 
-| Pet or form | Ultimate | Other skills |
-| --- | --- | --- |
-| Reshiram | Blue Flare | **Fusion Flare** · Dragon Pulse · Flamethrower |
-| Zekrom | Bolt Strike | **Fusion Bolt** · Thunder · Thunderbolt |
-| Kyurem | Glaciate | Ice Beam · Blizzard · Dragon Pulse |
-| Kyurem White | Ice Burn | **Ice Burn (Anime)** · **Fusion Flare** · Ice Beam · Blizzard · Dragon Pulse |
-| Kyurem Black | Freeze Shock | **Freeze Shock (Anime)** · **Fusion Bolt** · Ice Beam · Blizzard · Dragon Pulse |
+<table>
+<tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
+<tr>
+<td valign="top"><img src="docs/skills/reshiram/blue-flare.webp" width="330" alt="Reshiram using Blue Flare"></td>
+<td valign="top"><strong>Reshiram</strong><br>Blue Flare &middot; <em>Unique</em>
+<p><strong>Fusion Flare</strong> &middot; Dragon Pulse &middot; Flamethrower</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td><strong>Fusion Flare</strong><br><img src="docs/skills/reshiram/fusion-flare.webp" width="310" alt="Reshiram using Fusion Flare"></td><td>Dragon Pulse<br><img src="docs/skills/reshiram/dragon-pulse.webp" width="310" alt="Reshiram using Dragon Pulse"></td></tr>
+<tr><td>Flamethrower<br><img src="docs/skills/reshiram/flamethrower.webp" width="310" alt="Reshiram using Flamethrower"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/zekrom/bolt-strike.webp" width="330" alt="Zekrom using Bolt Strike"></td>
+<td valign="top"><strong>Zekrom</strong><br>Bolt Strike &middot; <em>Unique</em>
+<p><strong>Fusion Bolt</strong> &middot; Thunder &middot; Thunderbolt</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td><strong>Fusion Bolt</strong><br><img src="docs/skills/zekrom/fusion-bolt.webp" width="310" alt="Zekrom using Fusion Bolt"></td><td>Thunder<br><img src="docs/skills/zekrom/thunder.webp" width="310" alt="Zekrom using Thunder"></td></tr>
+<tr><td>Thunderbolt<br><img src="docs/skills/zekrom/thunderbolt.webp" width="310" alt="Zekrom using Thunderbolt"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/kyurem/glaciate.webp" width="330" alt="Kyurem using Glaciate"></td>
+<td valign="top"><strong>Kyurem</strong><br>Glaciate &middot; <em>Unique</em>
+<p>Ice Beam &middot; Blizzard &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Ice Beam<br><img src="docs/skills/kyurem/ice-beam.webp" width="310" alt="Kyurem using Ice Beam"></td><td>Blizzard<br><img src="docs/skills/kyurem/blizzard.webp" width="310" alt="Kyurem using Blizzard"></td></tr>
+<tr><td>Dragon Pulse<br><img src="docs/skills/kyurem/dragon-pulse.webp" width="310" alt="Kyurem using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/kyurem-white/ice-burn.webp" width="330" alt="Kyurem White using Ice Burn"></td>
+<td valign="top"><strong>Kyurem White</strong><br>Ice Burn &middot; <em>Unique</em>
+<p><strong>Ice Burn (Anime)</strong> &middot; <strong>Fusion Flare</strong> &middot; Ice Beam &middot; Blizzard &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (5)</summary><table>
+<tr><td><strong>Ice Burn (Anime)</strong><br><img src="docs/skills/kyurem-white/ice-burn-anime.webp" width="310" alt="Kyurem White using Ice Burn (Anime)"></td><td><strong>Fusion Flare</strong><br><img src="docs/skills/kyurem-white/fusion-flare.webp" width="310" alt="Kyurem White using Fusion Flare"></td></tr>
+<tr><td>Ice Beam<br><img src="docs/skills/kyurem-white/ice-beam.webp" width="310" alt="Kyurem White using Ice Beam"></td><td>Blizzard<br><img src="docs/skills/kyurem-white/blizzard.webp" width="310" alt="Kyurem White using Blizzard"></td></tr>
+<tr><td>Dragon Pulse<br><img src="docs/skills/kyurem-white/dragon-pulse.webp" width="310" alt="Kyurem White using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/kyurem-black/freeze-shock.webp" width="330" alt="Kyurem Black using Freeze Shock"></td>
+<td valign="top"><strong>Kyurem Black</strong><br>Freeze Shock &middot; <em>Unique</em>
+<p><strong>Freeze Shock (Anime)</strong> &middot; <strong>Fusion Bolt</strong> &middot; Ice Beam &middot; Blizzard &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (5)</summary><table>
+<tr><td><strong>Freeze Shock (Anime)</strong><br><img src="docs/skills/kyurem-black/freeze-shock-anime.webp" width="310" alt="Kyurem Black using Freeze Shock (Anime)"></td><td><strong>Fusion Bolt</strong><br><img src="docs/skills/kyurem-black/fusion-bolt.webp" width="310" alt="Kyurem Black using Fusion Bolt"></td></tr>
+<tr><td>Ice Beam<br><img src="docs/skills/kyurem-black/ice-beam.webp" width="310" alt="Kyurem Black using Ice Beam"></td><td>Blizzard<br><img src="docs/skills/kyurem-black/blizzard.webp" width="310" alt="Kyurem Black using Blizzard"></td></tr>
+<tr><td>Dragon Pulse<br><img src="docs/skills/kyurem-black/dragon-pulse.webp" width="310" alt="Kyurem Black using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+</table>
 
 ### Gen 6
 
-| Pet or form | Ultimate | Other skills |
-| --- | --- | --- |
-| Xerneas | Geomancy | Moonblast · Thunderbolt · Aurora Beam |
-| Yveltal | Oblivion Wing | Shadow Ball · Hyper Beam |
-| Hoopa Unbound | Hyperspace Fury | Shadow Ball · Thunderbolt |
-| Zygarde Complete | Core Enforcer | **Thousand Arrows** · **Thousand Waves** · **Land’s Wrath** · Dragon Pulse · Hyper Beam |
-| Mega Zygarde Complete | Nihil Light | **Thousand Arrows** · **Thousand Waves** · **Land’s Wrath** · Dragon Pulse · Hyper Beam |
+<table>
+<tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
+<tr>
+<td valign="top"><img src="docs/skills/xerneas/geomancy.webp" width="330" alt="Xerneas using Geomancy"></td>
+<td valign="top"><strong>Xerneas</strong><br>Geomancy &middot; <em>Unique</em>
+<p>Moonblast &middot; Thunderbolt &middot; Aurora Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td>Moonblast<br><img src="docs/skills/xerneas/moonblast.webp" width="310" alt="Xerneas using Moonblast"></td><td>Thunderbolt<br><img src="docs/skills/xerneas/thunderbolt.webp" width="310" alt="Xerneas using Thunderbolt"></td></tr>
+<tr><td>Aurora Beam<br><img src="docs/skills/xerneas/aurora-beam.webp" width="310" alt="Xerneas using Aurora Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/yveltal/oblivion-wing.webp" width="330" alt="Yveltal using Oblivion Wing"></td>
+<td valign="top"><strong>Yveltal</strong><br>Oblivion Wing &middot; <em>Unique</em>
+<p>Shadow Ball &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Shadow Ball<br><img src="docs/skills/yveltal/shadow-ball.webp" width="310" alt="Yveltal using Shadow Ball"></td><td>Hyper Beam<br><img src="docs/skills/yveltal/hyper-beam.webp" width="310" alt="Yveltal using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/hoopa-unbound/hyperspace-fury.webp" width="330" alt="Hoopa Unbound using Hyperspace Fury"></td>
+<td valign="top"><strong>Hoopa Unbound</strong><br>Hyperspace Fury &middot; <em>Unique</em>
+<p>Shadow Ball &middot; Thunderbolt</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Shadow Ball<br><img src="docs/skills/hoopa-unbound/shadow-ball.webp" width="310" alt="Hoopa Unbound using Shadow Ball"></td><td>Thunderbolt<br><img src="docs/skills/hoopa-unbound/thunderbolt.webp" width="310" alt="Hoopa Unbound using Thunderbolt"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/zygarde-complete/core-enforcer.webp" width="330" alt="Zygarde Complete using Core Enforcer"></td>
+<td valign="top"><strong>Zygarde Complete</strong><br>Core Enforcer &middot; <em>Unique</em>
+<p><strong>Thousand Arrows</strong> &middot; <strong>Thousand Waves</strong> &middot; <strong>Land’s Wrath</strong> &middot; Dragon Pulse &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (5)</summary><table>
+<tr><td><strong>Thousand Arrows</strong><br><img src="docs/skills/zygarde-complete/thousand-arrows.webp" width="310" alt="Zygarde Complete using Thousand Arrows"></td><td><strong>Thousand Waves</strong><br><img src="docs/skills/zygarde-complete/thousand-waves.webp" width="310" alt="Zygarde Complete using Thousand Waves"></td></tr>
+<tr><td><strong>Land’s Wrath</strong><br><img src="docs/skills/zygarde-complete/land-s-wrath.webp" width="310" alt="Zygarde Complete using Land’s Wrath"></td><td>Dragon Pulse<br><img src="docs/skills/zygarde-complete/dragon-pulse.webp" width="310" alt="Zygarde Complete using Dragon Pulse"></td></tr>
+<tr><td>Hyper Beam<br><img src="docs/skills/zygarde-complete/hyper-beam.webp" width="310" alt="Zygarde Complete using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/mega-zygarde-complete/nihil-light.webp" width="330" alt="Mega Zygarde Complete using Nihil Light"></td>
+<td valign="top"><strong>Mega Zygarde Complete</strong><br>Nihil Light &middot; <em>Unique</em>
+<p><strong>Thousand Arrows</strong> &middot; <strong>Thousand Waves</strong> &middot; <strong>Land’s Wrath</strong> &middot; Dragon Pulse &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (5)</summary><table>
+<tr><td><strong>Thousand Arrows</strong><br><img src="docs/skills/mega-zygarde-complete/thousand-arrows.webp" width="310" alt="Mega Zygarde Complete using Thousand Arrows"></td><td><strong>Thousand Waves</strong><br><img src="docs/skills/mega-zygarde-complete/thousand-waves.webp" width="310" alt="Mega Zygarde Complete using Thousand Waves"></td></tr>
+<tr><td><strong>Land’s Wrath</strong><br><img src="docs/skills/mega-zygarde-complete/land-s-wrath.webp" width="310" alt="Mega Zygarde Complete using Land’s Wrath"></td><td>Dragon Pulse<br><img src="docs/skills/mega-zygarde-complete/dragon-pulse.webp" width="310" alt="Mega Zygarde Complete using Dragon Pulse"></td></tr>
+<tr><td>Hyper Beam<br><img src="docs/skills/mega-zygarde-complete/hyper-beam.webp" width="310" alt="Mega Zygarde Complete using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+</table>
 
 ### Gen 7
 
-| Pet or form | Ultimate | Other skills |
-| --- | --- | --- |
-| Lunala | Moongeist Beam | Shadow Ball · Ice Beam |
-| Solgaleo | Sunsteel Strike | Flash Cannon · Flamethrower |
-| Necrozma Normal | Prismatic Laser | **Photon Geyser** · Flash Cannon · Dragon Pulse |
-| Necrozma Dawn | Moongeist Beam | **Photon Geyser** · **Prismatic Laser** · Flash Cannon · Dragon Pulse |
-| Necrozma Dusk | Sunsteel Strike | **Photon Geyser** · **Prismatic Laser** · Flash Cannon · Dragon Pulse |
-| Necrozma Ultra | Light That Burns the Sky | **Photon Geyser** · **Prismatic Laser** · Flash Cannon · Dragon Pulse |
+<table>
+<tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
+<tr>
+<td valign="top"><img src="docs/skills/lunala/moongeist-beam.webp" width="330" alt="Lunala using Moongeist Beam"></td>
+<td valign="top"><strong>Lunala</strong><br>Moongeist Beam &middot; <em>Signature</em>
+<p>Shadow Ball &middot; Ice Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Shadow Ball<br><img src="docs/skills/lunala/shadow-ball.webp" width="310" alt="Lunala using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/lunala/ice-beam.webp" width="310" alt="Lunala using Ice Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/solgaleo/sunsteel-strike.webp" width="330" alt="Solgaleo using Sunsteel Strike"></td>
+<td valign="top"><strong>Solgaleo</strong><br>Sunsteel Strike &middot; <em>Signature</em>
+<p>Flash Cannon &middot; Flamethrower</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Flash Cannon<br><img src="docs/skills/solgaleo/flash-cannon.webp" width="310" alt="Solgaleo using Flash Cannon"></td><td>Flamethrower<br><img src="docs/skills/solgaleo/flamethrower.webp" width="310" alt="Solgaleo using Flamethrower"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/necrozma-normal/prismatic-laser.webp" width="330" alt="Necrozma Normal using Prismatic Laser"></td>
+<td valign="top"><strong>Necrozma Normal</strong><br>Prismatic Laser &middot; <em>Unique</em>
+<p><strong>Photon Geyser</strong> &middot; Flash Cannon &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td><strong>Photon Geyser</strong><br><img src="docs/skills/necrozma-normal/photon-geyser.webp" width="310" alt="Necrozma Normal using Photon Geyser"></td><td>Flash Cannon<br><img src="docs/skills/necrozma-normal/flash-cannon.webp" width="310" alt="Necrozma Normal using Flash Cannon"></td></tr>
+<tr><td>Dragon Pulse<br><img src="docs/skills/necrozma-normal/dragon-pulse.webp" width="310" alt="Necrozma Normal using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/necrozma-dawn/moongeist-beam.webp" width="330" alt="Necrozma Dawn using Moongeist Beam"></td>
+<td valign="top"><strong>Necrozma Dawn</strong><br>Moongeist Beam &middot; <em>Signature</em>
+<p><strong>Photon Geyser</strong> &middot; <strong>Prismatic Laser</strong> &middot; Flash Cannon &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (4)</summary><table>
+<tr><td><strong>Photon Geyser</strong><br><img src="docs/skills/necrozma-dawn/photon-geyser.webp" width="310" alt="Necrozma Dawn using Photon Geyser"></td><td><strong>Prismatic Laser</strong><br><img src="docs/skills/necrozma-dawn/prismatic-laser.webp" width="310" alt="Necrozma Dawn using Prismatic Laser"></td></tr>
+<tr><td>Flash Cannon<br><img src="docs/skills/necrozma-dawn/flash-cannon.webp" width="310" alt="Necrozma Dawn using Flash Cannon"></td><td>Dragon Pulse<br><img src="docs/skills/necrozma-dawn/dragon-pulse.webp" width="310" alt="Necrozma Dawn using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/necrozma-dusk/sunsteel-strike.webp" width="330" alt="Necrozma Dusk using Sunsteel Strike"></td>
+<td valign="top"><strong>Necrozma Dusk</strong><br>Sunsteel Strike &middot; <em>Signature</em>
+<p><strong>Photon Geyser</strong> &middot; <strong>Prismatic Laser</strong> &middot; Flash Cannon &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (4)</summary><table>
+<tr><td><strong>Photon Geyser</strong><br><img src="docs/skills/necrozma-dusk/photon-geyser.webp" width="310" alt="Necrozma Dusk using Photon Geyser"></td><td><strong>Prismatic Laser</strong><br><img src="docs/skills/necrozma-dusk/prismatic-laser.webp" width="310" alt="Necrozma Dusk using Prismatic Laser"></td></tr>
+<tr><td>Flash Cannon<br><img src="docs/skills/necrozma-dusk/flash-cannon.webp" width="310" alt="Necrozma Dusk using Flash Cannon"></td><td>Dragon Pulse<br><img src="docs/skills/necrozma-dusk/dragon-pulse.webp" width="310" alt="Necrozma Dusk using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/necrozma-ultra/light-that-burns-the-sky.webp" width="330" alt="Necrozma Ultra using Light That Burns the Sky"></td>
+<td valign="top"><strong>Necrozma Ultra</strong><br>Light That Burns the Sky &middot; <em>Unique</em>
+<p><strong>Photon Geyser</strong> &middot; <strong>Prismatic Laser</strong> &middot; Flash Cannon &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (4)</summary><table>
+<tr><td><strong>Photon Geyser</strong><br><img src="docs/skills/necrozma-ultra/photon-geyser.webp" width="310" alt="Necrozma Ultra using Photon Geyser"></td><td><strong>Prismatic Laser</strong><br><img src="docs/skills/necrozma-ultra/prismatic-laser.webp" width="310" alt="Necrozma Ultra using Prismatic Laser"></td></tr>
+<tr><td>Flash Cannon<br><img src="docs/skills/necrozma-ultra/flash-cannon.webp" width="310" alt="Necrozma Ultra using Flash Cannon"></td><td>Dragon Pulse<br><img src="docs/skills/necrozma-ultra/dragon-pulse.webp" width="310" alt="Necrozma Ultra using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+</table>
 
 ### Gen 8
 
-| Pet or form | Ultimate | Other skills |
-| --- | --- | --- |
-| Eternatus | Dynamax Cannon | **Eternabeam** · Dragon Pulse · Flamethrower |
-| Eternatus Eternamax | Eternabeam | **Dynamax Cannon** · Dragon Pulse · Flamethrower |
-| Zacian Crowned | Behemoth Blade | Flash Cannon · Hyper Beam |
-| Zamazenta Crowned | Behemoth Bash | Flash Cannon · Hyper Beam |
-| Calyrex Ice Rider | Glacial Lance | Ice Beam · Blizzard |
-| Calyrex Shadow Rider | Astral Barrage | Shadow Ball |
+<table>
+<tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
+<tr>
+<td valign="top"><img src="docs/skills/eternatus/dynamax-cannon.webp" width="330" alt="Eternatus using Dynamax Cannon"></td>
+<td valign="top"><strong>Eternatus</strong><br>Dynamax Cannon &middot; <em>Unique</em>
+<p><strong>Eternabeam</strong> &middot; Dragon Pulse &middot; Flamethrower</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td><strong>Eternabeam</strong><br><img src="docs/skills/eternatus/eternabeam.webp" width="310" alt="Eternatus using Eternabeam"></td><td>Dragon Pulse<br><img src="docs/skills/eternatus/dragon-pulse.webp" width="310" alt="Eternatus using Dragon Pulse"></td></tr>
+<tr><td>Flamethrower<br><img src="docs/skills/eternatus/flamethrower.webp" width="310" alt="Eternatus using Flamethrower"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/eternatus-eternamax/eternabeam.webp" width="330" alt="Eternatus Eternamax using Eternabeam"></td>
+<td valign="top"><strong>Eternatus Eternamax</strong><br>Eternabeam &middot; <em>Unique</em>
+<p><strong>Dynamax Cannon</strong> &middot; Dragon Pulse &middot; Flamethrower</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
+<tr><td><strong>Dynamax Cannon</strong><br><img src="docs/skills/eternatus-eternamax/dynamax-cannon.webp" width="310" alt="Eternatus Eternamax using Dynamax Cannon"></td><td>Dragon Pulse<br><img src="docs/skills/eternatus-eternamax/dragon-pulse.webp" width="310" alt="Eternatus Eternamax using Dragon Pulse"></td></tr>
+<tr><td>Flamethrower<br><img src="docs/skills/eternatus-eternamax/flamethrower.webp" width="310" alt="Eternatus Eternamax using Flamethrower"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/zacian-crowned/behemoth-blade.webp" width="330" alt="Zacian Crowned using Behemoth Blade"></td>
+<td valign="top"><strong>Zacian Crowned</strong><br>Behemoth Blade &middot; <em>Unique</em>
+<p>Flash Cannon &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Flash Cannon<br><img src="docs/skills/zacian-crowned/flash-cannon.webp" width="310" alt="Zacian Crowned using Flash Cannon"></td><td>Hyper Beam<br><img src="docs/skills/zacian-crowned/hyper-beam.webp" width="310" alt="Zacian Crowned using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/zamazenta-crowned/behemoth-bash.webp" width="330" alt="Zamazenta Crowned using Behemoth Bash"></td>
+<td valign="top"><strong>Zamazenta Crowned</strong><br>Behemoth Bash &middot; <em>Unique</em>
+<p>Flash Cannon &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Flash Cannon<br><img src="docs/skills/zamazenta-crowned/flash-cannon.webp" width="310" alt="Zamazenta Crowned using Flash Cannon"></td><td>Hyper Beam<br><img src="docs/skills/zamazenta-crowned/hyper-beam.webp" width="310" alt="Zamazenta Crowned using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/calyrex-ice-rider/glacial-lance.webp" width="330" alt="Calyrex Ice Rider using Glacial Lance"></td>
+<td valign="top"><strong>Calyrex Ice Rider</strong><br>Glacial Lance &middot; <em>Unique</em>
+<p>Ice Beam &middot; Blizzard</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Ice Beam<br><img src="docs/skills/calyrex-ice-rider/ice-beam.webp" width="310" alt="Calyrex Ice Rider using Ice Beam"></td><td>Blizzard<br><img src="docs/skills/calyrex-ice-rider/blizzard.webp" width="310" alt="Calyrex Ice Rider using Blizzard"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/calyrex-shadow-rider/astral-barrage.webp" width="330" alt="Calyrex Shadow Rider using Astral Barrage"></td>
+<td valign="top"><strong>Calyrex Shadow Rider</strong><br>Astral Barrage &middot; <em>Unique</em>
+<p>Shadow Ball</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (1)</summary><table>
+<tr><td>Shadow Ball<br><img src="docs/skills/calyrex-shadow-rider/shadow-ball.webp" width="310" alt="Calyrex Shadow Rider using Shadow Ball"></td></tr>
+</table></details>
+</td></tr>
+</table>
 
 ### Gen 9
 
-| Pet or form | Ultimate | Other skills |
-| --- | --- | --- |
-| Koraidon | Collision Course | Flamethrower · Tera Blast |
-| Miraidon | Electro Drift | Thunderbolt · Dragon Pulse |
-| Terapagos Stellar | Tera Starstorm | Ice Beam · Hyper Beam |
+<table>
+<tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
+<tr>
+<td valign="top"><img src="docs/skills/koraidon/collision-course.webp" width="330" alt="Koraidon using Collision Course"></td>
+<td valign="top"><strong>Koraidon</strong><br>Collision Course &middot; <em>Unique</em>
+<p>Flamethrower &middot; Tera Blast</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Flamethrower<br><img src="docs/skills/koraidon/flamethrower.webp" width="310" alt="Koraidon using Flamethrower"></td><td>Tera Blast<br><img src="docs/skills/koraidon/tera-blast.webp" width="310" alt="Koraidon using Tera Blast"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/miraidon/electro-drift.webp" width="330" alt="Miraidon using Electro Drift"></td>
+<td valign="top"><strong>Miraidon</strong><br>Electro Drift &middot; <em>Unique</em>
+<p>Thunderbolt &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Thunderbolt<br><img src="docs/skills/miraidon/thunderbolt.webp" width="310" alt="Miraidon using Thunderbolt"></td><td>Dragon Pulse<br><img src="docs/skills/miraidon/dragon-pulse.webp" width="310" alt="Miraidon using Dragon Pulse"></td></tr>
+</table></details>
+</td></tr>
+<tr>
+<td valign="top"><img src="docs/skills/terapagos-stellar/tera-starstorm.webp" width="330" alt="Terapagos Stellar using Tera Starstorm"></td>
+<td valign="top"><strong>Terapagos Stellar</strong><br>Tera Starstorm &middot; <em>Unique</em>
+<p>Ice Beam &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<tr><td>Ice Beam<br><img src="docs/skills/terapagos-stellar/ice-beam.webp" width="310" alt="Terapagos Stellar using Ice Beam"></td><td>Hyper Beam<br><img src="docs/skills/terapagos-stellar/hyper-beam.webp" width="310" alt="Terapagos Stellar using Hyper Beam"></td></tr>
+</table></details>
+</td></tr>
+</table>
 
 ## Build locally
 
@@ -135,7 +514,7 @@ npm ci
 npm run package
 ~~~
 
-Install `dist/pixel-pet-codex.vsix` in VS Code. Run `node tools/codex/skill-catalog.mjs` after changing moves to regenerate this guide and the catalog.
+Install `dist/pixel-pet-codex.vsix` in VS Code. After changing moves, run `node tools/codex/record-skills.mjs` with Chromium and FFmpeg installed, then `node tools/codex/skill-catalog.mjs` to verify the clips and rebuild the guide.
 
 ## Credits
 

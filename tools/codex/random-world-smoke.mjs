@@ -57,19 +57,25 @@ try{
   await page.evaluate(()=>window.postMessage({type:'preferences',zoom:125,skills:'{}'},'*'))
   await page.waitForSelector('#arena[data-pet-zoom="125"]')
   await page.evaluate(()=>window.postMessage({type:'tasks',top:[{id:42,name:'Example',bytes:2**30},{id:91,name:'Other',bytes:202*2**20}]},'*'))
-  await page.waitForSelector('#top-task:not([hidden])')
+  await page.waitForSelector('main #top-task:not([hidden])')
+  assert.equal(await page.locator('#spark-meter #top-task').count(),0)
+  assert.equal(await page.locator('#top-task > output').count(),0)
   await page.locator('#top-task').focus()
   assert.match(await page.locator('#task-details').innerText(),/Example.*#42/)
   assert.equal(await page.locator('#top-task i').innerText(),'EX')
   await page.locator('#top-task').blur()
-  for(const viewport of [{width:224,height:160},{width:240,height:350},{width:380,height:290},{width:461,height:300},{width:1100,height:620},{width:1600,height:180}]){
+  for(const viewport of [{width:224,height:160},{width:240,height:350},{width:338,height:254},{width:380,height:290},{width:461,height:300},{width:1100,height:620},{width:1600,height:180}]){
    await page.setViewportSize(viewport)
    await page.evaluate(()=>window.randomTick(performance.now()+6000))
+   await page.locator('#top-task').focus()
+   const popup=await page.locator('#task-details').boundingBox()
+   assert.ok(popup.x>=0&&popup.y>=0,JSON.stringify({viewport,popup}))
+   await page.locator('#top-task').blur()
    assert.ok(await page.evaluate(()=>{
      const plots=['cpu-plot','ram-plot'].map(id=>document.getElementById(id).getBoundingClientRect().width)
      const size=document.getElementById('ram-size')
-     return document.documentElement.scrollWidth<=innerWidth&&Math.abs(plots[0]-plots[1])<8&&Math.min(...plots)>22&&
-       (size.offsetWidth>0)===(innerWidth>460)&&document.getElementById('arena-hud').getBoundingClientRect().bottom<=innerHeight+1
+     return document.documentElement.scrollWidth<=innerWidth&&Math.abs(plots[0]-plots[1])<8&&Math.min(...plots)>(innerWidth<260?10:22)&&
+       (size.offsetWidth>0)===(innerWidth>=220)&&document.getElementById('arena-hud').getBoundingClientRect().bottom<=innerHeight+1
    }),JSON.stringify(viewport))
   }
   const hud=page.locator('#arena-hud')

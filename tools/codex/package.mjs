@@ -78,6 +78,9 @@ export async function packageExtension(directory) {
     if (inside.startsWith('..') || isAbsolute(inside)) throw new Error(`Package source is outside the repository: ${source}`)
     entries[`extension/${destination}`] = await readFile(path)
   }
+  // Keep the animated gallery on GitHub so VSIX installs do not duplicate the sprite library.
+  const readme = Buffer.from(entries['extension/readme.md']).toString('utf8')
+  entries['extension/readme.md'] = strToU8(readme.replaceAll('src="docs/skills/', 'src="https://raw.githubusercontent.com/PhucUSk20/pixel-familiars/main/docs/skills/'))
   const manifest = JSON.parse(Buffer.from(entries['extension/package.json']).toString('utf8'))
   for (const field of ['name', 'publisher', 'version', 'displayName', 'description']) if (typeof manifest[field] !== 'string' || !manifest[field]) throw new Error(`Missing extension metadata: ${field}`)
   if (manifest.main !== './dist/extension.cjs' || !manifest.engines?.vscode) throw new Error('Unsupported extension entry point or missing VS Code engine.')

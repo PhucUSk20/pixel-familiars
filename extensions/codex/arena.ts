@@ -143,7 +143,9 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   #spark-meter canvas{position:static;image-rendering:auto;width:0;flex:1;min-width:0;height:16px}
   #spark-meter small{font-size:10px;color:var(--vscode-descriptionForeground,#adb5c0);white-space:nowrap}
   #spark-meter b{grid-column:1/-1;font-size:10px;line-height:1;margin-bottom:-5px}
-  @media(max-width:460px){#spark-meter small{display:none}#spark-meter{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:5px}}
+  @media(max-width:460px){#spark-meter{padding-inline:5px;column-gap:7px}}
+  @media(max-width:300px){#spark-meter{column-gap:4px}#spark-meter small{font-size:9px;word-spacing:-1px}}
+  @media(max-width:219px){#spark-meter small{display:none}#spark-meter{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media(max-width:345px),(max-height:280px){#spark-meter{font-size:10px;padding:2px 4px}#spark-meter span{gap:3px}#spark-meter canvas{height:12px}}
   @media(max-width:188px){#spark-meter canvas{display:none}#spark-meter span{justify-content:center}}
   body[data-settings=true] #spark-meter,body[data-settings=true] main,body[data-settings=true] #arena-hud{display:none}
@@ -159,19 +161,26 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   #spark-display label{display:flex;gap:5px;align-items:center;cursor:pointer}
   #spark-display input{accent-color:var(--accent);margin:0}
   body:not([data-tasks=true]) #task-option{display:none}
-  #spark-meter:has(#top-task:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr)) auto auto;column-gap:8px}
-  #task-details{display:none;position:absolute;right:0;bottom:100%;z-index:4;padding:8px 10px;border:1px solid #ffffff25;border-radius:7px;background:#121923f7;box-shadow:0 4px 18px #0005;color:#eef5ff;max-width:calc(100vw - 34px);width:240px;cursor:default}
+  #top-task:not([hidden]){
+    position:absolute;bottom:6px;right:6px;display:grid;place-items:center;width:22px;height:22px;
+    border-radius:7px;background:#0b1423b8;box-shadow:0 1px 4px #0004,inset 0 0 0 1px #ffffff26;
+    font:11px/1.3 var(--vscode-font-family,system-ui);font-variant-numeric:tabular-nums;cursor:help
+  }
+  body[data-clean=true] #top-task,main:has(#spark-away:not([hidden])) #top-task{display:none}
+  main:has(#top-task:not([hidden])) #arena-interaction{right:32px}
+  #top-task img:not([hidden]){display:block;width:15px;height:15px;image-rendering:auto}
+  #top-task i{font:600 10px/16px system-ui;color:#fff}
+  #top-task:is(:hover,:focus){background:#101b2bec;outline:1px solid #ffffff70}
+  #task-details{
+    display:none;position:absolute;right:100%;bottom:0;padding:7px 9px;box-sizing:border-box;
+    border:1px solid #ffffff25;border-radius:7px;background:#121923f7;box-shadow:0 4px 18px #0005;
+    color:#eef5ff;white-space:nowrap;width:min(232px,100vw - 34px);cursor:default
+  }
   #top-task:is(:hover,:focus) #task-details{display:block}
-  #task-details div{display:flex;gap:6px;justify-content:space-between;line-height:19px}
+  #task-details div{display:flex;gap:6px;justify-content:space-between;line-height:18px}
   #task-details label{overflow:hidden;text-overflow:ellipsis}
   #task-details header{font-size:10px;color:#a8bcd4;margin-bottom:3px}
-  #top-task:not([hidden]){position:relative;display:flex;align-items:center;gap:4px;font-size:11px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:help}
-  #top-task img:not([hidden]){display:block;width:16px;height:16px;image-rendering:auto}
-  #top-task i{background:#39495e;color:white;font:600 10px/16px system-ui;border-radius:4px;text-align:center;width:16px}
-  #top-task em{font-style:normal;max-width:10ch;overflow:hidden;text-overflow:ellipsis}
-  @media(max-width:600px){#top-task em{display:none}}
-  @media(max-width:460px){#spark-meter:has(#top-task:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr)) auto;column-gap:6px}}
-  @media(max-width:315px){#top-task output{display:none}}
+  @media(max-height:190px){#task-details{padding-block:3px}#task-details div{line-height:14px}#task-details header{display:none}}
   #arena-controls h1{font-weight:600;letter-spacing:-.04em;font-size:32px;margin:0}
   #arena-controls p{margin:0 0 20px;opacity:.8}
   #arena-controls button,#arena-controls input,#arena-controls select{font:inherit;color:inherit;border-radius:6px;background:var(--vscode-input-background,#22272f);border:1px solid var(--edge);padding:6px 10px;min-width:0}
@@ -204,11 +213,14 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
     <button id="mini-restore" aria-label="Return to Spark" title="Return to Spark">&#8598;</button>
     <button id="mini-close" aria-label="Close" title="Close (Esc)">&times;</button>
   </div>
-  <main><canvas id="arena" tabindex="0" style="touch-action:none" aria-label="Interactive pet world. Touch or stroke a pet, or tap water or land. Press Enter to greet a pet."></canvas><div id="arena-interaction" aria-live="polite" style="position:absolute;bottom:8px;left:10px;right:10px;pointer-events:none;font-size:11px;color:#d1ddec;text-shadow:0 1px 3px #000"></div><div id="spark-away" hidden>Playing in Spark Mini<button id="spark-return">Bring back</button></div></main>
+  <main><canvas id="arena" tabindex="0" style="touch-action:none" aria-label="Interactive pet world. Touch or stroke a pet, or tap water or land. Press Enter to greet a pet."></canvas><div id="arena-interaction" aria-live="polite" style="position:absolute;bottom:8px;left:10px;right:10px;pointer-events:none;font-size:11px;color:#d1ddec;text-shadow:0 1px 3px #000"></div>
+    <div id="top-task" tabindex="0" role="group" hidden>
+      <img alt="" hidden><i></i><div id="task-details"></div>
+    </div>
+    <div id="spark-away" hidden>Playing in Spark Mini<button id="spark-return">Bring back</button></div></main>
   <div id="spark-meter" role="group" aria-label="System usage">
     <span>CPU <strong id="cpu-value">&mdash;</strong><canvas id="cpu-plot" width="240" height="32" aria-hidden="true"></canvas></span>
     <span>RAM <strong id="ram-value">&mdash;</strong><canvas id="ram-plot" width="240" height="32" aria-hidden="true"></canvas></span><small id="ram-size"></small>
-    <div id="top-task" tabindex="0" hidden><img alt="" hidden><i></i><em></em><output></output><div id="task-details"></div></div>
   </div>
   <footer id="arena-hud" role="group" aria-label="Usage and settings">
     <div class="quota-head" aria-hidden="true"><span></span><span>5h</span><span>Week</span></div>
