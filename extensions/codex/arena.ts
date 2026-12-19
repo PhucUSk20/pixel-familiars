@@ -20,7 +20,6 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${csp} data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'"><style>
   html,body{margin:0;height:100%;background:var(--vscode-editor-background,#111111);color:var(--vscode-foreground,#e5eef5);font:12px sans-serif}body{display:flex;flex-direction:column}footer{padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}main{position:relative;background:#000;flex:1;min-height:80px;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated}button{background:#263b4e;color:#eee;border:1px solid #405369;padding:5px 9px;border-radius:4px;cursor:pointer}button[aria-pressed=true]{border-color:#ffc978}button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px solid #5aa9ff}#arena-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
-  #arena{image-rendering:auto}
   #arena-hud{
     --usage-columns:minmax(63px,.55fr) repeat(2,minmax(0,1fr));
     display:grid;gap:5px;width:100%;padding:7px 12px 5px;box-sizing:border-box;flex-shrink:0;
@@ -207,6 +206,11 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   @media(max-width:520px){.pets-head input{width:100%}#arena-pets .skill-row label{flex-basis:100%}}
 
   img{display:none}</style></head><body data-hidden-pets="${hidden.join(',')}">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="terrain-detail" color-interpolation-filters="sRGB">
+      <feConvolveMatrix order="3" kernelMatrix="0 -0.18 0 -0.18 1.72 -0.18 0 -0.18 0" preserveAlpha="true"/>
+    </filter>
+  </svg>
   <div id="mini-tools">
     <button id="mini-grip" aria-label="Drag window" title="Drag to move" tabindex="-1"></button>
     <button id="mini-clean" aria-label="Toggle stats" title="Toggle stats" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 14V8M8 14V2M13 14V5"/></svg></button>

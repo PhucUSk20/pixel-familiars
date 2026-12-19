@@ -90,6 +90,7 @@ let pickLabel
 let deoxysProvider, deoxysMarkup, provider, legendaryProvider, kyogreProvider, kyogreMarkup, groudonProvider, arenaProvider, arenaMarkup = '', receive, html = '', legendaryMarkup = '', groudonMarkup = '', page
 const disposable = () => ({ dispose() {} })
 const vscode = {
+  env: { remoteName: undefined },
   Disposable:{from:(...listeners)=>({dispose:()=>listeners.forEach(l=>l?.dispose())})},
   extensions: { getExtension: () => undefined },
   Uri: { joinPath: (uri, ...parts) => ({ fsPath: join(uri.fsPath, ...parts) }) },

@@ -147,35 +147,28 @@ function applyHiddenPets(){
   if(settings&&!petsPanel.querySelector('.skills-tools'))renderPetPicker()
 }
 const status = document.querySelector<HTMLElement>('#arena-status')!
-const world = document.createElement('canvas'); world.width = 480; world.height = 224
-const pen = world.getContext('2d')!
 function draw(){
   if(settings||suspended||!randomWorld||document.hidden)return
   const rect=canvas.getBoundingClientRect()
   const w=Math.max(1,Math.round(rect.width)),h=Math.max(1,Math.round(rect.height))
-  // Keep input and animation in CSS pixels. Sample small sprites at 2x
-  // before resolving them to the actual display density.
-  const density=Math.max(1,Math.min(window.devicePixelRatio||1,2))
-  const budget=Math.max(1,Math.sqrt(2400000/(w*h)))
-  const display=Math.min(density,budget)
-  const ratio=w<=760&&w*h<=450000?2:display
-  const cw=Math.round(w*display),ch=Math.round(h*display)
-  const rw=Math.round(w*ratio),rh=Math.round(h*ratio)
+  // The webview's DPR already includes VS Code zoom, including zoom below 100%.
+  const density=window.devicePixelRatio||1
+  const display=Math.min(density,Math.max(1,Math.sqrt(2400000/(w*h))))
+  const cw=Math.max(1,Math.round(rect.width*display)),ch=Math.max(1,Math.round(rect.height*display))
+  const ratio=cw/w
   if(canvas.width!==cw)canvas.width=cw
   if(canvas.height!==ch)canvas.height=ch
-  if(world.width!==rw)world.width=rw
-  if(world.height!==rh)world.height=rh
-  pen.setTransform(ratio,0,0,ratio,0,0)
-  touch.begin(false,ratio)
-  pen.clearRect(0,0,w,h)
-  const headline=randomWorld.headline
-  if(status.textContent!==headline)status.textContent=headline
-  randomWorld.draw(pen,w,touch,petZoom/100*.975)
-  touch.draw(pen,w,h)
+  // Paint into the output buffer once. Keep the same projection for touch and sprites.
+  ctx.save()
   ctx.fillStyle='#1d2b34'
   ctx.fillRect(0,0,cw,ch)
-  ctx.imageSmoothingEnabled=true
-  ctx.drawImage(world,0,0,cw,ch)
+  ctx.setTransform(ratio,0,0,ratio,0,0)
+  touch.begin(false,ratio)
+  const headline=randomWorld.headline
+  if(status.textContent!==headline)status.textContent=headline
+  randomWorld.draw(ctx,w,touch,petZoom/100*.975)
+  touch.draw(ctx,w,h)
+  ctx.restore()
   Object.assign(canvas.dataset,{ready:'true',mode:'valley',worldHeight:String(h),elapsed:String(randomWorld.social.clock),randomCount:String(randomWorld.pets.length),randomInteractions:String(randomWorld.social.interactions),teamHits:String(randomWorld.social.teamHits),randomClashes:String(randomWorld.social.clashes),petZoom:String(petZoom),worldWidth:String(w)})
 }
 const rowToggles=Array.from(document.querySelectorAll<HTMLInputElement>('#spark-display input'))

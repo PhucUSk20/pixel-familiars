@@ -4,7 +4,7 @@ import {existsSync} from 'node:fs'
 import {startArenaFixture} from './arena-test-server.mjs'
 const server=await startArenaFixture(),browser=await chromium.launch({headless:true,executablePath:process.env.PIXEL_PET_BROWSER||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync)}),errors=[]
 try{
- for(const density of [1,1.25,2]){
+ for(const density of [5/6,1,1.25,2]){
   const page=await browser.newPage({viewport:{width:490,height:372},deviceScaleFactor:density})
   page.on('pageerror',error=>errors.push(error.message))
   await page.addInitScript(()=>{
@@ -20,11 +20,13 @@ try{
   assert.equal(await page.locator('button[data-mode],#arena-summons').count(),0)
   const dims=await page.evaluate(()=>{
     const c=document.querySelector('#arena')
-    return [c.width,c.height,c.clientWidth,c.clientHeight,window.sparkBuffer()]
+    const rect=c.getBoundingClientRect()
+    return [c.width,c.height,rect.width,rect.height,window.sparkBuffer()]
   })
   const [w,h,x,y,buffer]=dims
   assert.deepEqual([w,h],[Math.round(x*density),Math.round(y*density)])
-  assert.deepEqual(buffer,[x*2,y*2])
+  assert.deepEqual(buffer,[w,h])
+  assert.equal(await page.locator('#arena').evaluate(c=>getComputedStyle(c).imageRendering),'pixelated')
   await page.screenshot({path:'dist/spark-'+density+'.png'})
   const pets=await page.evaluate(()=>window.touchProbe())
   assert.ok(pets.length>0)

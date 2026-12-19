@@ -124,7 +124,10 @@ export class LanternValley {
         const base=this.top+992*this.scale-1
         bg.drawImage(this.image,0,735,294,257,0,base,w,h-base)
       }
+      bg.save()
+      if(this.scale<.55)bg.filter='url(#terrain-detail)'
       bg.drawImage(this.image,this.left,this.top,1586*this.scale,992*this.scale)
+      bg.restore()
       if(this.top>0){
         // Feather the painted fog into the tall viewport extensions.
         for(const edge of [this.top,this.top+992*this.scale]){

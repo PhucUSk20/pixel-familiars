@@ -19,6 +19,7 @@ test('observer resources exist only while Companion or Arena is visible', async 
   const event = () => disposable()
   const config = {get: (_key, fallback) => fallback}
   const vscode = {
+    env: { remoteName: undefined },
     workspace: {
       isTrusted:true, workspaceFolders:[], getConfiguration:()=>config,
       createFileSystemWatcher:()=>{projectWatchers++;return {dispose(){projectWatchers--},onDidChange:event,onDidCreate:event,onDidDelete:event}},
