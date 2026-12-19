@@ -1,6 +1,6 @@
 # Claude Code in the VS Code extension
 
-The **Companion** panel and the **Spark Arena** can follow a Claude Code session as well as a
+The **Companion** panel and the **Spark** can follow a Claude Code session as well as a
 Codex one. This works for the Claude Code VS Code extension, where the terminal mod in
 [CLAUDE.md](CLAUDE.md) cannot draw, and needs no hooks, MCP server or change to Claude Code's
 settings.
@@ -56,7 +56,7 @@ checks this.
 
 ## Rate limits (opt-in)
 
-Spark Arena shows separate 5-hour and weekly quota rows for Codex and Claude Code.
+Spark shows separate 5-hour and weekly quota rows for Codex and Claude Code.
 Codex uses the latest session log in the workspace, and Claude Code uses the opt-in
 account usage reader. Both rows update independently of the selected assistant.
 The Context row applies to the session being followed. Missing or expired quota
@@ -71,5 +71,5 @@ skips the request until Claude Code refreshes it.
 ## Check it
 
 Open a folder where you use Claude Code, run **Pixel Pet: Open Companion** or **Pixel Familiars:
-Open Spark Arena**, and send Claude a prompt. The status reads `Following latest Claude Code
+Open Spark**, and send Claude a prompt. The status reads `Following latest Claude Code
 session · <id> · Transcript · …` and the pet acts out each tool.

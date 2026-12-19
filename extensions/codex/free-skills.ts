@@ -68,13 +68,46 @@ export function sparks(ctx: CanvasRenderingContext2D, at: Point, radius: number,
 }
 /** A jagged lightning stroke between two points. */
 export function bolt(ctx: CanvasRenderingContext2D, a: Point, b: Point, color: string, ms: number, seed = 0, width = 2, jitter = 9): void {
-  const n = normal(a, b), steps = 7
-  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a.x, a.y)
-  for (let i = 1; i < steps; i++) {
-    const at = lerp(a, b, i / steps), off = Math.sin(ms * .05 + i * 2.7 + seed * 1.9) * jitter
-    ctx.lineTo(at.x + n.x * off, at.y + n.y * off)
+  const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)
+  if(d<.5)return
+  const n=normal(a,b),steps=Math.min(58,Math.max(4,Math.ceil(d/6)))
+  const phase=Math.floor(ms/86)
+  const noise=(i:number)=>{const v=Math.sin(i*78.233+seed*113+phase*12.9898)*43758.5453;return v-Math.floor(v)-.5}
+  const spine=new Path2D(),forks=new Path2D()
+  spine.moveTo(a.x,a.y)
+  for(let i=1;i<steps;i++){
+    const f=i/steps,t=f+noise(i+20)*.74/steps
+    const bend=(noise(i)*.9+noise(Math.floor(i/3)+70)*1.5)*Math.min(jitter,d*.15)*Math.sin(Math.PI*f)
+    const x=a.x+t*dx+n.x*bend,y=a.y+t*dy+n.y*bend
+    spine.lineTo(x,y)
+    if(d>48 && width>=3 && i%7===2 && noise(i+81)>-.32){
+      forks.moveTo(x,y)
+      const length=Math.min(d*.24,42)*(1+noise(i+45)),side=noise(i+59)>0?1:-1
+      for(let j=1;j<=6;j++){
+        const reach=length*j/6,off=side*(reach*.67+noise(i+j)*6)
+        forks.lineTo(x+dx/d*reach+n.x*off,y+dy/d*reach+n.y*off)
+      }
+    }
   }
-  ctx.lineTo(b.x, b.y); ctx.stroke()
+  spine.lineTo(b.x,b.y)
+  ctx.save()
+  ctx.lineJoin='round';ctx.lineCap='round'
+  const opacity=ctx.globalAlpha
+  const trace=(path:Path2D,size:number,tint:string,alpha:number)=>{
+    ctx.globalAlpha=opacity*alpha;ctx.strokeStyle=tint;ctx.lineWidth=size;ctx.stroke(path)
+  }
+  if(width>=3){
+    ctx.globalCompositeOperation='screen'
+    ctx.shadowColor=color
+    ctx.shadowBlur=Math.min(16,width*2.3)
+    trace(spine,width*1.4,color,.52)
+    ctx.shadowBlur=0
+    trace(forks,3,color,.36)
+    trace(forks,1,'#ebfaff',.88)
+  }
+  trace(spine,width*.82,color,.91)
+  trace(spine,Math.max(.6,width*.33),'#fffef5',.97)
+  ctx.restore()
 }
 /** Kalos and Galar beams: a polygon that widens from the mouth, drawn in shrinking colour layers. */
 function trail(ctx: CanvasRenderingContext2D, from: Point, head: Point, q: number, color: string, size: number, count = 7): void {

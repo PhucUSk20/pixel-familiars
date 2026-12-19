@@ -8,8 +8,9 @@ type Side=0|1
 type Link={owner:string;from:Position;start:number;caster:string;moveIndex:number}
 export type Recoil={from:Position;start:number;force:number}
 // Signed distance to the line through the live contact, perpendicular to the shot axis.
-export function supportSide(p:Position,hub:Position,left:Position,right:Position,width:number):Side|undefined{
+export function supportSide(p:Position,hub:Position,left:Position,right:Position,width:number,camera?:{actor:(p:Position)=>Point}):Side|undefined{
   const screen=(v:Position)=>{
+    if(camera)return camera.actor(v)
     const at=islandPoint(v.x,v.y,width)
     return {x:at.x,y:at.y-v.z}
   }
@@ -42,13 +43,13 @@ export class TeamClash{
     const n=this.teams[0].length-this.teams[1].length
     return n===0?undefined:n>0?0:1
   }
-  tick(now:number,dt:number,actors:Map<string,SocialActor>,suspended:Set<string>,select:(actor:SocialActor)=>{form:string;index:number},width=640){
+  tick(now:number,dt:number,actors:Map<string,SocialActor>,suspended:Set<string>,select:(actor:SocialActor)=>{form:string;index:number;support?:boolean},width=640,camera?:{actor:(p:Position)=>Point}){
     for(const side of [0,1] as const)this.teams[side]=this.teams[side].filter(m=>actors.has(m.owner)&&!suspended.has(m.owner))
     if(this.anchors.some((m,i)=>this.teams[i][0]!==m)){
       this.teams=[[],[]]
       return false
     }
-    const sideOf=(p:Position)=>supportSide(p,this.point,this.anchors[0].from,this.anchors[1].from,width)
+    const sideOf=(p:Position)=>supportSide(p,this.point,this.anchors[0].from,this.anchors[1].from,width,camera)
     const trim=()=>{
       for(const side of [0,1] as const){
         this.teams[side]=this.teams[side].filter((m,i)=>{
@@ -73,11 +74,13 @@ export class TeamClash{
         a.dueling=true
         const move=select(a)
         a.dueling=false
-        const from={x:a.x,y:a.y,z:a.z}
-        this.teams[side].push({owner:a.id,from,start:now,caster:move.form,moveIndex:move.index})
-        a.target=this.teams[1-side][0].owner
-        a.facing=Math.atan2(this.point.y-a.y,this.point.x-a.x)
-        a.next=this.finish+1000+this.random()*2500
+        if(!move.support){
+          const from={x:a.x,y:a.y,z:a.z}
+          this.teams[side].push({owner:a.id,from,start:now,caster:move.form,moveIndex:move.index})
+          a.target=this.teams[1-side][0].owner
+          a.facing=Math.atan2(this.point.y-a.y,this.point.x-a.x)
+          a.next=this.finish+1000+this.random()*2500
+        }
       }
     }
     for(const m of this.members){

@@ -1,6 +1,6 @@
 export function habitat(name:string){
   if(name.includes('kyogre'))return 'water'
-  return /groudon|heatran|calyrex|zacian|zamazenta|zygarde|terapagos|koraidon|dialga|palkia|xerneas|solgaleo|necrozma-dusk|mewtwo-x|^kyurem$/.test(name)?'land':'sky'
+  return /regigigas|groudon|heatran|calyrex|zacian|zamazenta|zygarde|terapagos|koraidon|dialga|palkia|xerneas|solgaleo|necrozma-dusk|mewtwo-x|^kyurem$/.test(name)?'land':'sky'
 }
 
 type Point={x:number;y:number;z:number}

@@ -1,6 +1,5 @@
 import {drawPetSprite} from './arena-pet-size'
 import {PANORAMA_FIT_SHARE,blendTransform,bodyBounds,easeFocus,panoramaPlacement,type BodyBounds} from './arena-panorama'
-import type {DesktopPet} from './desktop-protocol'
 import type {WarpBody} from './panorama-warp'
 /** Share of a pet's measured frame inside which its authored effects are enlarged exactly with it. */
 const PANORAMA_EFFECT_CORE=.6
@@ -9,7 +8,6 @@ type Point={x:number;y:number}
 type Identity={id:string;name:string}
 type Body=Identity&{image:HTMLCanvasElement;matrix:DOMMatrix;inverse:DOMMatrix;cx:number;cy:number;flip:boolean;alpha:number}
 type Reaction={at:Point;kind:string;start:number;seed:number}
-type Visit={body:Body;image:HTMLCanvasElement;start:number;returning:boolean}
 const colors:Record<string,string>={water:'#91ebff',fire:'#ffac69',wind:'#b5ffe2',psychic:'#e7b0ff',light:'#fff2a6',electric:'#aff6ff',ice:'#b6d6ff',leaf:'#b5f4a1',shadow:'#c5a1ff'}
 export function personality(name:string):string {
  if(/kyogre|lugia|palkia/.test(name))return 'water'
@@ -19,11 +17,11 @@ export function personality(name:string):string {
  if(/kyurem|ice-rider/.test(name))return 'ice'
  if(/xerneas|zygarde|terapagos/.test(name))return 'leaf'
  if(/giratina|lunala|shadow-rider|hoopa/.test(name))return 'shadow'
- if(/arceus|ultra|zacian|zamazenta/.test(name))return 'light'
+ if(/regigigas|arceus|ultra|zacian|zamazenta/.test(name))return 'light'
  return 'psychic'
 }
-export function desktopMotion(name:string):DesktopPet['motion'] {
- return /groudon|heatran|calyrex|zacian|zamazenta|zygarde|terapagos|koraidon/.test(name)?'walk':/kyogre/.test(name)?'swim':'fly'
+export function movementKind(name:string):'fly'|'swim'|'walk' {
+ return /regigigas|groudon|heatran|calyrex|zacian|zamazenta|zygarde|terapagos|koraidon/.test(name)?'walk':/kyogre/.test(name)?'swim':'fly'
 }
 /** Letterboxing and the added sky must use the same camera as rendering. */
 export function worldPointer(point:Point,viewport:{width:number;height:number},world:{width:number;height:number}):Point|undefined {
@@ -41,37 +39,29 @@ export class WorldTouch {
  private collectingPanorama=false
  private lineup=new Map<string,{worldX:number;worldY:number}>()
  private visibleBounds=new WeakMap<HTMLCanvasElement,{name:string;bounds:BodyBounds}>()
- private history=new Map<string,{at:number;frames:HTMLCanvasElement[]}>()
  private reactions:Reaction[]=[]
- private visits=new Map<string,Visit>()
  private reactionsAt=new Map<string,number>()
  /** Struck sprites flicker white and shake while the hit fades (0..1). */
  private flashes=new WeakMap<CanvasImageSource,number>()
  private projections=new Map<CanvasImageSource,DOMMatrix>()
  /** Each enlarged pet's scene centre and motion this frame, for authored effects (see panorama-warp). */
  private warpBodies:WarpBody[]=[]
- private departed=new Map<string,{body:Body;image:HTMLCanvasElement}>()
- private returned=new Map<string,{body:Body;image:HTMLCanvasElement}>()
- away=new Set<string>()
  drag?:{body:Body;image:HTMLCanvasElement;start:Point;at:Point}
  startDrag(id:string,at:Point):void {const body=this.bodies.find(b=>b.id===id);if(body)this.drag={body,image:copy(body.image),start:at,at}}
  endDrag():void {if(this.drag)this.drag.image.width=this.drag.image.height=0;this.drag=undefined}
  clock=0
- portal=false
  retire(id:string):void {
-  for(const frame of this.history.get(id)?.frames??[])frame.width=frame.height=0
-  for(const entry of [this.visits.get(id),this.departed.get(id),this.returned.get(id)])if(entry)entry.image.width=entry.image.height=0
-  this.history.delete(id);this.reactionsAt.delete(id);this.visits.delete(id);this.departed.delete(id);this.returned.delete(id)
+  this.reactionsAt.delete(id)
   this.bodies=this.bodies.filter(b=>b.id!==id)
  }
  constructor(private announce:(text:string)=>void){}
- identify(image:CanvasImageSource,id:string,name=id):void {const previous=this.identities.get(image);if(previous&&previous.name!==name){for(const frame of this.history.get(id)?.frames??[])frame.width=frame.height=0;this.history.delete(id)}this.identities.set(image,{id,name})}
- begin(panorama = false):void {
+ identify(image:CanvasImageSource,id:string,name=id):void {this.identities.set(image,{id,name})}
+ private pixelRatio=1
+ begin(panorama = false,pixelRatio=1):void {
+  this.pixelRatio=pixelRatio
   if (this.panorama !== panorama) {
    this.panorama = panorama
    this.lineup.clear(); this.reactions = []; this.endDrag()
-   for (const visit of this.visits.values()) visit.image.width = visit.image.height = 0
-   this.visits.clear()
   }
   this.collectingPanorama = panorama
   this.bodies = []
@@ -109,7 +99,7 @@ export class WorldTouch {
    const place=panoramaPlacement({width,height},index++,native.length,{width:w,height:h},zoom)
    const drift=Math.max(-place.slot*.06,Math.min(place.slot*.06,(body.cx-slot.worldX)*.055))
    const lift=Math.max(-height*.06,Math.min(height*.06,(body.cy-slot.worldY)*.1))
-   const airborne=desktopMotion(body.name)==='fly'?height*.045:0
+   const airborne=movementKind(body.name)==='fly'?height*.045:0
    const x=place.x+drift, y=place.baseline-h*place.scale/2+lift-airborne
    const a=m.a*place.scale,b=m.b*place.scale,c=m.c*place.scale,d=m.d*place.scale
    const localX=(frame.left+frame.right)/2,localY=(frame.top+frame.bottom)/2
@@ -129,8 +119,7 @@ export class WorldTouch {
    }
    const projected={...body,matrix,inverse:matrix.inverse(),cx:center.x,cy:center.y}
    this.bodies.push(projected)
-   const departed=this.departed.get(id);if(departed)departed.body=projected
-   if(this.away.has(id)||this.visits.has(id)||this.drag?.body.id===id)continue
+   if(this.drag?.body.id===id)continue
    paints.push({matrix,body})
   }
   beneath?.()
@@ -153,29 +142,23 @@ export class WorldTouch {
   if(hit&&Math.floor(this.clock/70)%2===0){ctx.save();ctx.globalAlpha*=.75*hit;ctx.filter='brightness(0) invert(1)';ctx.drawImage(image,0,0);ctx.restore()}
  }
 
- advance(ms:number):void {this.clock+=Math.max(0,Math.min(100,ms));this.reactions=this.reactions.filter(r=>this.clock-r.start<1600);for(const [id,v]of this.visits)if(this.clock-v.start>900){v.image.width=v.image.height=0;this.visits.delete(id)}}
+ advance(ms:number):void {this.clock+=Math.max(0,Math.min(100,ms));this.reactions=this.reactions.filter(r=>this.clock-r.start<1600)}
  paint(ctx:CanvasRenderingContext2D,image:CanvasImageSource,size:number,x=0,y=0,pivotX=96,pivotY=96):void {
   const identity=this.identities.get(image)
   if(!identity||!(image instanceof HTMLCanvasElement)){drawPetSprite(ctx,image,size,x,y,pivotX,pivotY);return}
-  const fallback=this.returned.get(identity.id);if(fallback&&fallback.image!==image){fallback.image.width=fallback.image.height=0;this.returned.delete(identity.id)}
   ctx.save();ctx.translate(x+pivotX,y+pivotY);ctx.scale(size,size);ctx.translate(-pivotX,-pivotY)
-  const matrix=ctx.getTransform(),center=new DOMPoint(image.width/2,image.height/2).matrixTransform(matrix)
+  // Hit tests and drag offsets are measured in CSS pixels.
+  const matrix=ctx.getTransform()
+  if(this.pixelRatio!==1)matrix.preMultiplySelf(new DOMMatrix().scale(1/this.pixelRatio))
+  const center=new DOMPoint(image.width/2,image.height/2).matrixTransform(matrix)
   if(ctx.globalCompositeOperation==='source-over'&&ctx.globalAlpha>(this.collectingPanorama ? .015 : .25)&&!this.bodies.some(b=>b.id===identity.id)){
    const body={...identity,image,matrix,inverse:matrix.inverse(),cx:center.x,cy:center.y,flip:matrix.a<0,alpha:ctx.globalAlpha};this.bodies.push(body)
-   const history=this.history.get(body.id)??{at:-Infinity,frames:[]}
-   if(this.portal&&this.clock-history.at>=150){
-    history.at=this.clock
-    if(history.frames.length<6)history.frames.push(copy(image))
-    else {const frame=history.frames.shift()!,context=frame.getContext('2d')!;context.clearRect(0,0,frame.width,frame.height);context.drawImage(image,0,0);history.frames.push(frame)}
-    this.history.set(body.id,history)
-   }
   }
-  if(!this.collectingPanorama&&!this.away.has(identity.id)&&!this.visits.has(identity.id)&&this.drag?.body.id!==identity.id)this.paintBody(ctx,image,identity)
+  if(!this.collectingPanorama&&this.drag?.body.id!==identity.id)this.paintBody(ctx,image,identity)
   ctx.restore()
  }
  hit(at:Point):Body|undefined {
   return [...this.bodies].reverse().find(b=>{
-   if(this.away.has(b.id))return false
    const p=new DOMPoint(at.x,at.y).matrixTransform(b.inverse),x=Math.floor(p.x),y=Math.floor(p.y)
    if(x<0||y<0||x>=b.image.width||y>=b.image.height)return false
    return b.image.getContext('2d')!.getImageData(x,y,1,1).data[3]>40
@@ -191,36 +174,9 @@ export class WorldTouch {
   if(!stroke&&at.y>=floor){const water=at.x<coast;this.add(at,water?'ripple':'dust',0);this.announce(water?'Ripples spread across the water':'A little cloud of dust rises')}
  }
  private add(at:Point,kind:string,seed:number):void {this.reactions.push({at,kind,seed,start:this.clock});if(this.reactions.length>32)this.reactions.shift()}
- selectFirst():void {const body=this.bodies.find(b=>!this.away.has(b.id));if(body){this.reactionsAt.set(body.id,this.clock);this.add({x:body.cx,y:body.cy},personality(body.name),body.name.length);this.announce(`${body.name.replaceAll('-',' ')} greets you`)}}
- transfer(id:string):DesktopPet|undefined {
-  const b=this.bodies.find(b=>b.id===id);if(!b)return
-  const frames=this.history.get(id)?.frames??[b.image],bounds={left:Infinity,top:Infinity,right:0,bottom:0}
-  for(const f of frames){const data=f.getContext('2d')!.getImageData(0,0,f.width,f.height).data;for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++)if(data[(y*f.width+x)*4+3]>40){bounds.left=Math.min(bounds.left,x);bounds.top=Math.min(bounds.top,y);bounds.right=Math.max(bounds.right,x+1);bounds.bottom=Math.max(bounds.bottom,y+1)}}
-  if(!Number.isFinite(bounds.left))return
-  const w=bounds.right-bounds.left,h=bounds.bottom-bounds.top,maskCanvas=document.createElement('canvas');maskCanvas.width=maskCanvas.height=32
-  const maskContext=maskCanvas.getContext('2d')!
-  const urls=frames.map(f=>{const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d')!.drawImage(f,bounds.left,bounds.top,w,h,0,0,w,h);maskContext.drawImage(c,0,0,32,32);return c.toDataURL('image/png')})
-  const mask=maskContext.getImageData(0,0,32,32).data,scale=Math.min(1.5,112/Math.max(w,h))
-  return {id:b.id,name:b.name,motion:desktopMotion(b.name),frames:urls,mask:Array.from({length:1024},(_,i)=>mask[i*4+3]>20?'1':'0').join(''),width:Math.max(16,Math.round(w*scale)),height:Math.max(16,Math.round(h*scale)),flip:b.flip}
- }
- setAway(ids:string[]):void {
-  const next=new Set(ids)
-  for(const id of this.away)if(!next.has(id)){const old=this.departed.get(id);if(old&&!this.bodies.some(b=>b.id===id)){this.returned.set(id,old);this.visits.set(id,{body:old.body,image:copy(old.image),start:this.clock,returning:true})}else if(old)old.image.width=old.image.height=0;this.departed.delete(id)}
-  for(const b of this.bodies)if(next.has(b.id)&&!this.away.has(b.id)){const image=copy(b.image);this.departed.set(b.id,{body:b,image})}
-  for(const b of this.bodies)if(next.has(b.id)!==this.away.has(b.id))this.visits.set(b.id,{body:b,image:copy(b.image),start:this.clock,returning:!next.has(b.id)})
-  this.away=next
- }
+ selectFirst():void {const body=this.bodies[0];if(body){this.reactionsAt.set(body.id,this.clock);this.add({x:body.cx,y:body.cy},personality(body.name),body.name.length);this.announce(`${body.name.replaceAll('-',' ')} greets you`)}}
  draw(ctx:CanvasRenderingContext2D,width:number,height:number):void {
-  for(const {body,image} of this.returned.values()){this.identify(image,body.id,body.name);ctx.save();ctx.transform(body.matrix.a,body.matrix.b,body.matrix.c,body.matrix.d,body.matrix.e,body.matrix.f);this.paint(ctx,image,1);ctx.restore()}
-  const portal={x:width-42,y:height-64}
-  if(this.portal||this.away.size||this.visits.size||this.drag){
-   ctx.save();ctx.strokeStyle='#c6a1ff';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(portal.x,portal.y,17+Math.sin(this.clock*.006)*2,29,0,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#7cceff';ctx.beginPath();ctx.ellipse(portal.x,portal.y,11,25,0,0,Math.PI*2);ctx.stroke();ctx.restore()
-  }
   if(this.drag){const {body:b,image,start,at}=this.drag;ctx.save();ctx.translate(at.x-start.x,at.y-start.y);ctx.transform(b.matrix.a,b.matrix.b,b.matrix.c,b.matrix.d,b.matrix.e,b.matrix.f);ctx.drawImage(image,0,0);ctx.restore()}
-  for(const v of this.visits.values()){
-   const f=Math.min(1,(this.clock-v.start)/900),u=v.returning?1-f:f,e=u*u*(3-2*u),b=v.body
-   ctx.save();ctx.translate(b.cx+(portal.x-b.cx)*e,b.cy+(portal.y-b.cy)*e-Math.sin(u*Math.PI)*25);ctx.scale((b.flip?-1:1)*Math.hypot(b.matrix.a,b.matrix.b)*(1-e*.8),Math.hypot(b.matrix.c,b.matrix.d)*(1-e*.8));ctx.globalAlpha=1-e*.8;ctx.drawImage(v.image,-v.image.width/2,-v.image.height/2);ctx.restore()
-  }
   for(const r of this.reactions){
    const p=(this.clock-r.start)/1600,color=colors[r.kind]??(r.kind==='ripple'?'#8dd8ef':'#bca38d')
    ctx.save();ctx.globalAlpha=(1-p)**2;ctx.fillStyle=color;ctx.strokeStyle=color;ctx.lineWidth=1

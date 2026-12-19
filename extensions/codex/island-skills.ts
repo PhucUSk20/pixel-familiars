@@ -1,3 +1,6 @@
+import {cinematicMoves} from './cinematic-art'
+import {enhance} from './combat-art'
+import {stageMove} from './skill-stage'
 import { FREE_SKILLS } from './free-life'
 import { repertoire, type ArenaMove } from './arena-repertoire'
 import { bolt, disc, lerp, orb, ring, sparks, stroke, SKILL_ART, type Point, type SkillArt } from './free-skills'
@@ -87,8 +90,11 @@ const terrain:Record<string,ReturnType<typeof signature>>={
   thunder:signature('Thunder','storm','#fff56c','#3889ff'),
   whirlpool:signature('Whirlpool','rift','#85eeff','#1658ac'),
 }
+import {regigigasMoves} from './regigigas-skills'
+const enhancedTitans=regigigasMoves.map(enhance)
 const sets=new Map<string,ArenaMove[]>()
 export function islandMoves(name:string){
+  if(name==='regigigas')return enhancedTitans
   const cached=sets.get(name)
   if(cached)return cached
   const key=name==='ho-oh'?'hooh':name==='mega-rayquaza'?'ray':name.replace(/^(mega|primal)-/,'').split('-')[0]
@@ -113,7 +119,7 @@ export function islandMoves(name:string){
     const dawn=name==='necrozma-dawn'
     moves.push({name:dawn?'Moongeist Beam':'Sunsteel Strike',art:SKILL_ART[dawn?'moongeist-beam':'sunsteel-strike'],rush:!dawn})
   }
-  const result=repertoire(name,moves)
+  const result=cinematicMoves(name,repertoire(name,moves),stageMove).map(enhance)
   if(!result.length)throw new Error('No island moves for '+name)
   sets.set(name,result)
   return result

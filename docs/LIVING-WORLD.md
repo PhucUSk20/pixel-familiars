@@ -4,14 +4,14 @@ Version 0.40.0 introduces a first simulation layer. It does **not** claim comple
 
 ## Available now
 
-- Auto and Duel keep advancing while pets visit the desktop; the departed body is hidden. Rest still pauses intentionally.
+- Spark runs on the island or in the pinned miniplayer. Dragging stays inside the scene.
 - Random is the third active mode. Individual visitors arrive from a shuffled roster, with independently randomized lifetimes and cooldowns. Up to twelve visitors can be present; there is no encounter-group requirement. The Summon group menu remains for Auto/Duel.
-- Random and desktop use the same SocialWorld rules: greet, play, charge, recover, random nearby partners and three elementary projectile patterns. These are harmless reactions, not a health/damage combat system. Desktop pets also react to touch and dragging.
+- Visitors use the same SocialWorld rules: greet, play, charge, recover, random nearby partners and three elementary projectile patterns. These are harmless reactions, not a health/damage combat system. Desktop pets also react to touch and dragging.
 - Projectiles use swept collision tests, including height, so two shots crossing between simulation steps can clash. Water/fire creates steam, matching elements create a merge burst, other pairs create a burst. A merge is currently an effect, not a stronger continuing projectile.
 - Random projects a ground plane with flight height, shadows and depth ordering. Existing images animate and mirror; mirroring is not a real side/back view.
 - Returning visitors receive a fresh lifetime. Retired visitor snapshots and interaction caches are released.
 
-The scripted Auto/Duel signature effects retain their existing timelines. They have not all been migrated to SocialWorld colliders, and effects associated with a departed scripted actor can still occur in those cinematics. Random and desktop are separate spatial scenes using shared rules; shots do not travel between the Arena and desktop through a portal.
+The scripted Auto/Duel signature effects retain their existing timelines. They have not all been migrated to SocialWorld colliders, and effects associated with a departed scripted actor can still occur in those cinematics.
 
 ## What established open-source projects show
 

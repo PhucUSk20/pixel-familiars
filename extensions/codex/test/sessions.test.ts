@@ -2,10 +2,10 @@ import { test, mock } from 'node:test'
 import fs from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, appendFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, appendFile, rm, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { matchesWorkspace, discoverSessions, SessionTail, CodexQuotaTail } from '../sessions'
+import { matchesWorkspace, discoverSessions, SessionTail, CodexQuotaTail, CodexQuotaReader } from '../sessions'
 const record = (type: string, payload: Record<string, unknown>) => JSON.stringify({ type, timestamp: new Date().toISOString(), payload }) + '\n'
 
 test('workspace boundaries distinguish siblings and Windows case; Unix remains case sensitive', () => {
@@ -92,5 +92,37 @@ test('Codex quota reads the newest complete usage record without replaying a lar
     assert.equal((await reader.poll(1000)).mp, 76)
     await writeFile(path, record('session_meta', { id: 'replacement' }))
     assert.deepEqual(await reader.poll(2000), {})
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test('Codex quota comes from the latest report even when an empty chat has a newer file time', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'pixel-pet-quota-sessions-'))
+  const directory = join(home, 'sessions', '2026', '12', '14')
+  const quota = (timestamp: string, used: number) => JSON.stringify({ type: 'event_msg', timestamp, payload: {
+    type: 'token_count',
+    info: { model_context_window: 100, last_token_usage: { total_tokens: used } },
+    rate_limits: { primary: { window_minutes: 300, used_percent: used }, secondary: { window_minutes: 10080, used_percent: used } },
+  } }) + '\n'
+  const add = async (id: string, modified: string, rows = '') => {
+    const path = join(directory, `${id}.jsonl`)
+    await writeFile(path, record('session_meta', { id, cwd: 'D:/repo', source: 'vscode' }) + rows)
+    await utimes(path, new Date(modified), new Date(modified))
+    return path
+  }
+  try {
+    await mkdir(directory, { recursive: true })
+    await add('empty', '2026-12-14T02:46:55Z')
+    await add('older', '2026-12-14T02:46:00Z', quota('2026-12-14T02:40:00Z', 50))
+    const active = await add('active', '2026-12-14T02:45:56Z', quota('2026-12-14T02:56:03Z', 9))
+    const sessions = await discoverSessions(home, ['D:/repo'])
+    assert.deepEqual(sessions.map(session => session.id), ['empty', 'older', 'active'])
+
+    const reader = new CodexQuotaReader()
+    const { hp, mp, st } = await reader.poll(sessions, 0)
+    assert.deepEqual({ hp, mp, st }, { hp: 91, mp: 91, st: 91 })
+
+    await rm(active)
+    assert.equal((await reader.poll(sessions, 2000)).mp, 50)
+    assert.deepEqual(await new CodexQuotaReader().poll(sessions.slice(0, 1)), {})
   } finally { await rm(home, { recursive: true, force: true }) }
 })

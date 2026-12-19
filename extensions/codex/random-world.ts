@@ -1,8 +1,17 @@
+import {drawHeldBlade} from './combat-art'
+import {spriteScaleX} from './skill-stage'
+import {blessing} from './signature-art'
+import {returnPose,stellarOrbit} from './combat-art'
+import {legendDuration} from './legend-art'
+import {castPose} from './skill-stage'
+import {SkillChoices} from './skill-choices'
+import {titanPose} from './regigigas-skills'
 import {visitorAura} from './visitor-aura'
 import {drawContest} from './team-clash'
 import {clashLight} from './clash-light'
 import {SocialWorld,WORLD_COLORS,type Position} from './social-world'
 import { drawOriginChange, islandOriginFrame, type OriginAtlases } from './origin-trio'
+import type { LanternValley } from './lantern-valley'
 import { Shrine, islandPoint } from './shrine'
 import { islandMoves, islandPose, impact } from './island-skills'
 import { orb, stroke, lerp } from './free-skills'
@@ -31,21 +40,30 @@ export function canClash(move:ReturnType<typeof islandMoves>[number]){
     /beam|ball|sphere|cannon|blast|pulse|pump|breath|ray|flamethrower|bolt|laser|swift|water gun|psyshock|aeroblast|luster purge|spacial rend|roar of time|origin pulse|astral barrage/i.test(move.name)
 }
 const selfTargets=new Set([4,5,7,12,13,14,15])
-type Visitor={born:number;shifting?:number;flight:number;face:number;route?:{start:Position;end:Position;age:number;duration:number};blessed?:boolean;phase:number;shiftAt:number;changedAt?:number;id:string;name:string;x:number;y:number;z:number;tx:number;ty:number;until:number;image:HTMLImageElement;sprite:HTMLCanvasElement}
+type Terrace={isle:number;u:number;v:number;next:number}
+type Visitor={terrace?:Terrace;born:number;shifting?:number;flight:number;face:number;route?:{start:Position;end:Position;age:number;duration:number};blessed?:boolean;phase:number;shiftAt:number;changedAt?:number;id:string;name:string;x:number;y:number;z:number;tx:number;ty:number;until:number;image:HTMLImageElement;sprite:HTMLCanvasElement}
 export class RandomWorld {
  origins?:OriginAtlases
+ valley?:LanternValley
  shrine=false
  private garden=new Shrine()
  readonly field=new ArenaField()
  private rotation:MoveRotation
  private pending=new WeakMap<SocialActor,{form:string;index:number;dueling?:boolean}>()
+ readonly skills=new SkillChoices()
+ setSkills(form:string,selection:ReadonlySet<string>){
+   const saved=this.skills.set(form,selection)
+   this.rotation.reset(form)
+   this.pending=new WeakMap()
+   return saved
+ }
  private prepare(actor:SocialActor){
    const p=this.pets.find(pet=>pet.id===actor.id)
    const form=p?.changedAt!==undefined&&origins.includes(actor.name)?actor.name+'-origin':actor.name
    const previous=this.pending.get(actor)
    if(previous?.form===form&&previous.dueling===actor.dueling)return previous
    const moves=islandMoves(form)
-   const ranged=moves.filter(m=>!m.rush&&!['Snore','Sleep Talk','Dream Eater'].includes(m.name))
+   const ranged=this.skills.get(form)
    const projectiles=actor.dueling?ranged.filter(canClash):undefined
    const bank=projectiles?.length?projectiles:ranged
    const index=moves.indexOf(bank[this.rotation.next(form+(actor.dueling?'/clash':''),bank)])
@@ -58,7 +76,7 @@ export class RandomWorld {
    return moves[index%moves.length]
  }
  get headline(){
-   const scene=this.shrine?'Shrine':'Random'
+   const scene=this.valley?'Spark':this.shrine?'Shrine':'Random'
    const duel=this.social.contest
    if(duel){
      const [a,b]=duel.teams
@@ -67,7 +85,7 @@ export class RandomWorld {
    const pair=this.social.bursts.find(b=>b.collision&&b.age<940)?.collision
    if(pair)return pair.map(s=>this.move(s.caster!,s.moveIndex).name).join(' vs ')
    if(this.field.label)return scene+' · '+this.field.label
-   if(this.pets.some(p=>p.name==='xerneas'&&!p.blessed&&!this.social.actors.get(p.id)?.dueling&&this.social.actors.get(p.id)?.state==='charge'))return scene+' · Xerneas · Geomancy'
+   if(this.pets.some(p=>p.name==='xerneas'&&this.skills.get(p.name).some(m=>m.name==='Geomancy')&&!p.blessed&&!this.social.actors.get(p.id)?.dueling&&this.social.actors.get(p.id)?.state==='charge'))return scene+' · Xerneas · Geomancy'
    const caster=[...this.social.actors.values()].find(a=>a.state==='charge')
    const spell=this.social.spells[0]
    const choice=caster&&this.prepare(caster)
@@ -82,7 +100,7 @@ export class RandomWorld {
  private next=0
  private clock=0
  private index=0
- private visiting=new Set<string>()
+ private hidden:ReadonlySet<string>=new Set()
  constructor(private images:HTMLImageElement[],private random:()=>number=Math.random){
    this.social=new SocialWorld(random,580)
    this.rotation=new MoveRotation(random)
@@ -92,9 +110,25 @@ export class RandomWorld {
      const move=this.move(choice.form,choice.index),data=move.data
      this.field.cast(move.name)
      const strength=data&&data.category!==1?this.field.strength(data.type,choice.form,data.category):1
-     return {...choice,power:data?.power,kind:data?.type,support:data?.category===1,self:selfTargets.has(data?.target??0),
+     return {...choice,flight:legendDuration(move.name),power:data?.power,kind:data?.type,support:data?.category===1,self:selfTargets.has(data?.target??0),
        recharge:data?.flags.includes(3)??false,strength}
    }
+ }
+ private roam(name:string,others:Position[]){
+   return this.valley?this.valley.destination(habitat(name),this.random,others):destination(name,this.random,others)
+ }
+ private vacantTerrace(name:string):Terrace|undefined{
+   if(!this.valley||habitat(name)!=='land'||this.random()>.55)return
+   const free=[0,2].filter(i=>!this.pets.some(p=>p.terrace?.isle===i))
+   const isle=free[Math.floor(this.random()*free.length)]
+   if(isle===undefined)return
+   return {isle,u:isle===0?.38:.64,v:isle===0?.64:.53,next:this.clock+2000}
+ }
+ /** Hidden pets leave at their next step and are never picked again. */
+ setHidden(forms:ReadonlySet<string>):void {
+  this.hidden=new Set(forms)
+  this.bag=this.bag.filter(image=>!this.hidden.has(image.id.slice(6)))
+  for(const p of this.pets)if(this.hidden.has(p.name))p.until=0
  }
  private pick():HTMLImageElement {
   if(!this.bag.length){
@@ -107,28 +141,33 @@ export class RandomWorld {
     }
     const available=shuffle(this.images.filter(image=>{
       const name=image.id.slice(6),group=family(name)
-      return !group||(group[0]===name&&!name.includes('mewtwo'))
+      return !this.hidden.has(name)&&(!group||(group[0]===name&&!name.includes('mewtwo')))
     }))
     const pull=(names:string[])=>available.filter(image=>names.includes(image.id.slice(6)))
     const portal=pull(['hoopa-unbound','mega-latias','mega-latios'])
     const space=pull(['palkia','dialga','giratina'])
-    const mega=shuffle(this.images.filter(image=>image.id.startsWith('arena-mega-mewtwo-'))).slice(0,1)
-    const groups=shuffle([portal,space,mega])
-    const others=available.filter(image=>!portal.includes(image)&&!space.includes(image))
+    const mega=shuffle(this.images.filter(image=>image.id.startsWith('arena-mega-mewtwo-')&&!this.hidden.has(image.id.slice(6)))).slice(0,1)
+    const titans=pull(['regigigas'])
+    const groups=shuffle([portal,space,mega,titans])
+    const others=available.filter(image=>!portal.includes(image)&&!space.includes(image)&&!titans.includes(image))
     this.bag=[...others.slice(4),...shuffle([...groups.flat(),...others.slice(0,4)])]
   }
   return this.bag.pop()!
  }
- advance(ms:number,away:Set<string>,retire:(id:string)=>void=()=>{}):void {
+ advance(ms:number,retire:(id:string)=>void=()=>{}):void {
   const dt=Math.min(50,Math.max(0,ms));this.clock+=dt
-  for(const p of this.pets)if(this.visiting.has(p.id)&&!away.has(p.id))p.until=this.clock+45000+this.random()*25000
-  this.visiting=new Set(away)
   if(this.clock>=this.next&&this.pets.length<(this.shrine?9:12)&&this.images.length){this.next=this.clock+(this.pets.length<5?500+this.random()*750:2500+this.random()*3500);let image=this.pick();for(let i=0;i<this.images.length&&this.pets.some(p=>p.image===image||sameVisitor(p.name,image.id.slice(6)));i++)image=this.pick()
    if(!this.pets.some(p=>p.image===image||sameVisitor(p.name,image.id.slice(6)))){const name=image.id.replace('arena-','').replace(/^ray$/,'mega-rayquaza').replace(/^groudon$/,'primal-groudon').replace(/^kyogre$/,'primal-kyogre'),sprite=document.createElement('canvas');sprite.width=sprite.height=128
-    const {x,y,z}=destination(name,this.random,this.pets);this.pets.push({born:this.clock,face:x>y?-1:1,flight:this.index*1.83,shiftAt:origins.includes(name)&&this.random()>=.48?Infinity:this.clock+5000+this.random()*18000,phase:this.index*2.4,id:`random-${++this.index}`,name,x,y,z,tx:x,ty:y,until:this.clock+45000+this.random()*25000,image,sprite})}
+    const terrace=this.vacantTerrace(name)
+    const landing=terrace&&this.valley?.landing(terrace.isle,terrace.u,terrace.v)
+    const {x,y,z}=landing??this.roam(name,this.pets);this.pets.push({terrace,born:this.clock,face:x>y?-1:1,flight:this.index*1.83,shiftAt:origins.includes(name)&&this.random()>=.48?Infinity:this.clock+5000+this.random()*18000,phase:this.index*2.4,id:`random-${++this.index}`,name,x,y,z,tx:x,ty:y,until:this.clock+45000+this.random()*25000,image,sprite})}
   }
-  this.pets=this.pets.filter(p=>{if(away.has(p.id)||p.until>this.clock||this.social.contest?.members.some(m=>m.owner===p.id)||this.social.recoils.has(p.id))return true;retire(p.id);p.sprite.width=p.sprite.height=0;return false})
-  for(const p of this.pets){if(away.has(p.id))continue;const brain=this.social.actors.get(p.id)
+  this.pets=this.pets.filter(p=>{if(p.until>this.clock||this.social.contest?.members.some(m=>m.owner===p.id)||this.social.recoils.has(p.id))return true;retire(p.id);p.sprite.width=p.sprite.height=0;return false})
+  for(const p of this.pets){const brain=this.social.actors.get(p.id)
+   if(p.terrace&&(!this.valley||habitat(p.name)!=='land')){
+     p.terrace=undefined;p.route=undefined
+     Object.assign(p,this.roam(p.name,this.pets))
+   }
    const hit=this.social.recoils.get(p.id)
    if(hit){
      p.route=undefined
@@ -138,7 +177,7 @@ export class RandomWorld {
      const length=Math.hypot(dx,dy)||1
      const u=Math.min(272,Math.max(-272,p.x-p.y+step*dx/length))
      const kind=habitat(p.name)
-     const v=Math.max(kind==='water'?350:kind==='land'?199:82,Math.min(kind==='water'?374:kind==='land'?312:338,100+(p.x+p.y)*.38-p.z+step*dy/length))
+     const v=Math.max(this.valley?82:kind==='water'?350:kind==='land'?199:82,Math.min(this.valley?374:kind==='water'?374:kind==='land'?312:338,100+(p.x+p.y)*.38-p.z+step*dy/length))
      p.x=((v+p.z-100)/.38+u)/2;p.y=p.x-u
      if(age>=510)this.social.recoils.delete(p.id)
    }
@@ -162,16 +201,39 @@ export class RandomWorld {
        p.changedAt=this.clock;p.shiftAt=Infinity
      }else if(!['palkia','dialga','giratina'].includes(p.name))p.shiftAt=Infinity
    }
-   if(p.name==='xerneas'&&!p.blessed&&!brain?.dueling&&brain?.state==='charge'&&brain.until<=this.clock){
+   if(p.name==='xerneas'&&this.skills.get(p.name).some(m=>m.name==='Geomancy')&&!p.blessed&&!brain?.dueling&&brain?.state==='charge'&&brain.until<=this.clock){
      // Geomancy is a self buff. Complete it before winding up Moonblast.
      p.blessed=true
-     brain.until=this.clock+700
+     const choice=this.prepare(brain)
+     if(this.move(choice.form,choice.index).name!=='Geomancy'){
+       const index=islandMoves(p.name).findIndex(m=>m.name==='Geomancy')
+       this.social.bursts.push({...brain,caster:p.name,moveIndex:index,kind:'fairy',age:0})
+       brain.until=this.clock+700
+     }
+   }
+   if(p.terrace&&this.valley){
+     const home=p.terrace
+     if(brain?.state==='roam'&&!hit){
+       if(this.clock>=home.next){
+         p.face=this.random()<.5?-1:1
+         home.next=this.clock+1600+this.random()*2700
+       }
+       const lo=home.isle===0?.25:.52,hi=home.isle===0?.67:.78
+       home.u=Math.min(hi,Math.max(lo,home.u+p.face*dt*.000092))
+       if(home.u===lo||home.u===hi)p.face=-p.face
+       home.v=home.isle===0?.67-.15*(home.u-.4):.55-.32*(home.u-.57)
+       p.phase+=dt*.004
+     }
+     const at=this.valley.landing(home.isle,home.u,home.v)
+     if(at)Object.assign(p,at)
+     continue
    }
    if(brain?.state==='roam'||!brain){
      if(!p.route){
-       const end=destination(p.name,this.random,this.pets.flatMap(b=>b.route?[b,b.route.end]:[b]))
+       const end=this.roam(p.name,this.pets.flatMap(b=>b.route?[b,b.route.end]:[b]))
        const dx=end.x-p.x,dy=end.y-p.y
-       const distance=Math.hypot(dx-dy,(dx+dy)*.38-end.z+p.z)
+       const from=this.valley?.actor(p),to=this.valley?.actor(end)
+       const distance=from&&to?Math.hypot(to.x-from.x,to.y-from.y):Math.hypot(dx-dy,(dx+dy)*.38-end.z+p.z)
        const speed=(habitat(p.name)==='sky'?52:27)*(p.blessed?1.4:1)
        p.route={start:{x:p.x,y:p.y,z:p.z},end,age:0,duration:Math.max(2000,distance*1000/speed)}
        p.tx=end.x;p.ty=end.y
@@ -191,42 +253,50 @@ export class RandomWorld {
   }
   // Yield to nearby bodies in screen space, including different altitude bands.
   for(const p of this.pets){
-    if(away.has(p.id)||this.social.actors.get(p.id)?.state!=='roam'||!p.route)continue
+    if(p.terrace||this.social.actors.get(p.id)?.state!=='roam'||!p.route)continue
     for(const b of this.pets){
-      if(b===p||away.has(b.id))continue
+      if(b===p)continue
       const dx=p.x-p.y-b.x+b.y,dy=(p.x+p.y-b.x-b.y)*.38-p.z+b.z
-      const d=Math.hypot(dx*.75,dy)
+      const a=this.valley?.actor(p),other=this.valley?.actor(b)
+      const d=a&&other?Math.hypot(a.x-other.x,a.y-other.y):Math.hypot(dx*.75,dy)
       if(d>=62)continue
       const push=dt*.00068*(62-d)*Math.sign(dx||1)
-      if(Math.abs(p.x-p.y+push*2)> (habitat(p.name)==='land'?231:273))continue
+      if(Math.abs(p.x-p.y+push*2)> (!this.valley&&habitat(p.name)==='land'?231:272))continue
       p.x+=push;p.y-=push
       p.route.start.x+=push;p.route.start.y-=push
-      if(Math.abs(p.route.end.x-p.route.end.y+2*push)<(habitat(p.name)==='land'?231:273)){p.route.end.x+=push;p.route.end.y-=push}
+      if(Math.abs(p.route.end.x-p.route.end.y+2*push)<(!this.valley&&habitat(p.name)==='land'?231:272)){p.route.end.x+=push;p.route.end.y-=push}
     }
   }
-  this.social.sync(this.pets.filter(p=>!away.has(p.id)).map(p=>({id:p.id,name:p.name,x:p.x,y:p.y,z:p.z,radius:9})))
+  this.social.sync(this.pets.map(p=>({id:p.id,name:p.name,x:p.x,y:p.y,z:p.z,radius:9})))
   this.field.sync(this.social.actors.values(),this.clock)
   this.social.advance(dt)
  }
- project(p:Position,width:number):{x:number;y:number}{const at=islandPoint(p.x,p.y,width);return{x:at.x,y:at.y-p.z}}
+ project(p:Position,width:number):{x:number;y:number}{if(this.valley)return this.valley.actor(p);const at=islandPoint(p.x,p.y,width);return{x:at.x,y:at.y-p.z}}
  draw(ctx:CanvasRenderingContext2D,width:number,touch:WorldTouch,size:number):void {
   this.social.arenaWidth=width
   ctx.imageSmoothingEnabled=false
-  if(this.shrine)this.garden.draw(ctx,width,this.clock)
+  this.social.camera=this.valley
+  const density=this.valley?ctx.getTransform().a:1
+  if(this.valley)this.valley.draw(ctx,this.clock,density)
+  else if(this.shrine)this.garden.draw(ctx,width,this.clock)
   else {
   ctx.fillStyle='#101b22';ctx.fillRect(0,0,width,384)
   const corners=[{x:0,y:0,z:0},{x:320,y:0,z:0},{x:320,y:320,z:0},{x:0,y:320,z:0}].map(p=>this.project(p,width))
   ctx.beginPath();corners.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle='#293b38';ctx.fill();ctx.strokeStyle='#45685b';ctx.stroke()
   for(let i=0;i<=320;i+=40)for(const swap of [false,true]){const a=this.project({x:swap?0:i,y:swap?i:0,z:0},width),b=this.project({x:swap?320:i,y:swap?i:320,z:0},width);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle='#345047';ctx.stroke()}
   }
-  this.field.draw(ctx,width)
-  const sorted=[...this.pets].sort((a,b)=>a.x+a.y-b.x-b.y)
+  ctx.save();if(this.valley)ctx.scale(1,ctx.canvas.height/density/384);this.field.draw(ctx,width);ctx.restore()
+  const sorted=[...this.pets].sort((a,b)=>this.valley?this.valley.actor({...a,z:0}).y-this.valley.actor({...b,z:0}).y:a.x+a.y-b.x-b.y)
 
-  const center=(p:Position)=>this.project({...p,z:p.z+28},width)
+  const center=(p:Position)=>{
+    const at=this.project(p,width)
+    return {x:at.x,y:at.y-28}
+  }
   for(const p of sorted){
     const brain=this.social.actors.get(p.id)
-    if(touch.away.has(p.id)||!brain)continue
+    if(!brain)continue
     const foot=this.project({...p,z:0},width),at=center(p)
+    if(this.valley)foot.y+=28*(size-1)
     const motion=islandPose(brain,this.clock,p.phase)
     const spell=this.social.spells.find(s=>s.owner===p.id)
     const choice=brain.state==='charge'?this.prepare(brain):undefined
@@ -244,10 +314,15 @@ export class RandomWorld {
     const count=columns*Math.max(1,Math.floor(image.naturalHeight/128))
     const frame=signature?islandOriginFrame(p.name as keyof OriginAtlases,motion.charge,progress):Math.floor(this.clock/50)%count
     const seconds=this.clock/1000+p.flight
-    if(origin||!beatWings(c,image,p.name,seconds))c.drawImage(image,frame%columns*128,Math.floor(frame/columns)*128,128,128,0,0,128,128)
+    if(p.name==='terapagos-stellar')stellarOrbit(c,this.clock,false)
+    if(p.name==='regigigas'&&casting)titanPose(c,image,frame%columns*128,Math.floor(frame/columns)*128,motion.charge,spell?.age)
+    else if(origin||!beatWings(c,image,p.name,seconds))c.drawImage(image,frame%columns*128,Math.floor(frame/columns)*128,128,128,0,0,128,128)
+    if(p.name==='terapagos-stellar')stellarOrbit(c,this.clock,true)
     if(!signature)lightCastFrame(c,move.name,progress===undefined?motion.charge:1-progress)
     const facing=brain.state==='roam'?p.face:Math.cos(brain.facing)-Math.sin(brain.facing)
-    const sign=facing>0?1:-1
+    const aim=spell?.to??(brain.state==='roam'?p.route?.end:this.social.actors.get(brain.target??''))
+    const facingX=aim&&(casting||this.valley)?center(aim).x-at.x:facing
+    const sign=facingX>0?1:-1
     ctx.save()
     ctx.globalAlpha=Math.max(.1,1-p.z/130);ctx.fillStyle='#0b191b69';ctx.beginPath();ctx.ellipse(foot.x,foot.y,18*size,6*size,0,0,Math.PI*2);ctx.fill()
     if(habitat(p.name)==='water'){
@@ -261,11 +336,16 @@ export class RandomWorld {
     if(entering<1)visitorAura(ctx,p.name,at,entering,false)
     if(family(p.name)&&transform<1)visitorAura(ctx,p.name,at,transform,true)
     const hit=this.social.recoils.get(p.id)
+    let tilt=0
     if(hit){
       const f=(this.clock-hit.start)/510
       at.y-=Math.sin(f*Math.PI)*11
       const incoming=center(hit.from)
       const angle=Math.atan2(at.y-incoming.y,at.x-incoming.x)
+      const kick=Math.sin(Math.min(1,f*2.2)*Math.PI)*(1-f)
+      tilt=Math.sign(Math.cos(angle))*(.37*kick-.095*Math.sin(f*Math.PI))
+      at.x+=Math.cos(angle)*kick*(p.terrace?16:7)
+      at.y+=Math.sin(angle)*kick*5
       ctx.save();ctx.translate(at.x,at.y);ctx.rotate(angle)
       for(let i=0;i<17;i++){
         const a=Math.sin(i*51)*.77,d=(14+i%5*6)*(1+f)
@@ -279,9 +359,16 @@ export class RandomWorld {
     }
     ctx.globalAlpha=Math.min(1,entering*2.3)
     ctx.translate(at.x,at.y)
-    ctx.scale(-sign,1)
+    if(tilt)ctx.rotate(tilt)
+    else if(casting&&aim&&p.name!=='regigigas')castPose(ctx,move,at,center(aim),motion.charge,progress)
+    if(!casting&&!tilt&&brain.state==='recover'){
+      const hit=this.social.bursts.find(b=>b.staged&&b.owner===p.id&&b.age<340)
+      if(hit?.caster)returnPose(ctx,this.move(hit.caster,hit.moveIndex).name,at,center(hit),hit.age)
+    }
+    ctx.scale(spriteScaleX(p.name,sign),1)
     touch.flash(p.sprite,hit?Math.max(0,1-(this.clock-hit.start)/230):family(p.name)?Math.max(0,1-Math.abs(transform-.5)*7):0)
     touch.paint(ctx,p.sprite,size*.7,-64,-64,64,64)
+    if(casting&&move.name==='Behemoth Blade')drawHeldBlade(ctx,progress===undefined?motion.charge:1,progress,size*.7)
     ctx.restore()
     if(since<1350&&(p.name==='dialga'||p.name==='palkia'||p.name==='giratina'))
       drawOriginChange(ctx,p.name,at,since/1350,size*.7)
@@ -295,14 +382,8 @@ export class RandomWorld {
       drawWindup(ctx,move.name,motion.charge,this.clock)
       ctx.restore()
       ctx.save()
-      if(p.name==='xerneas'&&!p.blessed&&!brain.dueling){
-        const colors=['#ffc095','#ff9bde','#b1fefa','#a7b6ff','#fff397','#c2ff92']
-        colors.forEach((color,i)=>{
-          const angle=i*Math.PI/3+this.clock*.006
-          const bottom={x:foot.x+Math.cos(angle)*38,y:foot.y+Math.sin(angle)*12}
-          const tip=lerp(bottom,{x:at.x+Math.cos(angle)*16,y:at.y-34},motion.charge)
-          stroke(ctx,bottom,tip,2,color);orb(ctx,tip,3,color)
-        })
+      if(p.name==='xerneas'&&this.skills.get(p.name).some(m=>m.name==='Geomancy')&&!p.blessed&&!brain.dueling){
+        blessing(ctx,at,motion.charge)
       }else move.art.charge(ctx,source,motion.charge,this.clock,cue)
       ctx.restore()
     }
@@ -310,8 +391,20 @@ export class RandomWorld {
   for(const s of this.social.spells){
     const move=this.move(s.caster!,s.moveIndex),art=move.art
     const head=center(s),from=center(s.from),to=center(s.to),q=Math.min(1,s.age/s.duration)
-    const cue={source:from,body:from,target:to,ground:to.y+28}
+    const cue={source:from,body:{...from},target:to,ground:to.y+28}
     ctx.save()
+    if(s.caster==='regigigas'||legendDuration(move.name)){
+      const dx=Math.sign(to.x-from.x)||1
+      const offset=dx*15*size
+      from.x+=offset
+      head.x+=offset*(1-q)
+    }
+    if(move.rush&&!legendDuration(move.name)&&move.name!=='Dragon Ascent'){
+      const direction=to.x>=from.x?1:-1
+      art.rush?.(ctx,head,direction,this.clock,cue)
+      stroke(ctx,lerp(from,head,.76),head,4,art.palette[0])
+      stroke(ctx,lerp(from,head,.85),head,2,art.palette[2])
+    }
     if(art.area)art.area(ctx,cue,q,0,this.clock,q*4100)
     else art.travel({ctx,head,from,to,q,ms:this.clock,cue})
     ctx.restore()
@@ -338,6 +431,6 @@ export class RandomWorld {
     }
     ctx.restore()
   }
-  this.field.foreground(ctx,width)
+  ctx.save();if(this.valley)ctx.scale(1,ctx.canvas.height/density/384);this.field.foreground(ctx,width);ctx.restore()
  }
 }

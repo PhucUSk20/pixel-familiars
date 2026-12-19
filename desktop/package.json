@@ -1,7 +1,0 @@
-{
-  "name": "pixel-familiars-desktop-runtime",
-  "private": true,
-  "version": "0.40.0",
-  "description": "Local transparent desktop companion runtime for Pixel Familiars",
-  "devDependencies": { "electron": "44.7.2" }
-}

@@ -4,7 +4,7 @@
   "description": "Animated pixel companions, magical summons and legendary pets for your AI workspace.",
   "author": "PhucUSk20",
   "publisher": "pixel-pet-local",
-  "version": "0.41.14",
+  "version": "0.41.46",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -43,7 +43,11 @@
       },
       {
         "command": "pixelPet.openArena",
-        "title": "Pixel Familiars: Open Spark Arena"
+        "title": "Pixel Familiars: Open Spark"
+      },
+      {
+        "command": "pixelPet.pinSpark",
+        "title": "Pixel Familiars: Pin Spark Miniplayer"
       },
       {
         "command": "pixelPet.openGroudon",
@@ -108,7 +112,7 @@
         },
         {
           "id": "pixelPetArena",
-          "title": "Spark Arena",
+          "title": "Spark",
           "icon": "media/pet.svg"
         },
         {
@@ -154,7 +158,7 @@
         {
           "type": "webview",
           "id": "pixelPet.arena",
-          "name": "Spark Arena"
+          "name": "Spark"
         }
       ],
       "pixelPetKyogre": [
@@ -175,7 +179,6 @@
     "configuration": {
       "title": "Pixel Pet",
       "properties": {
-        "pixelPet.desktopExecutable": {"type":"string","default":"","scope":"machine","description":"Optional installed Pixel Familiars desktop executable. Empty uses the locally installed companion."},
         "pixelPet.codexHome": {
           "type": "string",
           "default": "",
@@ -195,7 +198,7 @@
             "Follow Claude Code sessions only."
           ],
           "default": "auto",
-          "description": "Which AI assistant the Companion and Spark Arena observe."
+          "description": "Which AI assistant the Companion and Spark observe."
         },
         "pixelPet.claudeHome": {
           "type": "string",
@@ -265,6 +268,49 @@
           "type": "boolean",
           "default": true,
           "description": "Show the pet's activity text."
+        },
+        "pixelPet.hiddenPets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "mewtwo",
+              "lugia",
+              "hooh",
+              "ray",
+              "kyogre",
+              "groudon",
+              "deoxys",
+              "latias",
+              "latios",
+              "arceus",
+              "dialga",
+              "palkia",
+              "giratina",
+              "regigigas",
+              "heatran",
+              "reshiram",
+              "zekrom",
+              "kyurem",
+              "xerneas",
+              "yveltal",
+              "zygarde",
+              "hoopa",
+              "solgaleo",
+              "lunala",
+              "necrozma",
+              "eternatus",
+              "zacian",
+              "zamazenta",
+              "calyrex",
+              "koraidon",
+              "miraidon",
+              "terapagos"
+            ]
+          },
+          "uniqueItems": true,
+          "default": [],
+          "markdownDescription": "Pets hidden in Spark. Open the paw button in **Spark** to manage visibility and skills."
         }
       }
     }
@@ -272,9 +318,7 @@
   "scripts": {
     "test:legendary-design": "node tools/codex/legendary-design-smoke.mjs",
     "test:random": "node tools/codex/random-world-smoke.mjs",
-    "install:desktop": "node tools/codex/install-desktop.mjs",
-    "test:desktop": "node tools/codex/desktop-smoke.mjs",
-    "test:touch": "node tools/codex/world-touch-smoke.mjs",
+    "test:touch": "node tools/codex/random-world-smoke.mjs",
     "install:codex": "node tools/codex/install-all.mjs",
     "build": "node tools/codex/build.mjs",
     "typecheck": "tsc -p tsconfig.codex.json",

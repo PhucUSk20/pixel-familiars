@@ -5,7 +5,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 FORMS = ("ho-oh", "lugia", "mega-mewtwo-x", "mega-mewtwo-y",
-         "calyrex-ice-rider", "calyrex-shadow-rider", "mega-heatran", "terapagos-stellar")
+         "calyrex-ice-rider", "calyrex-shadow-rider", "mega-heatran", "regigigas", "terapagos-stellar")
 
 
 def pack(form: str) -> None:

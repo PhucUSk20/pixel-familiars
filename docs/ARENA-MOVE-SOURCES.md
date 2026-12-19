@@ -1,4 +1,4 @@
-# Spark Arena movement references
+# Spark movement references
 
 ## Coverage and reproduction
 

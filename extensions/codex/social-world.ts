@@ -2,8 +2,8 @@ import {TeamClash,type Recoil} from './team-clash'
 import {personality} from './world-touch'
 export type Position={x:number;y:number;z:number}
 export type SocialActor=Position&{dueling?:boolean;casts?:number;id:string;name:string;radius:number;state:'roam'|'greet'|'play'|'charge'|'recover';until:number;next:number;target?:string;reaction:number;facing:number}
-export type Spell=Position&{strength?:number;moveIndex?:number;caster?:string;id:number;owner:string;kind:string;pattern?:'orb'|'bolt'|'wave';from:Position;to:Position;age:number;duration:number;radius:number}
-export type WorldBurst=Position&{collision?:[Spell,Spell];moveIndex?:number;caster?:string;kind:string;age:number}
+export type Spell=Position&{aim?:string;staged?:boolean;power?:number;strength?:number;moveIndex?:number;caster?:string;id:number;owner:string;kind:string;pattern?:'orb'|'bolt'|'wave';from:Position;to:Position;age:number;duration:number;radius:number}
+export type WorldBurst=Position&{owner?:string;staged?:boolean;collision?:[Spell,Spell];moveIndex?:number;caster?:string;kind:string;age:number}
 const distance=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 export const WORLD_COLORS:Record<string,string>={water:'#8feeff',fire:'#ff9b63',wind:'#a4ffd5',psychic:'#dfafff',light:'#fff3a4',electric:'#aff8ff',ice:'#b4dcff',leaf:'#b0f29a',shadow:'#b996ed',steam:'#c0d9dc',merge:'#fff8de',burst:'#ffe4c6'}
 function segmentDistance(point:Position,a:Position,b:Position):number{
@@ -33,7 +33,7 @@ export function spellsMeet(a:Spell,b:Spell,oldA:Position,oldB:Position):boolean 
 }
 /** Independent cooldowns and physical effects, shared by Arena and desktop. */
 export class SocialWorld {
- resolveMove?:(actor:SocialActor)=>{form:string;index:number;kind?:string;support:boolean;self:boolean;recharge:boolean;strength:number;power?:number}
+ resolveMove?:(actor:SocialActor)=>{flight?:number;form:string;index:number;kind?:string;support:boolean;self:boolean;recharge:boolean;strength:number;power?:number}
  clock=0
  actors=new Map<string,SocialActor>()
  suspended=new Set<string>()
@@ -41,6 +41,7 @@ export class SocialWorld {
  bursts:WorldBurst[]=[]
  interactions=0
  clashes=0
+ camera?:{actor:(p:Position)=>{x:number,y:number}}
  arenaWidth=640
  contest?:TeamClash
  readonly recoils=new Map<string,Recoil>()
@@ -48,7 +49,7 @@ export class SocialWorld {
  private advanceContest(dt:number){
    const b=this.contest
    if(!b||!this.resolveMove)return
-   if(b.tick(this.clock,dt,this.actors,this.suspended,this.resolveMove,this.arenaWidth))return
+   if(b.tick(this.clock,dt,this.actors,this.suspended,this.resolveMove,this.arenaWidth,this.camera))return
    this.contest=undefined
    if(b.teams.some(t=>!t.length))return
    if(b.leader===undefined){
@@ -90,8 +91,12 @@ export class SocialWorld {
   const strength=selected?.strength??1
   if(!strength){this.bursts.push({...from,kind:'steam',age:0});return}
   const power=Math.sqrt(Math.max(.25,(selected?.power||80)*strength/80))
-  const duration=dueling?Math.max(650,Math.min(1900,distance(from,to)*5.6))/(.78+.22*power):Math.max(400,distance(from,to)*(pattern==='bolt'?4:7))
-  this.spells.push({...from,moveIndex,caster,strength,id:++this.serial,owner,kind:element,pattern,from,to,age:0,duration,radius:dueling?5+power*3:(pattern==='wave'?9:5)*strength})
+  const flight=dueling?0:selected?.flight??0
+  const staged=flight>0
+  const duration=staged?flight:dueling?Math.max(650,Math.min(1900,distance(from,to)*5.6))/(.78+.22*power):Math.max(400,distance(from,to)*(pattern==='bolt'?4:7))
+  if(staged)a.until=Math.max(a.until,this.clock+duration)
+  if(selected?.form==='regigigas')a.until=Math.max(a.until,this.clock+duration+510)
+  this.spells.push({...from,staged,aim:selected&&!dueling?target:undefined,power,moveIndex,caster,strength,id:++this.serial,owner,kind:element,pattern,from,to,age:0,duration,radius:dueling?5+power*3:(pattern==='wave'?9:5)*strength})
  }
  advance(ms:number):void {
   const dt=Math.max(0,Math.min(50,ms));this.clock+=dt
@@ -126,9 +131,14 @@ export class SocialWorld {
   }
   this.advanceContest(dt)
   const previous=new Map<number,Position>(),removed=new Set<number>()
-  for(const s of this.spells){previous.set(s.id,{x:s.x,y:s.y,z:s.z});s.age+=dt;const p=Math.min(1,s.age/s.duration);s.x=s.from.x+(s.to.x-s.from.x)*p;s.y=s.from.y+(s.to.y-s.from.y)*p;s.z=s.from.z+(s.to.z-s.from.z)*p}
+  for(const s of this.spells){previous.set(s.id,{x:s.x,y:s.y,z:s.z})
+    const aim=s.aim&&!this.suspended.has(s.aim)?this.actors.get(s.aim):undefined
+    if(aim){
+      s.to.x=aim.x;s.to.y=aim.y;s.to.z=aim.z
+    }
+    s.age+=dt;const p=Math.min(1,s.age/s.duration);s.x=s.from.x+(s.to.x-s.from.x)*p;s.y=s.from.y+(s.to.y-s.from.y)*p;s.z=s.from.z+(s.to.z-s.from.z)*p}
   for(let i=0;i<this.spells.length;i++)for(let j=i+1;j<this.spells.length;j++){
-   const a=this.spells[i],b=this.spells[j];if(a.owner===b.owner||removed.has(a.id)||removed.has(b.id))continue
+   const a=this.spells[i],b=this.spells[j];if(a.staged||b.staged||a.owner===b.owner||removed.has(a.id)||removed.has(b.id))continue
    const contact=firstContact(a,b,previous.get(a.id)!,previous.get(b.id)!)
    if(contact){
      removed.add(a.id);removed.add(b.id);this.clashes++
@@ -144,12 +154,19 @@ export class SocialWorld {
   }
   for(const s of this.spells){if(removed.has(s.id))continue;const old=previous.get(s.id)!
    for(const a of this.actors.values()){
-     if(a.id===s.owner||segmentDistance(a,old,s)>a.radius+s.radius)continue
+     if(s.staged&&(s.age<s.duration||a.id!==s.aim))continue
+     if(a.id===s.owner||this.suspended.has(a.id)||segmentDistance(a,old,s)>a.radius+s.radius)continue
      a.facing=Math.atan2(s.from.y-a.y,s.from.x-a.x)
      a.reaction=1;a.state='recover'
      const defense=this.resolveMove&&a.name==='zamazenta-crowned'?1.3:1
      a.until=this.clock+700*(s.strength??1)/defense
-     removed.add(s.id);this.bursts.push({...s,kind:s.kind,age:0});break
+     if(this.resolveMove&&!this.contest?.members.some(m=>m.owner===a.id)){
+       const force=Math.max(13,Math.min(36,23*(s.power??1)/defense))
+       this.recoils.set(a.id,{from:s.from,start:this.clock,force})
+       a.until=Math.max(a.until,this.clock+540)
+       a.dueling=false
+     }
+     removed.add(s.id);this.bursts.push({...s,x:a.x,y:a.y,z:a.z,kind:s.kind,age:0});break
    }
    if(!removed.has(s.id)&&s.age>=s.duration){removed.add(s.id);this.bursts.push({...s,kind:s.kind,age:0})}
   }

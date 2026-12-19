@@ -80,12 +80,24 @@ export function recordedArt(id:number):ArenaMove {
           stroke(c,a,{x:a.x-9*Math.cos(angle),y:a.y-9*Math.sin(angle)},i%3+1,i%2?'#affaff':light)
         }
       }else if(name==='Thunderbolt'){
-        bolt(c,from,head,'#ff9f23',ms,0,8,9)
-        bolt(c,from,head,'#fffecb',ms,0,3,9)
-        for(let i=0;i<4;i++){
-          const p=lerp(from,head,.3+i*.16)
-          bolt(c,p,{x:p.x+Math.cos(i*2.4)*20,y:p.y+Math.sin(i*2.4)*22},'#ffe951',ms,i,2,5)
+        bolt(c,from,head,'#ffbd38',ms,0,5,14)
+        sparks(c,head,19,'#fff9bb',9,ms)
+      }else if(name==='Thunder'){
+        const sky={x:to.x+27,y:Math.max(-16,to.y-244)}
+        const tip=lerp(sky,to,Math.min(1,q*2.5))
+        bolt(c,sky,tip,'#819cff',ms,9,7,22)
+        if(q>.4){
+          ring(c,to,12+(q-.4)*60,'#ffe881',.36,2)
+          sparks(c,to,32,'#cbf8ff',16,ms)
         }
+      }else if(name==='Electro Ball'||name==='Zap Cannon'){
+        const r=name==='Zap Cannon'?20:13
+        orb(c,head,r,'#59cfff','#4930a8')
+        for(let i=0;i<6;i++){
+          const a=ms*.006+i*Math.PI/3
+          bolt(c,head,{x:head.x+Math.cos(a)*r*1.65,y:head.y+Math.sin(a)*r*1.65},'#fff78e',ms,i,2,5)
+        }
+        disc(c,head,r*.44,'#fffdeb')
       }else if(name==='Flamethrower'){
         for(let i=0;i<30;i++){
           const t=i/30,p=lerp(from,head,t)
@@ -131,7 +143,12 @@ export function recordedArt(id:number):ArenaMove {
         for(let i=0;i<4;i++)ring(c,lerp(from,head,1-i*.2),radius+3*i,color,.4,2,angle+Math.PI/2)
       }else if(rush){
         stroke(c,lerp(from,head,.5),head,4,color);sparks(c,head,12,color,8,ms)
-      }else if(type==='electric')bolt(c,from,head,color,ms,0,4,10)
+      }else if(type==='electric'){
+        const tint=power>=90?'#a5a4ff':'#72e7ff'
+        const tail=lerp(from,head,.52)
+        bolt(c,tail,head,tint,ms,id,4,13)
+        sparks(c,head,13,color,7,ms)
+      }
       else if(physical||flags.includes(18)||data.hits>1){
         for(let i=0;i<Math.min(6,data.hits);i++)orb(c,lerp(from,head,1-i*.12),radius,color,deep)
       }else{
@@ -181,7 +198,11 @@ export function repertoire(form:string,authored:ArenaMove[]):ArenaMove[]{
   if(form==='zacian-crowned'||form==='zamazenta-crowned')pool.delete('Iron Head')
   for(const move of authored){
     if(pool.has(move.name)||move.name===replacements[form])
-      pool.set(move.name,{...move,data:pool.get(move.name)?.data})
+      pool.set(move.name,{...move,data:pool.get(move.name)?.data??{
+        name:move.name,type:form==='necrozma-ultra'?'psychic':'steel',
+        power:form==='necrozma-ultra'?200:100,category:form==='necrozma-ultra'?3:2,
+        target:10,priority:0,flags:[],hits:1,heal:0
+      }})
   }
   for(const [name,move] of pool){
     const art=gardenArt(name)
@@ -196,6 +217,11 @@ export function repertoire(form:string,authored:ArenaMove[]):ArenaMove[]{
 export class MoveRotation {
   private queues=new Map<string,number[]>()
   constructor(private random:()=>number){}
+  reset(form:string){
+    this.queues.delete(form)
+    this.queues.delete(form+'/clash')
+  }
+  private sinceElectric=4
   next(form:string,moves:ArenaMove[]){
     let queue=this.queues.get(form)
     if(!queue?.length){
@@ -211,6 +237,11 @@ export class MoveRotation {
       early.forEach((id,i)=>queue!.splice(2*i+Math.floor(this.random()*3),0,id))
       this.queues.set(form,queue)
     }
-    return queue.shift()!
+    // Defer shared electric coverage across visitors, preserving the shuffle bag.
+    const generic=(i:number)=>moves[i].data?.type==='electric'&&!['Fusion Bolt','Bolt Strike','Electro Drift'].includes(moves[i].name)
+    const alternate=this.sinceElectric<4 && generic(queue[0])?queue.findIndex(i=>!generic(i)):0
+    const chosen=queue.splice(Math.max(0,alternate),1)[0]
+    this.sinceElectric=generic(chosen)?0:this.sinceElectric+1
+    return chosen
   }
 }

@@ -16,6 +16,7 @@ import type { MegaAction } from './mega-rayquaza'
 import type { GroudonAction } from './primal-groudon'
 import type { KyogreAction } from './primal-kyogre'
 import { FREE_PROFILES, FreeLife, type FreeCast, type FreeId, type FreeWorld } from './free-life'
+import type { BlockableEncounter } from './hidden-pets'
 
 /** Visiting groups and the free-life id of each member, in their authored order. */
 export const FREE_GROUP_IDS = {
@@ -111,6 +112,8 @@ export class ArenaLife {
   private creationAfterArceus = Infinity
   private divineRetreats: { x: number; direction: number }[] = []
   readonly hoopa=new PortalParadoxLife('hoopa')
+  /** Encounters with a member hidden by the `pixelPet.hiddenPets` setting. */
+  private blocked:ReadonlySet<BlockableEncounter>=new Set()
   readonly paradox=new PortalParadoxLife('paradox')
   readonly rider:RiderLife
   readonly avian:AvianLife
@@ -249,16 +252,22 @@ export class ArenaLife {
     const goals=new Map(this.divinePets().map((pet,index)=>[pet,this.divineRetreats[index]]))
     this.autoEpic=false;this.summonMode();this.state='cosmic';this.sunMoon.begin(this.creation.active);if(this.ultraBoss){this.sunMoon.holdForUltra();this.divineRetreats=this.nearbyRetreats(this.necrozma.actor.x+96,this.necrozma.actor.y+81).map((goal,index)=>goals.get(this.divinePets()[index])??goal)}if(this.mode==='duel'&&!this.backgroundStarted&&!this.ultraBoss)this.startBackground();return true
   }
+  /** Stops summoning encounters with a hidden member and sends away any that are on stage. */
+  setBlocked(blocked:ReadonlySet<BlockableEncounter>):void {
+    this.blocked=new Set(blocked)
+    if(blocked.has('rider')){if(this.rider.active)this.rider.cancel();this.avian.hasMewtwo=false}
+    if(blocked.has('hoopa')&&this.hoopa.active)this.hoopa.cancel()
+  }
   summonAvian(forceMewtwo=false):boolean {
     if(this.avian.active||this.arceus.active||this.necrozma.active&&!this.ultraBoss)return false
     const goals=new Map(this.divinePets().map((pet,index)=>[pet,this.divineRetreats[index]]))
-    this.avian.begin(forceMewtwo);if(this.avian.hasMewtwo&&!this.rider.active)this.rider.begin(this.avian.mega);this.summonMode();this.state='cosmic';this.autoEpic=false
+    this.avian.begin(forceMewtwo);if(this.blocked.has('rider'))this.avian.hasMewtwo=false;if(this.avian.hasMewtwo&&!this.rider.active)this.rider.begin(this.avian.mega);this.summonMode();this.state='cosmic';this.autoEpic=false
     if(this.ultraBoss){this.avian.hold();this.rider.hold();this.hoopa.hold();this.paradox.hold();this.divineRetreats=this.nearbyRetreats(this.necrozma.actor.x+96,this.necrozma.actor.y+81).map((goal,index)=>goals.get(this.divinePets()[index])??goal)}else if(this.mode==='duel'&&!this.backgroundStarted){if(this.airDuel.active)this.backgroundStarted=true;else this.startBackground()}
     return true
   }
   summonPortal(kind:EncounterKind):boolean {
     const visit=kind==='hoopa'?this.hoopa:this.paradox
-    if(visit.active||this.arceus.active||this.necrozma.active&&!this.ultraBoss)return false
+    if(visit.active||kind==='hoopa'&&this.blocked.has('hoopa')||this.arceus.active||this.necrozma.active&&!this.ultraBoss)return false
     const goals=new Map(this.divinePets().map((pet,index)=>[pet,this.divineRetreats[index]]))
     visit.begin();this.summonMode();this.state='cosmic';this.autoEpic=false
     if(this.ultraBoss){visit.hold();this.divineRetreats=this.nearbyRetreats(this.necrozma.actor.x+96,this.necrozma.actor.y+81).map((goal,index)=>goals.get(this.divinePets()[index])??goal)}
@@ -266,7 +275,7 @@ export class ArenaLife {
     return true
   }
   summonRider():boolean {
-    if(this.rider.active||this.arceus.active||this.necrozma.active&&!this.ultraBoss)return false
+    if(this.rider.active||this.blocked.has('rider')||this.arceus.active||this.necrozma.active&&!this.ultraBoss)return false
     this.rider.begin();this.summonMode();this.state='cosmic';if(this.ultraBoss){this.rider.hold();this.divineRetreats=this.nearbyRetreats()}else if(this.mode==='duel'&&!this.backgroundStarted){if(this.airDuel.active)this.backgroundStarted=true;else this.startBackground()}return true
   }
   summonGalar():boolean {

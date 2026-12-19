@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join, isAbsolute, resolve, relative } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { readTheme } from '../../plugins/pixel-pet/hooks/theme'
-import { CodexQuotaTail, discoverSessions, SessionTail, type Session } from './sessions'
+import { CodexQuotaReader, discoverSessions, SessionTail, type Session } from './sessions'
 import { emptySnapshot, object, combineActivity, type Preferences, type Usage } from './protocol'
 import { bridgeRoot, eventPath, atomicJson, storedTheme, saveTheme, readJson } from './bridge'
 import { installBridge, disableBridge } from './install'
@@ -43,8 +43,8 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   private usageListeners = new Set<(usage: ArenaUsage) => void>()
   private arenaClaude?: Session
   private arenaClaudeTail?: SessionTail
-  private arenaCodex?: Session
-  private arenaCodexTail?: CodexQuotaTail
+  private arenaCodex: Session[] = []
+  private arenaCodexQuota = new CodexQuotaReader()
 
   observeUsage(listener: (usage: ArenaUsage) => void): vscode.Disposable {
     this.usageListeners.add(listener)
@@ -63,8 +63,8 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   private clearArenaUsage(): void {
     this.arenaClaude = undefined
     this.arenaClaudeTail = undefined
-    this.arenaCodex = undefined
-    this.arenaCodexTail = undefined
+    this.arenaCodex = []
+    this.arenaCodexQuota = new CodexQuotaReader()
     this.observedUsage = arenaHudState(undefined)
     for (const listener of this.usageListeners) listener(this.observedUsage)
   }
@@ -74,14 +74,13 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     const claudeEnabled = config().get('claudeRateLimits', false)
     const claude = claudeEnabled ? this.claudeLimits.current() : {}
     let codex: Usage = {}
-    const session = this.arenaCodex
-    if (session) {
+    const sessions = this.arenaCodex
+    if (sessions.length) {
       try {
-        if (this.arenaCodexTail?.path !== session.path) this.arenaCodexTail = new CodexQuotaTail(session.path)
-        const usage = await this.arenaCodexTail.poll()
-        if (this.arenaCodex === session) codex = usage
+        const usage = await this.arenaCodexQuota.poll(sessions)
+        if (this.arenaCodex === sessions) codex = usage
       } catch (error) {
-        if (object(error).code !== 'ENOENT') this.reportOnce('Spark Arena could not read the latest Codex usage.')
+        if (object(error).code !== 'ENOENT') this.reportOnce('Spark could not read the latest Codex usage.')
       }
     }
     if (!this.arenaVisible || this.disposed) return
@@ -94,7 +93,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
         const snapshot=await this.arenaClaudeTail.poll()
         if(this.arenaClaude===other)claudeHp=snapshot.usage.hp
       }catch(error){
-        if(object(error).code!=='ENOENT')this.reportOnce('Spark Arena could not read Claude context.')
+        if(object(error).code!=='ENOENT')this.reportOnce('Spark could not read Claude context.')
       }
     }
     if(!this.arenaVisible||this.disposed)return
@@ -263,16 +262,16 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
       // In auto mode a machine without Codex still follows Claude Code.
       catch (error) {
         if (choice !== 'claude' && (choice === 'codex' || object(error).code !== 'ENOENT')) throw error
-        if (choice === 'claude' && object(error).code !== 'ENOENT') this.reportOnce('Spark Arena could not find Codex usage logs.')
+        if (choice === 'claude' && object(error).code !== 'ENOENT') this.reportOnce('Spark could not find Codex usage logs.')
       }
     }
-    if (this.arenaVisible) this.arenaCodex = codex[0]
+    if (this.arenaVisible) this.arenaCodex = codex
     let availableClaude: Session[]=[]
     if(roots.length&&(choice!=='codex'||this.arenaVisible)){
       try{availableClaude=await discoverClaudeSessions(claudeHome(),roots,includeCli)}
       catch(error){
         if(choice!=='codex')throw error
-        if(object(error).code!=='ENOENT')this.reportOnce('Spark Arena could not find Claude context logs.')
+        if(object(error).code!=='ENOENT')this.reportOnce('Spark could not find Claude context logs.')
       }
     }
     if(this.arenaVisible)this.arenaClaude=availableClaude[0]
@@ -452,6 +451,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel('Pixel Pet')
   const companion = new Companion(context, output)
+  const spark=new Arena(context,{subscribe:listener=>companion.observeUsage(listener),visible:value=>companion.setArenaVisible(value)})
   context.subscriptions.push(output, companion,
     vscode.window.registerWebviewViewProvider('pixelPet.companion', companion),
     vscode.window.registerWebviewViewProvider('pixelPet.legendary', new Legendary(context)),
@@ -460,7 +460,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('pixelPet.openDeoxys', () => vscode.commands.executeCommand('pixelPet.deoxys.focus')),
     vscode.window.registerWebviewViewProvider('pixelPet.kyogre', new Kyogre(context)),
     vscode.commands.registerCommand('pixelPet.openKyogre', () => vscode.commands.executeCommand('pixelPet.kyogre.focus')),
-    vscode.window.registerWebviewViewProvider('pixelPet.arena', new Arena(context,{subscribe:listener=>companion.observeUsage(listener),visible:value=>companion.setArenaVisible(value)})),
+    spark,
+    vscode.window.registerWebviewViewProvider('pixelPet.arena',spark),
+    vscode.commands.registerCommand('pixelPet.pinSpark',()=>spark.pin()),
     vscode.commands.registerCommand('pixelPet.openArena', () => vscode.commands.executeCommand('pixelPet.arena.focus')),
     vscode.commands.registerCommand('pixelPet.openGroudon', () => vscode.commands.executeCommand('pixelPet.groudon.focus')),
     vscode.commands.registerCommand('pixelPet.openLegendary', () => vscode.commands.executeCommand('pixelPet.legendary.focus')),

@@ -24,7 +24,7 @@ The recording is labeled **Demo** and forces the hand-orb and intervention branc
 
 ## Origin Trio
 
-In Spark Arena, choose **Summon → Origin Trio**. The three pets arrive in their regular forms. Watch Dialga bend time as it changes, Palkia tear open space, and Giratina emerge from a dark vortex. In Origin Forme, Dialga moves with a heavy hover, Palkia takes springing steps, and Giratina glides with an undulating body. They take turns using Spacial Rend, Roar of Time and Shadow Force. Giratina disappears into shadow and resurfaces near Dialga's flank. **Rest** ends the encounter.
+In Spark, choose **Summon → Origin Trio**. The three pets arrive in their regular forms. Watch Dialga bend time as it changes, Palkia tear open space, and Giratina emerge from a dark vortex. In Origin Forme, Dialga moves with a heavy hover, Palkia takes springing steps, and Giratina glides with an undulating body. They take turns using Spacial Rend, Roar of Time and Shadow Force. Giratina disappears into shadow and resurfaces near Dialga's flank. **Rest** ends the encounter.
 
 The Arena uses the supplied Origin Forme loops and signature-move GIFs. Its transitions, locomotion and strikes use original pixel effects guided by the official descriptions of [Dialga](https://legends.arceus.pokemon.com/en-us/pokemon/dialga/) and [Palkia](https://legends.arceus.pokemon.com/en-us/pokemon/palkia/) and [Giratina's use of Shadow Force in the animated films](https://bulbapedia.bulbagarden.net/wiki/Shadow_Force#In_animation).
 

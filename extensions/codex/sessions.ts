@@ -131,6 +131,9 @@ export class SessionTail {
 export class CodexQuotaTail {
   private nextReadAt = 0
   private last?: { size: number; modified: number; inode: number; device: number; usage: ArenaLimits }
+  /** When Codex wrote the quota and context in the last result, from the records rather than the file time. */
+  limitsAt?: number
+  contextAt?: number
 
   constructor(readonly path: string) {}
 
@@ -147,7 +150,9 @@ export class CodexQuotaTail {
       const start = Math.max(0, size - 2 * 1024 * 1024)
       const buffer = Buffer.alloc(size - start)
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, start)
-      let usage = sameFile && size > previous.size ? previous.usage : {}
+      const appended = sameFile && size > previous.size
+      let usage = appended ? previous.usage : {}
+      if (!appended) { this.limitsAt = undefined; this.contextAt = undefined }
       const bytes = buffer.subarray(0, bytesRead)
       let context:number|undefined, foundLimits=false
       for (let end = bytes.lastIndexOf(10); end > 0;) {
@@ -161,10 +166,13 @@ export class CodexQuotaTail {
           const payload = object(record.payload)
           if (record.type !== 'event_msg' || payload.type !== 'token_count') continue
           const { hp, mp, st, mpReset, stReset } = codexUsage(payload)
-          context ??= hp
+          const written = Date.parse(String(record.timestamp))
+          const reportedAt = Number.isNaN(written) ? modified : written
+          if (context === undefined && hp !== undefined) { context = hp; this.contextAt = reportedAt }
           if (!foundLimits && (mp !== undefined || st !== undefined)) {
             usage = { hp: usage.hp, mp, st, mpReset, stReset }
             foundLimits = true
+            this.limitsAt = reportedAt
           }
           if (foundLimits && context !== undefined) break
         } catch { /* Ignore a malformed transcript line. */ }
@@ -173,6 +181,37 @@ export class CodexQuotaTail {
       this.last = { size, modified, inode, device, usage }
       return usage
     } finally { await handle.close() }
+  }
+}
+
+// Codex leaves an empty transcript behind for each unused chat, so look well past the first few.
+const QUOTA_SESSIONS = 20
+
+/**
+ * Finds the latest quota across recent sessions. File times cannot pick the session: Windows may not
+ * update them while Codex holds a transcript open, and a new chat has no quota until its first reply.
+ */
+export class CodexQuotaReader {
+  private tails = new Map<string, CodexQuotaTail>()
+
+  async poll(sessions: readonly Pick<Session, 'path'>[], now = Date.now()): Promise<ArenaLimits> {
+    const recent = sessions.slice(0, QUOTA_SESSIONS)
+    this.tails = new Map(recent.map(({ path }) => [path, this.tails.get(path) ?? new CodexQuotaTail(path)]))
+    let limits: { at: number; usage: ArenaLimits } | undefined
+    let context: { at: number; usage: ArenaLimits } | undefined
+    let failure: unknown
+    for (const tail of this.tails.values()) {
+      try {
+        const usage = await tail.poll(now)
+        if (tail.limitsAt !== undefined && (!limits || tail.limitsAt > limits.at)) limits = { at: tail.limitsAt, usage }
+        if (tail.contextAt !== undefined && (!context || tail.contextAt > context.at)) context = { at: tail.contextAt, usage }
+      } catch (error) {
+        if (object(error).code !== 'ENOENT') failure ??= error
+      }
+    }
+    const found = limits ?? context
+    if (!found && failure) throw failure
+    return found ? { ...found.usage, hp: context?.usage.hp } : {}
   }
 }
 
