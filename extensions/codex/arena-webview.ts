@@ -252,12 +252,15 @@ document.getElementById('arena-options')!.onclick=()=>{
   else {location.hash='pets';location.reload()}
 }
 window.addEventListener('spark-skills-changed',publish)
+window.addEventListener('storage',event=>{
+  if(!settings&&event.key===skillsKey)randomWorld?.reloadSkills()
+})
 window.addEventListener('message',({data})=>{
   if(data?.type!=='preferences'||settings)return
   applyRows(data.hiddenRows)
   if(readSkills()!==data.skills){
     saveSkills(data.skills)
-    randomWorld?.skills.reload()
+    randomWorld?.reloadSkills()
   }
   setPetZoom(data.zoom)
 })

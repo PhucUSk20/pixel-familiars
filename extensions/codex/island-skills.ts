@@ -1,3 +1,4 @@
+import {loreMove} from './lore-art'
 import {cinematicMoves} from './cinematic-art'
 import {enhance} from './combat-art'
 import {stageMove} from './skill-stage'
@@ -119,7 +120,7 @@ export function islandMoves(name:string){
     const dawn=name==='necrozma-dawn'
     moves.push({name:dawn?'Moongeist Beam':'Sunsteel Strike',art:SKILL_ART[dawn?'moongeist-beam':'sunsteel-strike'],rush:!dawn})
   }
-  const result=cinematicMoves(name,repertoire(name,moves),stageMove).map(enhance)
+  const result=cinematicMoves(name,repertoire(name,moves),stageMove).map(enhance).map(loreMove)
   if(!result.length)throw new Error('No island moves for '+name)
   sets.set(name,result)
   return result

@@ -1,3 +1,4 @@
+import {returnsFromStrike} from './lore-art'
 import {strike} from './dragon-art'
 import {ascent} from './cinematic-art'
 import type {ArenaMove} from './arena-repertoire'
@@ -230,7 +231,7 @@ export function specialPose(c:Pen,name:string,p:Point,to:Point,charge:number,q?:
   return true
 }
 export function returnPose(c:Pen,name:string,p:Point,to:Point,age:number){
-  if((name!==ascent&&name!==strike&&!rushes.has(name))||age>=340)return
+  if((name!==ascent&&name!==strike&&!returnsFromStrike(name)&&!rushes.has(name))||age>=340)return
   const t=age/340
   const distance=(name===ascent||name===strike?1:.89)*(1-t)**2
   c.translate((to.x-p.x)*distance,(to.y-p.y)*distance-(name===ascent?0:19*sin(PI*t)))

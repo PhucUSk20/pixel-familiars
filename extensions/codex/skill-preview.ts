@@ -1,3 +1,5 @@
+import {reaction,flinch} from './impact-reactions'
+import {withPlate} from './judgment'
 import {drawHeldBlade} from './combat-art'
 import {spriteScaleX} from './skill-stage'
 import {returnPose,stellarOrbit} from './combat-art'
@@ -7,7 +9,7 @@ import {castPose} from './skill-stage'
 import {islandOriginFrame,type OriginPet} from './origin-trio'
 import {titanPose} from './regigigas-skills'
 import {lerp,ring,stroke} from './free-skills'
-import {film,describeMove,playable,skillTags} from './skill-choices'
+import {film,markTag,describeMove,playable,skillTags} from './skill-choices'
 import type {RandomWorld} from './random-world'
 
 const aliases:Record<string,string>={'mega-rayquaza':'ray','primal-groudon':'groudon','primal-kyogre':'kyogre'}
@@ -28,7 +30,7 @@ export function previewSkill(panel:HTMLElement,world:RandomWorld,form:string,lab
   const pen=tile.getContext('2d')!
   let start=performance.now(),elapsed=0,paused=false,frame=0
   function paint(ms:number){
-    const {name,art,data,rush}=moves[index]
+    const {name,art,data,rush}=withPlate(moves[index],world.skills?.plate)
     const flight=legendDuration(name)||850,end=700+flight
     const charge=Math.min(1,ms/700),q=Math.min(1,Math.max(0,(ms-700)/flight))
     const f=(ms-end)/1000,support=data?.category===1
@@ -43,11 +45,14 @@ export function previewSkill(panel:HTMLElement,world:RandomWorld,form:string,lab
     }
     for(const p of [to,body])ring(c,{x:p.x,y:169},56,'#96f4eb59',.29,1.5)
     const kick=!support&&f>=0&&f<.5?Math.sin(2*Math.PI*f):0
-    c.save();c.translate(to.x+kick*20,169);c.rotate(kick*.26)
+    const hit=support?1:f/.51
+    const offset=flinch(data?.type,hit>=0&&hit<1?hit:0)
+    c.save();c.translate(to.x+offset.x+kick*(data?.type==='water'?32:20),169+offset.y);c.rotate(kick*.26)
     c.fillStyle='#90634a';c.fillRect(-5,-42,10,43);c.fillRect(-20,-4,40,6)
     for(const [r,color] of [[27,'#543e39'],[24,'#eac898'],[18,'#ba5440'],[12,'#ffe7bc'],[6,'#cc5439']] as const){
       c.fillStyle=kick>.8?'#fff':color;c.beginPath();c.arc(0,-44,r,0,Math.PI*2);c.fill()
     }
+    c.translate(0,-44);reaction(c,data?.type,hit,1)
     c.restore()
     const origin=form.endsWith('-origin')?world.origins?.[base as OriginPet]:undefined
     const special=origin&&ms<end&&['Roar of Time','Spacial Rend','Shadow Force'].includes(name)
@@ -100,17 +105,28 @@ export function previewSkill(panel:HTMLElement,world:RandomWorld,form:string,lab
   }
   function show(step:number){
     index=(index+step+moves.length)%moves.length
-    const move=moves[index],tags=skillTags(form,move)
+    const move=withPlate(moves[index],world.skills?.plate),tags=skillTags(form,move)
     title.textContent=label+' · '+move.name
-    info.textContent=[describeMove(move),...tags].filter(Boolean).join(' · ')
+    info.textContent=[describeMove(move),...tags.map(markTag)].filter(Boolean).join(' · ')
     const reasons:Record<string,string>={
       Ultimate:'Featured finisher for this form.',
       Signature:'A hallmark move.',
-      Unique:'Exclusive to this species in Spark.',
-      Film:'Film: '+film[move.name]+'.'
+      Exclusive:'Only this species learns it in the reviewed games.',
+      Anime:film[move.name]?'Inspired by '+film[move.name]+'.':'Screen-inspired animation.',
+      Game:'Appears in a game learnset.',
+      Shared:'Several species can use this move.'
+    }
+    const mechanics:Record<string,string>={
+      'Behemoth Blade':'Replaces Iron Head in Crowned Sword form.',
+      'Behemoth Bash':'Replaces Iron Head in Crowned Shield form.',
+      'Light That Burns the Sky':'An Ultra Z-Move powered by Photon Geyser.',
+      'Wide Guard':'In Spark, block one incoming attack for 4.5 seconds and counter if enabled.',
+      'Hyperspace Fury':'In Spark, the ring returns one shot within 3.8 seconds.',
+      'Sacred Fire':'Entei also learns Sacred Fire.',
+      Judgment:'Choose a Plate in Skills to change the type and color.'
     }
     const variant=move.name.endsWith(' (Anime)')?'Alternate animation with the original move stats. ':''
-    notes.textContent=variant+tags.map(t=>reasons[t]??'Highest listed base power in this set.').join(' ')
+    notes.textContent=variant+[mechanics[move.name],...tags.map(t=>reasons[t])].filter(Boolean).join(' ')
     paused=false;pause.textContent='Pause';start=performance.now();elapsed=0;paint(0)
   }
   function control(text:string,fn:()=>void){

@@ -1,5 +1,6 @@
-﻿import {previewSkill} from './skill-preview'
-﻿import {playable,skillGroups,skillTags,describeMove} from './skill-choices'
+import {plates} from './plates'
+import {previewSkill} from './skill-preview'
+import {playable,skillGroups,markTag,skillTags,describeMove} from './skill-choices'
 import type {RandomWorld} from './random-world'
 
 function button(label:string,action:()=>void){
@@ -35,6 +36,12 @@ export function showSkills(panel:HTMLElement,world:RandomWorld,back:()=>void){
   })
   selected.setAttribute('aria-pressed','false')
   toolbar.append(button('‹ Pets',back),picker,search,selected,count,reset)
+  const plate=document.createElement('select')
+  plate.setAttribute('aria-label','Arceus Plate')
+  plate.style.gridColumn='1 / -1'
+  for(const [name,type] of plates)plate.add(new Option((type==='normal'?name:name+' Plate')+' / '+type,type))
+  plate.onchange=()=>{world.skills.setPlate(plate.value);render()}
+  toolbar.append(plate)
   panel.replaceChildren(toolbar,list)
   panel.scrollTop=0
   function filter(){
@@ -69,6 +76,8 @@ export function showSkills(panel:HTMLElement,world:RandomWorld,back:()=>void){
   }
   function render(){
     lastForm=picker.value
+    plate.hidden=lastForm!=='arceus'
+    plate.value=world.skills.plate
     list.replaceChildren()
     search.value=''
     selected.setAttribute('aria-pressed','false')
@@ -87,7 +96,7 @@ export function showSkills(panel:HTMLElement,world:RandomWorld,back:()=>void){
         save(names)
       })
       const detail=document.createElement('small')
-      detail.textContent=describeMove(move)
+      detail.textContent=describeMove(move).replace(/^normal/,name==='Judgment'?world.skills.plate:'normal')
       const title=document.createElement('span')
       title.append(name,detail)
       const tags=skillTags(lastForm,move)
@@ -95,7 +104,7 @@ export function showSkills(panel:HTMLElement,world:RandomWorld,back:()=>void){
         const badge=document.createElement('small')
         badge.className='skill-tags'
         badge.dataset.tier=tags.includes('Ultimate')?'ultimate':tags.includes('Signature')?'signature':'other'
-        badge.textContent=tags.join(' · ')
+        badge.textContent=tags.map(markTag).join(' · ')
         title.append(badge)
       }
       label.append(box,title)

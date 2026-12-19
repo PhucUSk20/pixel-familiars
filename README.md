@@ -32,9 +32,19 @@ Search by name or browse by generation. Click a pet to toggle all its forms. A f
 
 Open **Skills**, select a form and search by move, type or tag. Use **Preview** to see the attack, **Only** to keep a single move or **Enable all** to restore that form. Changes save automatically.
 
+## Battle details
+
+Choose **Arceus** under **Skills** to set its Plate. [Judgment](https://pokemondb.net/move/judgment) changes color and type. The default is Normal. The choice carries over to Mini.
+
+In Spark, [Slow Start](https://bulbapedia.bulbagarden.net/wiki/Slow_Start) lasts five three-second intervals per visit. Watch the five lights under Regigigas. It moves at half speed and its physical attacks have half strength until the last light fills.
+
+Wide Guard gives Zamazenta a brief chance to block one hit and counter with an enabled move. Hoopa can return an incoming shot through a ring after Hyperspace Fury. These are Spark battle effects. The preview dummy shows individual attacks.
+
+Watch the lake during Ice Beam and Origin Pulse. Sacred Fire lights the trees, Thunder flashes across the valley, Precipice Blades cracks the ground and Dragon Ascent stirs grass and petals.
+
 ## Pet directory
 
-47 forms across 9 generations with 68 distinct selectable moves. Each preview shows the featured finisher in Spark. Expand **More moves** below any pet to watch its other skills. **Bold** names mark signature moves. See the [full skill catalog](docs/SPARK-SKILLS.md) for exclusivity, power and film notes.
+47 forms across 9 generations with 88 distinct selectable moves. Each preview shows the featured finisher in Spark. Expand **More moves** below any pet to watch its other skills. **Bold** names mark signature moves. See the [full skill catalog](docs/SPARK-SKILLS.md) for the six move labels and sources.
 
 [Gen 1](#gen-1) · [Gen 2](#gen-2) · [Gen 3](#gen-3) · [Gen 4](#gen-4) · [Gen 5](#gen-5) · [Gen 6](#gen-6) · [Gen 7](#gen-7) · [Gen 8](#gen-8) · [Gen 9](#gen-9)
 
@@ -44,19 +54,21 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 <tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
 <tr>
 <td valign="top"><img src="docs/skills/mega-mewtwo-x/psystrike.webp" width="330" alt="Mega Mewtwo X using Psystrike"></td>
-<td valign="top"><strong>Mega Mewtwo X</strong><br>Psystrike &middot; <em>Unique</em>
-<p><strong>Psystrike (Anime)</strong> &middot; Aura Sphere &middot; Shadow Ball &middot; Ice Beam</p></td></tr>
-<tr><td colspan="2"><details><summary>More moves (4)</summary><table>
-<tr><td><strong>Psystrike (Anime)</strong><br><img src="docs/skills/mega-mewtwo-x/psystrike-anime.webp" width="310" alt="Mega Mewtwo X using Psystrike (Anime)"></td><td>Aura Sphere<br><img src="docs/skills/mega-mewtwo-x/aura-sphere.webp" width="310" alt="Mega Mewtwo X using Aura Sphere"></td></tr>
-<tr><td>Shadow Ball<br><img src="docs/skills/mega-mewtwo-x/shadow-ball.webp" width="310" alt="Mega Mewtwo X using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/mega-mewtwo-x/ice-beam.webp" width="310" alt="Mega Mewtwo X using Ice Beam"></td></tr>
+<td valign="top"><strong>Mega Mewtwo X</strong><br>Psystrike &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
+<p><strong>Psystrike (Anime)</strong> &middot; Drain Punch &middot; Psycho Cut &middot; Brick Break &middot; Ice Punch &middot; Aura Sphere</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (6)</summary><table>
+<tr><td><strong>Psystrike (Anime)</strong><br><img src="docs/skills/mega-mewtwo-x/psystrike-anime.webp" width="310" alt="Mega Mewtwo X using Psystrike (Anime)"></td><td>Drain Punch<br><img src="docs/skills/mega-mewtwo-x/drain-punch.webp" width="310" alt="Mega Mewtwo X using Drain Punch"></td></tr>
+<tr><td>Psycho Cut<br><img src="docs/skills/mega-mewtwo-x/psycho-cut.webp" width="310" alt="Mega Mewtwo X using Psycho Cut"></td><td>Brick Break<br><img src="docs/skills/mega-mewtwo-x/brick-break.webp" width="310" alt="Mega Mewtwo X using Brick Break"></td></tr>
+<tr><td>Ice Punch<br><img src="docs/skills/mega-mewtwo-x/ice-punch.webp" width="310" alt="Mega Mewtwo X using Ice Punch"></td><td>Aura Sphere<br><img src="docs/skills/mega-mewtwo-x/aura-sphere.webp" width="310" alt="Mega Mewtwo X using Aura Sphere"></td></tr>
 </table></details>
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/mega-mewtwo-y/psystrike.webp" width="330" alt="Mega Mewtwo Y using Psystrike"></td>
-<td valign="top"><strong>Mega Mewtwo Y</strong><br>Psystrike &middot; <em>Unique</em>
-<p><strong>Psystrike (Anime)</strong> &middot; Aura Sphere &middot; Shadow Ball &middot; Ice Beam</p></td></tr>
-<tr><td colspan="2"><details><summary>More moves (4)</summary><table>
-<tr><td><strong>Psystrike (Anime)</strong><br><img src="docs/skills/mega-mewtwo-y/psystrike-anime.webp" width="310" alt="Mega Mewtwo Y using Psystrike (Anime)"></td><td>Aura Sphere<br><img src="docs/skills/mega-mewtwo-y/aura-sphere.webp" width="310" alt="Mega Mewtwo Y using Aura Sphere"></td></tr>
+<td valign="top"><strong>Mega Mewtwo Y</strong><br>Psystrike &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟦 Anime 🟩 Game</em>
+<p><strong>Psystrike (Anime)</strong> &middot; Psychic &middot; Psyshock &middot; Aura Sphere &middot; Shadow Ball &middot; Ice Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (6)</summary><table>
+<tr><td><strong>Psystrike (Anime)</strong><br><img src="docs/skills/mega-mewtwo-y/psystrike-anime.webp" width="310" alt="Mega Mewtwo Y using Psystrike (Anime)"></td><td>Psychic<br><img src="docs/skills/mega-mewtwo-y/psychic.webp" width="310" alt="Mega Mewtwo Y using Psychic"></td></tr>
+<tr><td>Psyshock<br><img src="docs/skills/mega-mewtwo-y/psyshock.webp" width="310" alt="Mega Mewtwo Y using Psyshock"></td><td>Aura Sphere<br><img src="docs/skills/mega-mewtwo-y/aura-sphere.webp" width="310" alt="Mega Mewtwo Y using Aura Sphere"></td></tr>
 <tr><td>Shadow Ball<br><img src="docs/skills/mega-mewtwo-y/shadow-ball.webp" width="310" alt="Mega Mewtwo Y using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/mega-mewtwo-y/ice-beam.webp" width="310" alt="Mega Mewtwo Y using Ice Beam"></td></tr>
 </table></details>
 </td></tr>
@@ -68,7 +80,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 <tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
 <tr>
 <td valign="top"><img src="docs/skills/ho-oh/sacred-fire.webp" width="330" alt="Ho Oh using Sacred Fire"></td>
-<td valign="top"><strong>Ho Oh</strong><br>Sacred Fire &middot; <em>Unique</em>
+<td valign="top"><strong>Ho Oh</strong><br>Sacred Fire &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p>Fire Blast &middot; Flamethrower</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (2)</summary><table>
 <tr><td>Fire Blast<br><img src="docs/skills/ho-oh/fire-blast.webp" width="310" alt="Ho Oh using Fire Blast"></td><td>Flamethrower<br><img src="docs/skills/ho-oh/flamethrower.webp" width="310" alt="Ho Oh using Flamethrower"></td></tr>
@@ -76,7 +88,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/lugia/aeroblast.webp" width="330" alt="Lugia using Aeroblast"></td>
-<td valign="top"><strong>Lugia</strong><br>Aeroblast &middot; <em>Unique</em>
+<td valign="top"><strong>Lugia</strong><br>Aeroblast &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p><strong>Aeroblast (Anime)</strong> &middot; Hydro Pump &middot; Blizzard</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td><strong>Aeroblast (Anime)</strong><br><img src="docs/skills/lugia/aeroblast-anime.webp" width="310" alt="Lugia using Aeroblast (Anime)"></td><td>Hydro Pump<br><img src="docs/skills/lugia/hydro-pump.webp" width="310" alt="Lugia using Hydro Pump"></td></tr>
@@ -91,7 +103,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 <tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
 <tr>
 <td valign="top"><img src="docs/skills/mega-rayquaza/dragon-ascent.webp" width="330" alt="Mega Rayquaza using Dragon Ascent"></td>
-<td valign="top"><strong>Mega Rayquaza</strong><br>Dragon Ascent &middot; <em>Unique</em>
+<td valign="top"><strong>Mega Rayquaza</strong><br>Dragon Ascent &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟦 Anime 🟩 Game</em>
 <p>Extreme Speed &middot; Dragon Pulse &middot; Hyper Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Extreme Speed<br><img src="docs/skills/mega-rayquaza/extreme-speed.webp" width="310" alt="Mega Rayquaza using Extreme Speed"></td><td>Dragon Pulse<br><img src="docs/skills/mega-rayquaza/dragon-pulse.webp" width="310" alt="Mega Rayquaza using Dragon Pulse"></td></tr>
@@ -100,7 +112,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/primal-groudon/precipice-blades.webp" width="330" alt="Primal Groudon using Precipice Blades"></td>
-<td valign="top"><strong>Primal Groudon</strong><br>Precipice Blades &middot; <em>Unique</em>
+<td valign="top"><strong>Primal Groudon</strong><br>Precipice Blades &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p>Earth Power &middot; Fire Blast &middot; Flamethrower</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Earth Power<br><img src="docs/skills/primal-groudon/earth-power.webp" width="310" alt="Primal Groudon using Earth Power"></td><td>Fire Blast<br><img src="docs/skills/primal-groudon/fire-blast.webp" width="310" alt="Primal Groudon using Fire Blast"></td></tr>
@@ -109,7 +121,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/primal-kyogre/origin-pulse.webp" width="330" alt="Primal Kyogre using Origin Pulse"></td>
-<td valign="top"><strong>Primal Kyogre</strong><br>Origin Pulse &middot; <em>Unique</em>
+<td valign="top"><strong>Primal Kyogre</strong><br>Origin Pulse &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟦 Anime 🟩 Game</em>
 <p>Hydro Pump &middot; Blizzard &middot; Thunder</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Hydro Pump<br><img src="docs/skills/primal-kyogre/hydro-pump.webp" width="310" alt="Primal Kyogre using Hydro Pump"></td><td>Blizzard<br><img src="docs/skills/primal-kyogre/blizzard.webp" width="310" alt="Primal Kyogre using Blizzard"></td></tr>
@@ -118,7 +130,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/deoxys-normal/psycho-boost.webp" width="330" alt="Deoxys Normal using Psycho Boost"></td>
-<td valign="top"><strong>Deoxys Normal</strong><br>Psycho Boost &middot; <em>Signature</em>
+<td valign="top"><strong>Deoxys Normal</strong><br>Psycho Boost &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p>Shadow Ball &middot; Ice Beam &middot; Hyper Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Shadow Ball<br><img src="docs/skills/deoxys-normal/shadow-ball.webp" width="310" alt="Deoxys Normal using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/deoxys-normal/ice-beam.webp" width="310" alt="Deoxys Normal using Ice Beam"></td></tr>
@@ -127,7 +139,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/deoxys-attack/psycho-boost.webp" width="330" alt="Deoxys Attack using Psycho Boost"></td>
-<td valign="top"><strong>Deoxys Attack</strong><br>Psycho Boost &middot; <em>Signature</em>
+<td valign="top"><strong>Deoxys Attack</strong><br>Psycho Boost &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p>Shadow Ball &middot; Ice Beam &middot; Hyper Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Shadow Ball<br><img src="docs/skills/deoxys-attack/shadow-ball.webp" width="310" alt="Deoxys Attack using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/deoxys-attack/ice-beam.webp" width="310" alt="Deoxys Attack using Ice Beam"></td></tr>
@@ -136,7 +148,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/deoxys-defense/psycho-boost.webp" width="330" alt="Deoxys Defense using Psycho Boost"></td>
-<td valign="top"><strong>Deoxys Defense</strong><br>Psycho Boost &middot; <em>Signature</em>
+<td valign="top"><strong>Deoxys Defense</strong><br>Psycho Boost &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p>Shadow Ball &middot; Ice Beam &middot; Hyper Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Shadow Ball<br><img src="docs/skills/deoxys-defense/shadow-ball.webp" width="310" alt="Deoxys Defense using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/deoxys-defense/ice-beam.webp" width="310" alt="Deoxys Defense using Ice Beam"></td></tr>
@@ -145,7 +157,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/deoxys-speed/psycho-boost.webp" width="330" alt="Deoxys Speed using Psycho Boost"></td>
-<td valign="top"><strong>Deoxys Speed</strong><br>Psycho Boost &middot; <em>Signature</em>
+<td valign="top"><strong>Deoxys Speed</strong><br>Psycho Boost &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p>Shadow Ball &middot; Ice Beam &middot; Hyper Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Shadow Ball<br><img src="docs/skills/deoxys-speed/shadow-ball.webp" width="310" alt="Deoxys Speed using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/deoxys-speed/ice-beam.webp" width="310" alt="Deoxys Speed using Ice Beam"></td></tr>
@@ -154,7 +166,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/mega-latias/mist-ball.webp" width="330" alt="Mega Latias using Mist Ball"></td>
-<td valign="top"><strong>Mega Latias</strong><br>Mist Ball &middot; <em>Unique</em>
+<td valign="top"><strong>Mega Latias</strong><br>Mist Ball &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p>Dragon Pulse &middot; Ice Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (2)</summary><table>
 <tr><td>Dragon Pulse<br><img src="docs/skills/mega-latias/dragon-pulse.webp" width="310" alt="Mega Latias using Dragon Pulse"></td><td>Ice Beam<br><img src="docs/skills/mega-latias/ice-beam.webp" width="310" alt="Mega Latias using Ice Beam"></td></tr>
@@ -162,7 +174,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/mega-latios/luster-purge.webp" width="330" alt="Mega Latios using Luster Purge"></td>
-<td valign="top"><strong>Mega Latios</strong><br>Luster Purge &middot; <em>Unique</em>
+<td valign="top"><strong>Mega Latios</strong><br>Luster Purge &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p>Dragon Pulse &middot; Ice Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (2)</summary><table>
 <tr><td>Dragon Pulse<br><img src="docs/skills/mega-latios/dragon-pulse.webp" width="310" alt="Mega Latios using Dragon Pulse"></td><td>Ice Beam<br><img src="docs/skills/mega-latios/ice-beam.webp" width="310" alt="Mega Latios using Ice Beam"></td></tr>
@@ -176,7 +188,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 <tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
 <tr>
 <td valign="top"><img src="docs/skills/arceus/judgment.webp" width="330" alt="Arceus using Judgment"></td>
-<td valign="top"><strong>Arceus</strong><br>Judgment &middot; <em>Unique</em>
+<td valign="top"><strong>Arceus</strong><br>Judgment &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟦 Anime 🟩 Game</em>
 <p>Hyper Beam &middot; Blizzard &middot; Thunder</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Hyper Beam<br><img src="docs/skills/arceus/hyper-beam.webp" width="310" alt="Arceus using Hyper Beam"></td><td>Blizzard<br><img src="docs/skills/arceus/blizzard.webp" width="310" alt="Arceus using Blizzard"></td></tr>
@@ -185,7 +197,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/dialga/roar-of-time.webp" width="330" alt="Dialga using Roar of Time"></td>
-<td valign="top"><strong>Dialga</strong><br>Roar of Time &middot; <em>Unique</em>
+<td valign="top"><strong>Dialga</strong><br>Roar of Time &middot; <em> 🟨 Ultimate 🟪 Signature 🟦 Anime 🟩 Game ⬜ Shared</em>
 <p>Flash Cannon &middot; Dragon Pulse &middot; Aura Sphere</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Flash Cannon<br><img src="docs/skills/dialga/flash-cannon.webp" width="310" alt="Dialga using Flash Cannon"></td><td>Dragon Pulse<br><img src="docs/skills/dialga/dragon-pulse.webp" width="310" alt="Dialga using Dragon Pulse"></td></tr>
@@ -194,7 +206,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/dialga-origin/roar-of-time.webp" width="330" alt="Dialga Origin using Roar of Time"></td>
-<td valign="top"><strong>Dialga Origin</strong><br>Roar of Time &middot; <em>Unique</em>
+<td valign="top"><strong>Dialga Origin</strong><br>Roar of Time &middot; <em> 🟨 Ultimate 🟪 Signature 🟦 Anime 🟩 Game ⬜ Shared</em>
 <p>Flash Cannon &middot; Dragon Pulse &middot; Aura Sphere</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Flash Cannon<br><img src="docs/skills/dialga-origin/flash-cannon.webp" width="310" alt="Dialga Origin using Flash Cannon"></td><td>Dragon Pulse<br><img src="docs/skills/dialga-origin/dragon-pulse.webp" width="310" alt="Dialga Origin using Dragon Pulse"></td></tr>
@@ -203,25 +215,26 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/giratina/shadow-force.webp" width="330" alt="Giratina using Shadow Force"></td>
-<td valign="top"><strong>Giratina</strong><br>Shadow Force &middot; <em>Unique</em>
-<p>Shadow Ball &middot; Aura Sphere &middot; Dragon Pulse</p></td></tr>
-<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
-<tr><td>Shadow Ball<br><img src="docs/skills/giratina/shadow-ball.webp" width="310" alt="Giratina using Shadow Ball"></td><td>Aura Sphere<br><img src="docs/skills/giratina/aura-sphere.webp" width="310" alt="Giratina using Aura Sphere"></td></tr>
-<tr><td>Dragon Pulse<br><img src="docs/skills/giratina/dragon-pulse.webp" width="310" alt="Giratina using Dragon Pulse"></td></tr>
+<td valign="top"><strong>Giratina</strong><br>Shadow Force &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟦 Anime 🟩 Game</em>
+<p>Shadow Claw &middot; Dragon Pulse &middot; Earthquake &middot; Shadow Ball</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (4)</summary><table>
+<tr><td>Shadow Claw<br><img src="docs/skills/giratina/shadow-claw.webp" width="310" alt="Giratina using Shadow Claw"></td><td>Dragon Pulse<br><img src="docs/skills/giratina/dragon-pulse.webp" width="310" alt="Giratina using Dragon Pulse"></td></tr>
+<tr><td>Earthquake<br><img src="docs/skills/giratina/earthquake.webp" width="310" alt="Giratina using Earthquake"></td><td>Shadow Ball<br><img src="docs/skills/giratina/shadow-ball.webp" width="310" alt="Giratina using Shadow Ball"></td></tr>
 </table></details>
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/giratina-origin/shadow-force.webp" width="330" alt="Giratina Origin using Shadow Force"></td>
-<td valign="top"><strong>Giratina Origin</strong><br>Shadow Force &middot; <em>Unique</em>
-<p>Shadow Ball &middot; Aura Sphere &middot; Dragon Pulse</p></td></tr>
-<tr><td colspan="2"><details><summary>More moves (3)</summary><table>
-<tr><td>Shadow Ball<br><img src="docs/skills/giratina-origin/shadow-ball.webp" width="310" alt="Giratina Origin using Shadow Ball"></td><td>Aura Sphere<br><img src="docs/skills/giratina-origin/aura-sphere.webp" width="310" alt="Giratina Origin using Aura Sphere"></td></tr>
+<td valign="top"><strong>Giratina Origin</strong><br>Shadow Force &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟦 Anime 🟩 Game</em>
+<p>Phantom Force &middot; Shadow Sneak &middot; Aura Sphere &middot; Shadow Ball &middot; Dragon Pulse</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (5)</summary><table>
+<tr><td>Phantom Force<br><img src="docs/skills/giratina-origin/phantom-force.webp" width="310" alt="Giratina Origin using Phantom Force"></td><td>Shadow Sneak<br><img src="docs/skills/giratina-origin/shadow-sneak.webp" width="310" alt="Giratina Origin using Shadow Sneak"></td></tr>
+<tr><td>Aura Sphere<br><img src="docs/skills/giratina-origin/aura-sphere.webp" width="310" alt="Giratina Origin using Aura Sphere"></td><td>Shadow Ball<br><img src="docs/skills/giratina-origin/shadow-ball.webp" width="310" alt="Giratina Origin using Shadow Ball"></td></tr>
 <tr><td>Dragon Pulse<br><img src="docs/skills/giratina-origin/dragon-pulse.webp" width="310" alt="Giratina Origin using Dragon Pulse"></td></tr>
 </table></details>
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/palkia/spacial-rend.webp" width="330" alt="Palkia using Spacial Rend"></td>
-<td valign="top"><strong>Palkia</strong><br>Spacial Rend &middot; <em>Unique</em>
+<td valign="top"><strong>Palkia</strong><br>Spacial Rend &middot; <em> 🟨 Ultimate 🟪 Signature 🟦 Anime 🟩 Game ⬜ Shared</em>
 <p>Hydro Pump &middot; Aura Sphere &middot; Dragon Pulse</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Hydro Pump<br><img src="docs/skills/palkia/hydro-pump.webp" width="310" alt="Palkia using Hydro Pump"></td><td>Aura Sphere<br><img src="docs/skills/palkia/aura-sphere.webp" width="310" alt="Palkia using Aura Sphere"></td></tr>
@@ -230,7 +243,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/palkia-origin/spacial-rend.webp" width="330" alt="Palkia Origin using Spacial Rend"></td>
-<td valign="top"><strong>Palkia Origin</strong><br>Spacial Rend &middot; <em>Unique</em>
+<td valign="top"><strong>Palkia Origin</strong><br>Spacial Rend &middot; <em> 🟨 Ultimate 🟪 Signature 🟦 Anime 🟩 Game ⬜ Shared</em>
 <p>Hydro Pump &middot; Aura Sphere &middot; Dragon Pulse</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Hydro Pump<br><img src="docs/skills/palkia-origin/hydro-pump.webp" width="310" alt="Palkia Origin using Hydro Pump"></td><td>Aura Sphere<br><img src="docs/skills/palkia-origin/aura-sphere.webp" width="310" alt="Palkia Origin using Aura Sphere"></td></tr>
@@ -239,7 +252,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/regigigas/crush-grip.webp" width="330" alt="Regigigas using Crush Grip"></td>
-<td valign="top"><strong>Regigigas</strong><br>Crush Grip &middot; <em>Unique</em>
+<td valign="top"><strong>Regigigas</strong><br>Crush Grip &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟦 Anime 🟩 Game</em>
 <p>Giga Impact &middot; Hammer Arm &middot; Heavy Slam &middot; Hyper Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (4)</summary><table>
 <tr><td>Giga Impact<br><img src="docs/skills/regigigas/giga-impact.webp" width="310" alt="Regigigas using Giga Impact"></td><td>Hammer Arm<br><img src="docs/skills/regigigas/hammer-arm.webp" width="310" alt="Regigigas using Hammer Arm"></td></tr>
@@ -248,7 +261,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/mega-heatran/magma-storm.webp" width="330" alt="Mega Heatran using Magma Storm"></td>
-<td valign="top"><strong>Mega Heatran</strong><br>Magma Storm &middot; <em>Unique</em>
+<td valign="top"><strong>Mega Heatran</strong><br>Magma Storm &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p>Earth Power &middot; Flash Cannon &middot; Flamethrower</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Earth Power<br><img src="docs/skills/mega-heatran/earth-power.webp" width="310" alt="Mega Heatran using Earth Power"></td><td>Flash Cannon<br><img src="docs/skills/mega-heatran/flash-cannon.webp" width="310" alt="Mega Heatran using Flash Cannon"></td></tr>
@@ -263,7 +276,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 <tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
 <tr>
 <td valign="top"><img src="docs/skills/reshiram/blue-flare.webp" width="330" alt="Reshiram using Blue Flare"></td>
-<td valign="top"><strong>Reshiram</strong><br>Blue Flare &middot; <em>Unique</em>
+<td valign="top"><strong>Reshiram</strong><br>Blue Flare &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p><strong>Fusion Flare</strong> &middot; Dragon Pulse &middot; Flamethrower</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td><strong>Fusion Flare</strong><br><img src="docs/skills/reshiram/fusion-flare.webp" width="310" alt="Reshiram using Fusion Flare"></td><td>Dragon Pulse<br><img src="docs/skills/reshiram/dragon-pulse.webp" width="310" alt="Reshiram using Dragon Pulse"></td></tr>
@@ -272,7 +285,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/zekrom/bolt-strike.webp" width="330" alt="Zekrom using Bolt Strike"></td>
-<td valign="top"><strong>Zekrom</strong><br>Bolt Strike &middot; <em>Unique</em>
+<td valign="top"><strong>Zekrom</strong><br>Bolt Strike &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p><strong>Fusion Bolt</strong> &middot; Thunder &middot; Thunderbolt</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td><strong>Fusion Bolt</strong><br><img src="docs/skills/zekrom/fusion-bolt.webp" width="310" alt="Zekrom using Fusion Bolt"></td><td>Thunder<br><img src="docs/skills/zekrom/thunder.webp" width="310" alt="Zekrom using Thunder"></td></tr>
@@ -281,7 +294,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/kyurem/glaciate.webp" width="330" alt="Kyurem using Glaciate"></td>
-<td valign="top"><strong>Kyurem</strong><br>Glaciate &middot; <em>Unique</em>
+<td valign="top"><strong>Kyurem</strong><br>Glaciate &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p>Ice Beam &middot; Blizzard &middot; Dragon Pulse</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Ice Beam<br><img src="docs/skills/kyurem/ice-beam.webp" width="310" alt="Kyurem using Ice Beam"></td><td>Blizzard<br><img src="docs/skills/kyurem/blizzard.webp" width="310" alt="Kyurem using Blizzard"></td></tr>
@@ -290,7 +303,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/kyurem-white/ice-burn.webp" width="330" alt="Kyurem White using Ice Burn"></td>
-<td valign="top"><strong>Kyurem White</strong><br>Ice Burn &middot; <em>Unique</em>
+<td valign="top"><strong>Kyurem White</strong><br>Ice Burn &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p><strong>Ice Burn (Anime)</strong> &middot; <strong>Fusion Flare</strong> &middot; Ice Beam &middot; Blizzard &middot; Dragon Pulse</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (5)</summary><table>
 <tr><td><strong>Ice Burn (Anime)</strong><br><img src="docs/skills/kyurem-white/ice-burn-anime.webp" width="310" alt="Kyurem White using Ice Burn (Anime)"></td><td><strong>Fusion Flare</strong><br><img src="docs/skills/kyurem-white/fusion-flare.webp" width="310" alt="Kyurem White using Fusion Flare"></td></tr>
@@ -300,7 +313,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/kyurem-black/freeze-shock.webp" width="330" alt="Kyurem Black using Freeze Shock"></td>
-<td valign="top"><strong>Kyurem Black</strong><br>Freeze Shock &middot; <em>Unique</em>
+<td valign="top"><strong>Kyurem Black</strong><br>Freeze Shock &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p><strong>Freeze Shock (Anime)</strong> &middot; <strong>Fusion Bolt</strong> &middot; Ice Beam &middot; Blizzard &middot; Dragon Pulse</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (5)</summary><table>
 <tr><td><strong>Freeze Shock (Anime)</strong><br><img src="docs/skills/kyurem-black/freeze-shock-anime.webp" width="310" alt="Kyurem Black using Freeze Shock (Anime)"></td><td><strong>Fusion Bolt</strong><br><img src="docs/skills/kyurem-black/fusion-bolt.webp" width="310" alt="Kyurem Black using Fusion Bolt"></td></tr>
@@ -316,7 +329,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 <tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
 <tr>
 <td valign="top"><img src="docs/skills/xerneas/geomancy.webp" width="330" alt="Xerneas using Geomancy"></td>
-<td valign="top"><strong>Xerneas</strong><br>Geomancy &middot; <em>Unique</em>
+<td valign="top"><strong>Xerneas</strong><br>Geomancy &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p>Moonblast &middot; Thunderbolt &middot; Aurora Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td>Moonblast<br><img src="docs/skills/xerneas/moonblast.webp" width="310" alt="Xerneas using Moonblast"></td><td>Thunderbolt<br><img src="docs/skills/xerneas/thunderbolt.webp" width="310" alt="Xerneas using Thunderbolt"></td></tr>
@@ -325,7 +338,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/yveltal/oblivion-wing.webp" width="330" alt="Yveltal using Oblivion Wing"></td>
-<td valign="top"><strong>Yveltal</strong><br>Oblivion Wing &middot; <em>Unique</em>
+<td valign="top"><strong>Yveltal</strong><br>Oblivion Wing &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p>Shadow Ball &middot; Hyper Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (2)</summary><table>
 <tr><td>Shadow Ball<br><img src="docs/skills/yveltal/shadow-ball.webp" width="310" alt="Yveltal using Shadow Ball"></td><td>Hyper Beam<br><img src="docs/skills/yveltal/hyper-beam.webp" width="310" alt="Yveltal using Hyper Beam"></td></tr>
@@ -333,15 +346,16 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/hoopa-unbound/hyperspace-fury.webp" width="330" alt="Hoopa Unbound using Hyperspace Fury"></td>
-<td valign="top"><strong>Hoopa Unbound</strong><br>Hyperspace Fury &middot; <em>Unique</em>
-<p>Shadow Ball &middot; Thunderbolt</p></td></tr>
-<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<td valign="top"><strong>Hoopa Unbound</strong><br>Hyperspace Fury &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
+<p>Phantom Force &middot; Dark Pulse &middot; Shadow Ball &middot; Thunderbolt</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (4)</summary><table>
+<tr><td>Phantom Force<br><img src="docs/skills/hoopa-unbound/phantom-force.webp" width="310" alt="Hoopa Unbound using Phantom Force"></td><td>Dark Pulse<br><img src="docs/skills/hoopa-unbound/dark-pulse.webp" width="310" alt="Hoopa Unbound using Dark Pulse"></td></tr>
 <tr><td>Shadow Ball<br><img src="docs/skills/hoopa-unbound/shadow-ball.webp" width="310" alt="Hoopa Unbound using Shadow Ball"></td><td>Thunderbolt<br><img src="docs/skills/hoopa-unbound/thunderbolt.webp" width="310" alt="Hoopa Unbound using Thunderbolt"></td></tr>
 </table></details>
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/zygarde-complete/core-enforcer.webp" width="330" alt="Zygarde Complete using Core Enforcer"></td>
-<td valign="top"><strong>Zygarde Complete</strong><br>Core Enforcer &middot; <em>Unique</em>
+<td valign="top"><strong>Zygarde Complete</strong><br>Core Enforcer &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p><strong>Thousand Arrows</strong> &middot; <strong>Thousand Waves</strong> &middot; <strong>Land’s Wrath</strong> &middot; Dragon Pulse &middot; Hyper Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (5)</summary><table>
 <tr><td><strong>Thousand Arrows</strong><br><img src="docs/skills/zygarde-complete/thousand-arrows.webp" width="310" alt="Zygarde Complete using Thousand Arrows"></td><td><strong>Thousand Waves</strong><br><img src="docs/skills/zygarde-complete/thousand-waves.webp" width="310" alt="Zygarde Complete using Thousand Waves"></td></tr>
@@ -351,7 +365,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/mega-zygarde-complete/nihil-light.webp" width="330" alt="Mega Zygarde Complete using Nihil Light"></td>
-<td valign="top"><strong>Mega Zygarde Complete</strong><br>Nihil Light &middot; <em>Unique</em>
+<td valign="top"><strong>Mega Zygarde Complete</strong><br>Nihil Light &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p><strong>Thousand Arrows</strong> &middot; <strong>Thousand Waves</strong> &middot; <strong>Land’s Wrath</strong> &middot; Dragon Pulse &middot; Hyper Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (5)</summary><table>
 <tr><td><strong>Thousand Arrows</strong><br><img src="docs/skills/mega-zygarde-complete/thousand-arrows.webp" width="310" alt="Mega Zygarde Complete using Thousand Arrows"></td><td><strong>Thousand Waves</strong><br><img src="docs/skills/mega-zygarde-complete/thousand-waves.webp" width="310" alt="Mega Zygarde Complete using Thousand Waves"></td></tr>
@@ -367,7 +381,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 <tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
 <tr>
 <td valign="top"><img src="docs/skills/lunala/moongeist-beam.webp" width="330" alt="Lunala using Moongeist Beam"></td>
-<td valign="top"><strong>Lunala</strong><br>Moongeist Beam &middot; <em>Signature</em>
+<td valign="top"><strong>Lunala</strong><br>Moongeist Beam &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p>Shadow Ball &middot; Ice Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (2)</summary><table>
 <tr><td>Shadow Ball<br><img src="docs/skills/lunala/shadow-ball.webp" width="310" alt="Lunala using Shadow Ball"></td><td>Ice Beam<br><img src="docs/skills/lunala/ice-beam.webp" width="310" alt="Lunala using Ice Beam"></td></tr>
@@ -375,7 +389,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/solgaleo/sunsteel-strike.webp" width="330" alt="Solgaleo using Sunsteel Strike"></td>
-<td valign="top"><strong>Solgaleo</strong><br>Sunsteel Strike &middot; <em>Signature</em>
+<td valign="top"><strong>Solgaleo</strong><br>Sunsteel Strike &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p>Flash Cannon &middot; Flamethrower</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (2)</summary><table>
 <tr><td>Flash Cannon<br><img src="docs/skills/solgaleo/flash-cannon.webp" width="310" alt="Solgaleo using Flash Cannon"></td><td>Flamethrower<br><img src="docs/skills/solgaleo/flamethrower.webp" width="310" alt="Solgaleo using Flamethrower"></td></tr>
@@ -383,7 +397,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/necrozma-normal/prismatic-laser.webp" width="330" alt="Necrozma Normal using Prismatic Laser"></td>
-<td valign="top"><strong>Necrozma Normal</strong><br>Prismatic Laser &middot; <em>Unique</em>
+<td valign="top"><strong>Necrozma Normal</strong><br>Prismatic Laser &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p><strong>Photon Geyser</strong> &middot; Flash Cannon &middot; Dragon Pulse</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td><strong>Photon Geyser</strong><br><img src="docs/skills/necrozma-normal/photon-geyser.webp" width="310" alt="Necrozma Normal using Photon Geyser"></td><td>Flash Cannon<br><img src="docs/skills/necrozma-normal/flash-cannon.webp" width="310" alt="Necrozma Normal using Flash Cannon"></td></tr>
@@ -392,7 +406,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/necrozma-dawn/moongeist-beam.webp" width="330" alt="Necrozma Dawn using Moongeist Beam"></td>
-<td valign="top"><strong>Necrozma Dawn</strong><br>Moongeist Beam &middot; <em>Signature</em>
+<td valign="top"><strong>Necrozma Dawn</strong><br>Moongeist Beam &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p><strong>Photon Geyser</strong> &middot; <strong>Prismatic Laser</strong> &middot; Flash Cannon &middot; Dragon Pulse</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (4)</summary><table>
 <tr><td><strong>Photon Geyser</strong><br><img src="docs/skills/necrozma-dawn/photon-geyser.webp" width="310" alt="Necrozma Dawn using Photon Geyser"></td><td><strong>Prismatic Laser</strong><br><img src="docs/skills/necrozma-dawn/prismatic-laser.webp" width="310" alt="Necrozma Dawn using Prismatic Laser"></td></tr>
@@ -401,7 +415,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/necrozma-dusk/sunsteel-strike.webp" width="330" alt="Necrozma Dusk using Sunsteel Strike"></td>
-<td valign="top"><strong>Necrozma Dusk</strong><br>Sunsteel Strike &middot; <em>Signature</em>
+<td valign="top"><strong>Necrozma Dusk</strong><br>Sunsteel Strike &middot; <em> 🟨 Ultimate 🟪 Signature 🟩 Game ⬜ Shared</em>
 <p><strong>Photon Geyser</strong> &middot; <strong>Prismatic Laser</strong> &middot; Flash Cannon &middot; Dragon Pulse</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (4)</summary><table>
 <tr><td><strong>Photon Geyser</strong><br><img src="docs/skills/necrozma-dusk/photon-geyser.webp" width="310" alt="Necrozma Dusk using Photon Geyser"></td><td><strong>Prismatic Laser</strong><br><img src="docs/skills/necrozma-dusk/prismatic-laser.webp" width="310" alt="Necrozma Dusk using Prismatic Laser"></td></tr>
@@ -410,7 +424,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/necrozma-ultra/light-that-burns-the-sky.webp" width="330" alt="Necrozma Ultra using Light That Burns the Sky"></td>
-<td valign="top"><strong>Necrozma Ultra</strong><br>Light That Burns the Sky &middot; <em>Unique</em>
+<td valign="top"><strong>Necrozma Ultra</strong><br>Light That Burns the Sky &middot; <em> 🟨 Ultimate 🟪 Signature</em>
 <p><strong>Photon Geyser</strong> &middot; <strong>Prismatic Laser</strong> &middot; Flash Cannon &middot; Dragon Pulse</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (4)</summary><table>
 <tr><td><strong>Photon Geyser</strong><br><img src="docs/skills/necrozma-ultra/photon-geyser.webp" width="310" alt="Necrozma Ultra using Photon Geyser"></td><td><strong>Prismatic Laser</strong><br><img src="docs/skills/necrozma-ultra/prismatic-laser.webp" width="310" alt="Necrozma Ultra using Prismatic Laser"></td></tr>
@@ -425,7 +439,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 <tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
 <tr>
 <td valign="top"><img src="docs/skills/eternatus/dynamax-cannon.webp" width="330" alt="Eternatus using Dynamax Cannon"></td>
-<td valign="top"><strong>Eternatus</strong><br>Dynamax Cannon &middot; <em>Unique</em>
+<td valign="top"><strong>Eternatus</strong><br>Dynamax Cannon &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p><strong>Eternabeam</strong> &middot; Dragon Pulse &middot; Flamethrower</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td><strong>Eternabeam</strong><br><img src="docs/skills/eternatus/eternabeam.webp" width="310" alt="Eternatus using Eternabeam"></td><td>Dragon Pulse<br><img src="docs/skills/eternatus/dragon-pulse.webp" width="310" alt="Eternatus using Dragon Pulse"></td></tr>
@@ -434,7 +448,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/eternatus-eternamax/eternabeam.webp" width="330" alt="Eternatus Eternamax using Eternabeam"></td>
-<td valign="top"><strong>Eternatus Eternamax</strong><br>Eternabeam &middot; <em>Unique</em>
+<td valign="top"><strong>Eternatus Eternamax</strong><br>Eternabeam &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p><strong>Dynamax Cannon</strong> &middot; Dragon Pulse &middot; Flamethrower</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (3)</summary><table>
 <tr><td><strong>Dynamax Cannon</strong><br><img src="docs/skills/eternatus-eternamax/dynamax-cannon.webp" width="310" alt="Eternatus Eternamax using Dynamax Cannon"></td><td>Dragon Pulse<br><img src="docs/skills/eternatus-eternamax/dragon-pulse.webp" width="310" alt="Eternatus Eternamax using Dragon Pulse"></td></tr>
@@ -443,33 +457,41 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/zacian-crowned/behemoth-blade.webp" width="330" alt="Zacian Crowned using Behemoth Blade"></td>
-<td valign="top"><strong>Zacian Crowned</strong><br>Behemoth Blade &middot; <em>Unique</em>
-<p>Flash Cannon &middot; Hyper Beam</p></td></tr>
-<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
-<tr><td>Flash Cannon<br><img src="docs/skills/zacian-crowned/flash-cannon.webp" width="310" alt="Zacian Crowned using Flash Cannon"></td><td>Hyper Beam<br><img src="docs/skills/zacian-crowned/hyper-beam.webp" width="310" alt="Zacian Crowned using Hyper Beam"></td></tr>
+<td valign="top"><strong>Zacian Crowned</strong><br>Behemoth Blade &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive</em>
+<p>Sacred Sword &middot; Play Rough &middot; Close Combat &middot; Flash Cannon &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (5)</summary><table>
+<tr><td>Sacred Sword<br><img src="docs/skills/zacian-crowned/sacred-sword.webp" width="310" alt="Zacian Crowned using Sacred Sword"></td><td>Play Rough<br><img src="docs/skills/zacian-crowned/play-rough.webp" width="310" alt="Zacian Crowned using Play Rough"></td></tr>
+<tr><td>Close Combat<br><img src="docs/skills/zacian-crowned/close-combat.webp" width="310" alt="Zacian Crowned using Close Combat"></td><td>Flash Cannon<br><img src="docs/skills/zacian-crowned/flash-cannon.webp" width="310" alt="Zacian Crowned using Flash Cannon"></td></tr>
+<tr><td>Hyper Beam<br><img src="docs/skills/zacian-crowned/hyper-beam.webp" width="310" alt="Zacian Crowned using Hyper Beam"></td></tr>
 </table></details>
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/zamazenta-crowned/behemoth-bash.webp" width="330" alt="Zamazenta Crowned using Behemoth Bash"></td>
-<td valign="top"><strong>Zamazenta Crowned</strong><br>Behemoth Bash &middot; <em>Unique</em>
-<p>Flash Cannon &middot; Hyper Beam</p></td></tr>
-<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<td valign="top"><strong>Zamazenta Crowned</strong><br>Behemoth Bash &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive</em>
+<p>Wide Guard &middot; Metal Burst &middot; Body Press &middot; Close Combat &middot; Flash Cannon &middot; Hyper Beam</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (6)</summary><table>
+<tr><td>Wide Guard<br><img src="docs/skills/zamazenta-crowned/wide-guard.webp" width="310" alt="Zamazenta Crowned using Wide Guard"></td><td>Metal Burst<br><img src="docs/skills/zamazenta-crowned/metal-burst.webp" width="310" alt="Zamazenta Crowned using Metal Burst"></td></tr>
+<tr><td>Body Press<br><img src="docs/skills/zamazenta-crowned/body-press.webp" width="310" alt="Zamazenta Crowned using Body Press"></td><td>Close Combat<br><img src="docs/skills/zamazenta-crowned/close-combat.webp" width="310" alt="Zamazenta Crowned using Close Combat"></td></tr>
 <tr><td>Flash Cannon<br><img src="docs/skills/zamazenta-crowned/flash-cannon.webp" width="310" alt="Zamazenta Crowned using Flash Cannon"></td><td>Hyper Beam<br><img src="docs/skills/zamazenta-crowned/hyper-beam.webp" width="310" alt="Zamazenta Crowned using Hyper Beam"></td></tr>
 </table></details>
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/calyrex-ice-rider/glacial-lance.webp" width="330" alt="Calyrex Ice Rider using Glacial Lance"></td>
-<td valign="top"><strong>Calyrex Ice Rider</strong><br>Glacial Lance &middot; <em>Unique</em>
-<p>Ice Beam &middot; Blizzard</p></td></tr>
-<tr><td colspan="2"><details><summary>More moves (2)</summary><table>
+<td valign="top"><strong>Calyrex Ice Rider</strong><br>Glacial Lance &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
+<p>High Horsepower &middot; Stomp &middot; Heavy Slam &middot; Close Combat &middot; Ice Beam &middot; Blizzard</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (6)</summary><table>
+<tr><td>High Horsepower<br><img src="docs/skills/calyrex-ice-rider/high-horsepower.webp" width="310" alt="Calyrex Ice Rider using High Horsepower"></td><td>Stomp<br><img src="docs/skills/calyrex-ice-rider/stomp.webp" width="310" alt="Calyrex Ice Rider using Stomp"></td></tr>
+<tr><td>Heavy Slam<br><img src="docs/skills/calyrex-ice-rider/heavy-slam.webp" width="310" alt="Calyrex Ice Rider using Heavy Slam"></td><td>Close Combat<br><img src="docs/skills/calyrex-ice-rider/close-combat.webp" width="310" alt="Calyrex Ice Rider using Close Combat"></td></tr>
 <tr><td>Ice Beam<br><img src="docs/skills/calyrex-ice-rider/ice-beam.webp" width="310" alt="Calyrex Ice Rider using Ice Beam"></td><td>Blizzard<br><img src="docs/skills/calyrex-ice-rider/blizzard.webp" width="310" alt="Calyrex Ice Rider using Blizzard"></td></tr>
 </table></details>
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/calyrex-shadow-rider/astral-barrage.webp" width="330" alt="Calyrex Shadow Rider using Astral Barrage"></td>
-<td valign="top"><strong>Calyrex Shadow Rider</strong><br>Astral Barrage &middot; <em>Unique</em>
-<p>Shadow Ball</p></td></tr>
-<tr><td colspan="2"><details><summary>More moves (1)</summary><table>
+<td valign="top"><strong>Calyrex Shadow Rider</strong><br>Astral Barrage &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
+<p>Psychic &middot; Expanding Force &middot; Dark Pulse &middot; Phantom Force &middot; Shadow Ball</p></td></tr>
+<tr><td colspan="2"><details><summary>More moves (5)</summary><table>
+<tr><td>Psychic<br><img src="docs/skills/calyrex-shadow-rider/psychic.webp" width="310" alt="Calyrex Shadow Rider using Psychic"></td><td>Expanding Force<br><img src="docs/skills/calyrex-shadow-rider/expanding-force.webp" width="310" alt="Calyrex Shadow Rider using Expanding Force"></td></tr>
+<tr><td>Dark Pulse<br><img src="docs/skills/calyrex-shadow-rider/dark-pulse.webp" width="310" alt="Calyrex Shadow Rider using Dark Pulse"></td><td>Phantom Force<br><img src="docs/skills/calyrex-shadow-rider/phantom-force.webp" width="310" alt="Calyrex Shadow Rider using Phantom Force"></td></tr>
 <tr><td>Shadow Ball<br><img src="docs/skills/calyrex-shadow-rider/shadow-ball.webp" width="310" alt="Calyrex Shadow Rider using Shadow Ball"></td></tr>
 </table></details>
 </td></tr>
@@ -481,7 +503,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 <tr><th>Ultimate preview</th><th>Pet and moves</th></tr>
 <tr>
 <td valign="top"><img src="docs/skills/koraidon/collision-course.webp" width="330" alt="Koraidon using Collision Course"></td>
-<td valign="top"><strong>Koraidon</strong><br>Collision Course &middot; <em>Unique</em>
+<td valign="top"><strong>Koraidon</strong><br>Collision Course &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p>Flamethrower &middot; Tera Blast</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (2)</summary><table>
 <tr><td>Flamethrower<br><img src="docs/skills/koraidon/flamethrower.webp" width="310" alt="Koraidon using Flamethrower"></td><td>Tera Blast<br><img src="docs/skills/koraidon/tera-blast.webp" width="310" alt="Koraidon using Tera Blast"></td></tr>
@@ -489,7 +511,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/miraidon/electro-drift.webp" width="330" alt="Miraidon using Electro Drift"></td>
-<td valign="top"><strong>Miraidon</strong><br>Electro Drift &middot; <em>Unique</em>
+<td valign="top"><strong>Miraidon</strong><br>Electro Drift &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p>Thunderbolt &middot; Dragon Pulse</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (2)</summary><table>
 <tr><td>Thunderbolt<br><img src="docs/skills/miraidon/thunderbolt.webp" width="310" alt="Miraidon using Thunderbolt"></td><td>Dragon Pulse<br><img src="docs/skills/miraidon/dragon-pulse.webp" width="310" alt="Miraidon using Dragon Pulse"></td></tr>
@@ -497,7 +519,7 @@ Open **Skills**, select a form and search by move, type or tag. Use **Preview** 
 </td></tr>
 <tr>
 <td valign="top"><img src="docs/skills/terapagos-stellar/tera-starstorm.webp" width="330" alt="Terapagos Stellar using Tera Starstorm"></td>
-<td valign="top"><strong>Terapagos Stellar</strong><br>Tera Starstorm &middot; <em>Unique</em>
+<td valign="top"><strong>Terapagos Stellar</strong><br>Tera Starstorm &middot; <em> 🟨 Ultimate 🟪 Signature 🟥 Exclusive 🟩 Game</em>
 <p>Ice Beam &middot; Hyper Beam</p></td></tr>
 <tr><td colspan="2"><details><summary>More moves (2)</summary><table>
 <tr><td>Ice Beam<br><img src="docs/skills/terapagos-stellar/ice-beam.webp" width="310" alt="Terapagos Stellar using Ice Beam"></td><td>Hyper Beam<br><img src="docs/skills/terapagos-stellar/hyper-beam.webp" width="310" alt="Terapagos Stellar using Hyper Beam"></td></tr>

@@ -5,8 +5,8 @@ import {clashLight} from './clash-light'
 import {lerp,stroke,ring} from './free-skills'
 
 type Side=0|1
-type Link={owner:string;from:Position;start:number;caster:string;moveIndex:number}
-export type Recoil={from:Position;start:number;force:number}
+type Link={kind?:string;owner:string;from:Position;start:number;caster:string;moveIndex:number}
+export type Recoil={kind?:string;from:Position;start:number;force:number}
 // Signed distance to the line through the live contact, perpendicular to the shot axis.
 export function supportSide(p:Position,hub:Position,left:Position,right:Position,width:number,camera?:{actor:(p:Position)=>Point}):Side|undefined{
   const screen=(v:Position)=>{
@@ -31,7 +31,7 @@ export class TeamClash{
   private readonly anchors:[Link,Link]
   point:Position
   constructor(readonly origin:Position,pair:[Spell,Spell],readonly kind:string,readonly start:number,private random:()=>number){
-    const link=(s:Spell)=>({owner:s.owner,from:s.from,start:start-400,caster:s.caster!,moveIndex:s.moveIndex!})
+    const link=(s:Spell)=>({kind:s.kind,owner:s.owner,from:s.from,start:start-400,caster:s.caster!,moveIndex:s.moveIndex!})
     this.anchors=[link(pair[0]),link(pair[1])]
     this.teams=[[this.anchors[0]],[this.anchors[1]]]
     this.finish=start+1850+random()*1250
@@ -43,7 +43,7 @@ export class TeamClash{
     const n=this.teams[0].length-this.teams[1].length
     return n===0?undefined:n>0?0:1
   }
-  tick(now:number,dt:number,actors:Map<string,SocialActor>,suspended:Set<string>,select:(actor:SocialActor)=>{form:string;index:number;support?:boolean},width=640,camera?:{actor:(p:Position)=>Point}){
+  tick(now:number,dt:number,actors:Map<string,SocialActor>,suspended:Set<string>,select:(actor:SocialActor)=>{form:string;index:number;kind?:string;support?:boolean},width=640,camera?:{actor:(p:Position)=>Point}){
     for(const side of [0,1] as const)this.teams[side]=this.teams[side].filter(m=>actors.has(m.owner)&&!suspended.has(m.owner))
     if(this.anchors.some((m,i)=>this.teams[i][0]!==m)){
       this.teams=[[],[]]
@@ -76,7 +76,7 @@ export class TeamClash{
         a.dueling=false
         if(!move.support){
           const from={x:a.x,y:a.y,z:a.z}
-          this.teams[side].push({owner:a.id,from,start:now,caster:move.form,moveIndex:move.index})
+          this.teams[side].push({kind:move.kind,owner:a.id,from,start:now,caster:move.form,moveIndex:move.index})
           a.target=this.teams[1-side][0].owner
           a.facing=Math.atan2(this.point.y-a.y,this.point.x-a.x)
           a.next=this.finish+1000+this.random()*2500

@@ -1,9 +1,9 @@
 import {TeamClash,type Recoil} from './team-clash'
 import {personality} from './world-touch'
 export type Position={x:number;y:number;z:number}
-export type SocialActor=Position&{dueling?:boolean;casts?:number;id:string;name:string;radius:number;state:'roam'|'greet'|'play'|'charge'|'recover';until:number;next:number;target?:string;reaction:number;facing:number}
-export type Spell=Position&{aim?:string;staged?:boolean;power?:number;strength?:number;moveIndex?:number;caster?:string;id:number;owner:string;kind:string;pattern?:'orb'|'bolt'|'wave';from:Position;to:Position;age:number;duration:number;radius:number}
-export type WorldBurst=Position&{owner?:string;staged?:boolean;collision?:[Spell,Spell];moveIndex?:number;caster?:string;kind:string;age:number}
+export type SocialActor=Position&{guardUntil?:number;portalUntil?:number;counter?:boolean;dueling?:boolean;casts?:number;id:string;name:string;radius:number;state:'roam'|'greet'|'play'|'charge'|'recover';until:number;next:number;target?:string;reaction:number;facing:number}
+export type Spell=Position&{redirected?:boolean;aim?:string;staged?:boolean;power?:number;strength?:number;moveIndex?:number;caster?:string;id:number;owner:string;kind:string;pattern?:'orb'|'bolt'|'wave';from:Position;to:Position;age:number;duration:number;radius:number}
+export type WorldBurst=Position&{redirected?:boolean;owner?:string;staged?:boolean;collision?:[Spell,Spell];moveIndex?:number;caster?:string;kind:string;age:number}
 const distance=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 export const WORLD_COLORS:Record<string,string>={water:'#8feeff',fire:'#ff9b63',wind:'#a4ffd5',psychic:'#dfafff',light:'#fff3a4',electric:'#aff8ff',ice:'#b4dcff',leaf:'#b0f29a',shadow:'#b996ed',steam:'#c0d9dc',merge:'#fff8de',burst:'#ffe4c6'}
 function segmentDistance(point:Position,a:Position,b:Position):number{
@@ -33,7 +33,8 @@ export function spellsMeet(a:Spell,b:Spell,oldA:Position,oldB:Position):boolean 
 }
 /** Independent cooldowns and physical effects, shared by Arena and desktop. */
 export class SocialWorld {
- resolveMove?:(actor:SocialActor)=>{flight?:number;form:string;index:number;kind?:string;support:boolean;self:boolean;recharge:boolean;strength:number;power?:number}
+ canCounter?:(actor:SocialActor)=>boolean
+ resolveMove?:(actor:SocialActor)=>{name?:string;flight?:number;form:string;index:number;kind?:string;support:boolean;self:boolean;recharge:boolean;strength:number;power?:number}
  clock=0
  actors=new Map<string,SocialActor>()
  suspended=new Set<string>()
@@ -61,7 +62,7 @@ export class SocialWorld {
    for(const m of losers){
      const a=this.actors.get(m.owner)!
      a.reaction=1;a.until=this.clock+1180;a.next=a.until+600
-     this.recoils.set(m.owner,{from:b.point,start:this.clock,force:38+Math.min(3,winners.length-losers.length)*13})
+     this.recoils.set(m.owner,{kind:winners[0].kind,from:b.point,start:this.clock,force:38+Math.min(3,winners.length-losers.length)*13})
      this.bursts.push({...m.from,kind:'burst',age:0})
    }
  }
@@ -84,6 +85,8 @@ export class SocialWorld {
   const moveIndex=selected?.index??a.casts??0,caster=selected?.form??a.name
   a.casts=(a.casts??0)+1
   if(selected?.recharge)a.until+=1200
+  if(selected?.name==='Wide Guard')a.guardUntil=this.clock+4500
+  if(caster==='hoopa-unbound'&&selected?.name==='Hyperspace Fury')a.portalUntil=this.clock+3800
   if(selected?.support){
     this.bursts.push({...(selected.self?from:to),moveIndex,caster,kind:element,age:0})
     return
@@ -103,7 +106,7 @@ export class SocialWorld {
   for(const a of this.actors.values()){
    a.reaction=Math.max(0,a.reaction-dt/1500)
    if(this.suspended.has(a.id))continue
-   if(a.state==='charge'&&this.clock>=a.until){if(a.target&&this.actors.has(a.target))this.cast(a.id,a.target);else {a.state='roam';a.target=undefined}}
+   if(a.state==='charge'&&this.clock>=a.until){if(a.target&&this.actors.has(a.target))this.cast(a.id,a.target);else {a.state='roam';a.target=undefined;a.counter=false}}
    else if(a.state!=='roam'&&this.clock>=a.until)a.state='roam'
    if(this.suspended.has(a.id)||a.state!=='roam'||this.clock<a.next)continue
    if(this.contest)continue
@@ -152,17 +155,37 @@ export class SocialWorld {
      }
    }
   }
+  const reflected:Spell[]=[]
   for(const s of this.spells){if(removed.has(s.id))continue;const old=previous.get(s.id)!
    for(const a of this.actors.values()){
      if(s.staged&&(s.age<s.duration||a.id!==s.aim))continue
      if(a.id===s.owner||this.suspended.has(a.id)||segmentDistance(a,old,s)>a.radius+s.radius)continue
+     const source=this.actors.get(s.owner)
+     if(!s.redirected&&source&&(a.portalUntil??0)>this.clock){
+       a.portalUntil=0
+       const exit={x:a.x,y:a.y,z:a.z}
+       this.bursts.push({...exit,kind:'shadow',age:0})
+       // Queue a fresh flight after collision checks. Never reflect it twice.
+       reflected.push({...s,...exit,from:exit,to:{x:source.x,y:source.y,z:source.z},aim:s.owner,
+         id:++this.serial,owner:a.id,age:0,redirected:true,staged:true,duration:640})
+       removed.add(s.id);break
+     }
+     if((a.guardUntil??0)>this.clock){
+       a.guardUntil=0
+       this.bursts.push({x:a.x,y:a.y,z:a.z,kind:'light',age:0})
+       if(source&&this.canCounter?.(a)&&!this.contest?.members.some(m=>m.owner===a.id)){
+         a.target=source.id;a.counter=true;a.state='charge';a.dueling=false;a.until=this.clock+380
+         a.facing=Math.atan2(source.y-a.y,source.x-a.x)
+       }
+       removed.add(s.id);break
+     }
      a.facing=Math.atan2(s.from.y-a.y,s.from.x-a.x)
      a.reaction=1;a.state='recover'
      const defense=this.resolveMove&&a.name==='zamazenta-crowned'?1.3:1
      a.until=this.clock+700*(s.strength??1)/defense
      if(this.resolveMove&&!this.contest?.members.some(m=>m.owner===a.id)){
        const force=Math.max(13,Math.min(36,23*(s.power??1)/defense))
-       this.recoils.set(a.id,{from:s.from,start:this.clock,force})
+       this.recoils.set(a.id,{kind:s.kind,from:s.from,start:this.clock,force:force*(s.kind==='water'?1.5:s.kind==='fighting'?1.3:1)})
        a.until=Math.max(a.until,this.clock+540)
        a.dueling=false
      }
@@ -170,6 +193,6 @@ export class SocialWorld {
    }
    if(!removed.has(s.id)&&s.age>=s.duration){removed.add(s.id);this.bursts.push({...s,kind:s.kind,age:0})}
   }
-  this.spells=this.spells.filter(s=>!removed.has(s.id));for(const b of this.bursts)b.age+=dt;this.bursts=this.bursts.filter(b=>b.age<1000).slice(-48)
+  this.spells=this.spells.filter(s=>!removed.has(s.id)).concat(reflected);for(const b of this.bursts)b.age+=dt;this.bursts=this.bursts.filter(b=>b.age<1000).slice(-48)
  }
 }

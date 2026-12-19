@@ -1,3 +1,4 @@
+import {stagedStyle} from './lore-art'
 import {cinematic} from './cinematic-art'
 import {terrainNames} from './terrain-art'
 import {finishers} from './signature-art'
@@ -13,7 +14,7 @@ const solar='Light That Burns the Sky',rain='Judgment',ghost='Shadow Force',core
 const rend='Spacial Rend',time='Roar of Time',gale='Aeroblast',nova='Eternabeam'
 const colors=new Map([[solar,'#ffd531'],[rain,'#ff5556'],[ghost,'#eb2899'],[core,'#9dff39'],
   [rend,'#ff83de'],[time,'#906aff'],[gale,'#72deff'],[nova,'#ff185b']])
-export const legendDuration=(name:string)=>cinematic.has(name)||terrainNames.has(name)||colors.has(name)||finishers.has(name)||stagedFinishers.has(name)?1200:0
+export const legendDuration=(name:string)=>stagedStyle(name)||cinematic.has(name)||terrainNames.has(name)||colors.has(name)||finishers.has(name)||stagedFinishers.has(name)?1200:0
 
 function glow(c:Pen,p:Point,r:number,color:string){
   const g=c.createRadialGradient(p.x,p.y,0,p.x,p.y,r)
@@ -44,7 +45,7 @@ function flare(c:Pen,p:Point,r:number,color:string){
   c.translate(p.x,p.y);c.scale(1.85,.065);glow(c,{x:0,y:0},r,white)
   c.restore()
 }
-function heavens(c:Pen,from:Point,to:Point,q:number,sun:boolean){
+function heavens(c:Pen,from:Point,to:Point,q:number,sun:boolean,tint:string){
   const peak=sky(lerp(from,to,.68),sun)
   if(sun){
     const t=phase((q-.56)/.44),p=lerp(lerp(sky(from,true),peak,phase(q/.56)),to,t*t*t)
@@ -66,8 +67,8 @@ function heavens(c:Pen,from:Point,to:Point,q:number,sun:boolean){
   }
   const start=offset(from,0,-34),high=sky(from)
   const p=q<.18?lerp(start,high,q/.18):lerp(high,peak,phase((q-.18)*5))
-  if(q<.38)ray(c,q<.18?start:high,p,7,'#ffc349')
-  flare(c,p,36+10*sin(q*21),'#ffb92b')
+  if(q<.38)ray(c,q<.18?start:high,p,7,tint)
+  flare(c,p,36+10*sin(q*21),tint)
   star(c,p,22,white,q*2)
   for(let i=-8;i<=8;i++){
     const delay=.36+.16*(.5+.5*sin(i*19))
@@ -75,9 +76,9 @@ function heavens(c:Pen,from:Point,to:Point,q:number,sun:boolean){
     if(!t)continue
     const arc=(v:number)=>offset(lerp(peak,to,v),i*(9*v+8*sin(PI*v)),(i%3)*9*v-16*sin(PI*v))
     const h=arc(t)
-    for(let j=0;j<6;j++)ray(c,arc(max(0,t-.055*j)),arc(max(0,t-.055*(j+1))),5-j*.83,i%3?'#ff303b':'#ffbc45')
-    glow(c,h,t===1?24:12,'#ff8031');star(c,h,t===1?14:6,white)
-    if(t===1)splinter(c,h,-PI/2+sin(i)*.5,15+12*sin(i+q*24),5,'#ffdf75')
+    for(let j=0;j<6;j++)ray(c,arc(max(0,t-.055*j)),arc(max(0,t-.055*(j+1))),5-j*.83,i%3?tint:white)
+    glow(c,h,t===1?24:12,tint);star(c,h,t===1?14:6,white)
+    if(t===1)splinter(c,h,-PI/2+sin(i)*.5,15+12*sin(i+q*24),5,tint)
   }
 }
 function fissure(c:Pen,to:Point,q:number){
@@ -152,15 +153,15 @@ function tear(c:Pen,p:Point,a:number,r:number,color:string){
   }
   c.restore()
 }
-export function legendArt(name:string,base:SkillArt):SkillArt|undefined{
-  const tint=colors.get(name)
+export function legendArt(name:string,base:SkillArt,plate?:string):SkillArt|undefined{
+  const tint=plate??colors.get(name)
   if(!tint)return
   return {
     palette:[tint,base.palette[1],white],beam:base.beam,
     charge(c,p,q,ms,cue){
       const origin=name===time||name===core||name===ghost?cue?.body??p:p
       const focus=name===solar?lerp(p,sky(p,true),q):name===rain?offset(p,0,-34*q):p
-      const color=name===rain?'#ffca40':name===time?'#54dfff':tint
+      const color=name===rain?tint:name===time?'#54dfff':tint
       c.save();base.charge(c,focus,q,ms,cue);c.restore()
       for(let i=0;i<24;i++){
         const a=i*2.4+q*3,r=9+((i*.618+1-q)%1)*56
@@ -184,11 +185,11 @@ export function legendArt(name:string,base:SkillArt):SkillArt|undefined{
       const {ctx:c,from,to,q}=paint
       const a=Math.atan2(to.y-from.y,to.x-from.x)
       if(name===solar||name===rain){
-        if(name===rain&&q>.54){
+        if(name===rain&&!plate&&q>.54){
           c.save();c.globalAlpha*=.38*sin((q-.54)*PI/.46)
           base.travel({...paint,head:to,q:(q-.54)/.46});c.restore()
         }
-        return heavens(c,from,to,q,name===solar)
+        return heavens(c,from,to,q,name===solar,tint)
       }
       if(name===ghost){
         const p=q<.32?from:to,r=57*sin(PI*(q<.32?q/.32:(q-.32)/.68))
@@ -232,7 +233,7 @@ export function legendArt(name:string,base:SkillArt):SkillArt|undefined{
     impact(c,p,f,ms,cue){
       c.save();base.impact?.(c,p,f,ms,cue);c.restore()
       c.save();c.globalAlpha*=1-phase(f)
-      const t=Math.sqrt(phase(f)),color=name===nova||name===rain?'#ff9032':tint
+      const t=Math.sqrt(phase(f)),color=name===nova?'#ff9032':tint
       flare(c,p,92*(1-f)+1,color)
       ring(c,offset(p,0,24),18+87*t,color,.28,4*(1-f))
       for(let i=0;i<48;i++){

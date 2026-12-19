@@ -1,3 +1,6 @@
+import {reaction,flinch} from './impact-reactions'
+import {barrier} from './lore-art'
+import {withPlate} from './judgment'
 import {drawHeldBlade} from './combat-art'
 import {spriteScaleX} from './skill-stage'
 import {blessing} from './signature-art'
@@ -14,7 +17,7 @@ import { drawOriginChange, islandOriginFrame, type OriginAtlases } from './origi
 import type { LanternValley } from './lantern-valley'
 import { Shrine, islandPoint } from './shrine'
 import { islandMoves, islandPose, impact } from './island-skills'
-import { orb, stroke, lerp } from './free-skills'
+import { orb, stroke, lerp, ring } from './free-skills'
 import {beatWings,destination,habitat} from './garden-motion'
 import {WorldTouch} from './world-touch'
 import { drawWindup, lightCastFrame } from './cast-sprites'
@@ -39,6 +42,9 @@ export function canClash(move:ReturnType<typeof islandMoves>[number]){
   return !move.rush&&!move.art.area&&move.data?.category===3&&
     /beam|ball|sphere|cannon|blast|pulse|pump|breath|ray|flamethrower|bolt|laser|swift|water gun|psyshock|aeroblast|luster purge|spacial rend|roar of time|origin pulse|astral barrage/i.test(move.name)
 }
+// Five simulated three-second turns per visit, including idle time.
+export const slowStart=(name:string,age:number)=>name==='regigigas'&&age<15000?.5:1
+const counterMoves=new Set(['Metal Burst','Body Press','Close Combat'])
 const selfTargets=new Set([4,5,7,12,13,14,15])
 type Terrace={isle:number;u:number;v:number;next:number}
 type Visitor={terrace?:Terrace;born:number;shifting?:number;flight:number;face:number;route?:{start:Position;end:Position;age:number;duration:number};blessed?:boolean;phase:number;shiftAt:number;changedAt?:number;id:string;name:string;x:number;y:number;z:number;tx:number;ty:number;until:number;image:HTMLImageElement;sprite:HTMLCanvasElement}
@@ -51,6 +57,11 @@ export class RandomWorld {
  private rotation:MoveRotation
  private pending=new WeakMap<SocialActor,{form:string;index:number;dueling?:boolean}>()
  readonly skills=new SkillChoices()
+ reloadSkills(){
+   this.skills.reload()
+   this.rotation=new MoveRotation(this.random)
+   this.pending=new WeakMap()
+ }
  setSkills(form:string,selection:ReadonlySet<string>){
    const saved=this.skills.set(form,selection)
    this.rotation.reset(form)
@@ -60,6 +71,10 @@ export class RandomWorld {
  private prepare(actor:SocialActor){
    const p=this.pets.find(pet=>pet.id===actor.id)
    const form=p?.changedAt!==undefined&&origins.includes(actor.name)?actor.name+'-origin':actor.name
+   if(actor.counter){
+     const counter=this.skills.get(form).find(m=>counterMoves.has(m.name))
+     if(counter)return {form,index:islandMoves(form).indexOf(counter),dueling:false}
+   }
    const previous=this.pending.get(actor)
    if(previous?.form===form&&previous.dueling===actor.dueling)return previous
    const moves=islandMoves(form)
@@ -104,13 +119,17 @@ export class RandomWorld {
  constructor(private images:HTMLImageElement[],private random:()=>number=Math.random){
    this.social=new SocialWorld(random,580)
    this.rotation=new MoveRotation(random)
+   this.social.canCounter=actor=>this.skills.get(actor.name).some(m=>counterMoves.has(m.name))
    this.social.resolveMove=actor=>{
      const choice=this.prepare(actor)
      this.pending.delete(actor)
-     const move=this.move(choice.form,choice.index),data=move.data
+     actor.counter=false
+     const move=withPlate(this.move(choice.form,choice.index),this.skills.plate),data=move.data
      this.field.cast(move.name)
-     const strength=data&&data.category!==1?this.field.strength(data.type,choice.form,data.category):1
-     return {...choice,flight:legendDuration(move.name),power:data?.power,kind:data?.type,support:data?.category===1,self:selfTargets.has(data?.target??0),
+     const age=this.clock-(this.pets.find(p=>p.id===actor.id)?.born??this.clock)
+     const physical=data?.category===2?slowStart(choice.form,age):1
+     const strength=data&&data.category!==1?physical*this.field.strength(data.type,choice.form,data.category):1
+     return {...choice,name:move.name,flight:legendDuration(move.name),power:data?.power,kind:data?.type,support:data?.category===1,self:move.name==='Wide Guard'||selfTargets.has(data?.target??0),
        recharge:data?.flags.includes(3)??false,strength}
    }
  }
@@ -219,7 +238,7 @@ export class RandomWorld {
          home.next=this.clock+1600+this.random()*2700
        }
        const lo=home.isle===0?.25:.52,hi=home.isle===0?.67:.78
-       home.u=Math.min(hi,Math.max(lo,home.u+p.face*dt*.000092))
+       home.u=Math.min(hi,Math.max(lo,home.u+p.face*dt*.000092*slowStart(p.name,this.clock-p.born)))
        if(home.u===lo||home.u===hi)p.face=-p.face
        home.v=home.isle===0?.67-.15*(home.u-.4):.55-.32*(home.u-.57)
        p.phase+=dt*.004
@@ -240,13 +259,14 @@ export class RandomWorld {
        if(Math.abs(dx-dy)>5)p.face=Math.sign(dx-dy)
      }
      const r=p.route
-     r.age+=dt
+     const glide=p.name==='giratina'&&p.changedAt!==undefined
+     r.age+=dt*(glide?1.35:slowStart(p.name,this.clock-p.born))
      const f=Math.min(1,r.age/r.duration),q=f*f*(3-2*f)
      const oldX=p.x,oldY=p.y
-     const bank=habitat(p.name)==='sky'?Math.sin(Math.PI*q)*Math.sin(p.flight)*14:0
+     const bank=glide?Math.sin(q*Math.PI*2)*17:habitat(p.name)==='sky'?Math.sin(Math.PI*q)*Math.sin(p.flight)*14:0
      p.x=r.start.x+(r.end.x-r.start.x)*q+bank
      p.y=r.start.y+(r.end.y-r.start.y)*q-bank
-     p.z=r.start.z+(r.end.z-r.start.z)*q
+     p.z=r.start.z+(r.end.z-r.start.z)*q+(glide?Math.sin(Math.PI*q)*14:0)
      p.phase+=Math.hypot(p.x-oldX,p.y-oldY)/4
      if(f>=1)p.route=undefined
    }
@@ -286,6 +306,12 @@ export class RandomWorld {
   for(let i=0;i<=320;i+=40)for(const swap of [false,true]){const a=this.project({x:swap?0:i,y:swap?i:0,z:0},width),b=this.project({x:swap?320:i,y:swap?i:320,z:0},width);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle='#345047';ctx.stroke()}
   }
   ctx.save();if(this.valley)ctx.scale(1,ctx.canvas.height/density/384);this.field.draw(ctx,width);ctx.restore()
+  if(this.valley){
+    for(const s of this.social.spells)if(s.caster)
+      this.valley.skill(ctx,this.move(s.caster,s.moveIndex).name,s.to,s.from,s.age/s.duration,true)
+    for(const b of this.social.bursts)if(b.caster)
+      this.valley.skill(ctx,this.move(b.caster,b.moveIndex).name,b,b,b.age/1000,false)
+  }
   const sorted=[...this.pets].sort((a,b)=>this.valley?this.valley.actor({...a,z:0}).y-this.valley.actor({...b,z:0}).y:a.x+a.y-b.x-b.y)
 
   const center=(p:Position)=>{
@@ -298,9 +324,9 @@ export class RandomWorld {
     const foot=this.project({...p,z:0},width),at=center(p)
     if(this.valley)foot.y+=28*(size-1)
     const motion=islandPose(brain,this.clock,p.phase)
-    const spell=this.social.spells.find(s=>s.owner===p.id)
+    const spell=this.social.spells.find(s=>s.owner===p.id&&!s.redirected)
     const choice=brain.state==='charge'?this.prepare(brain):undefined
-    const move=this.move(spell?.caster??choice?.form??p.name,spell?.moveIndex??choice?.index)
+    const move=withPlate(this.move(spell?.caster??choice?.form??p.name,spell?.moveIndex??choice?.index),spell?.kind??this.skills.plate)
     const progress=spell?spell.age/spell.duration:undefined
     const casting=brain.state==='charge'||!!spell
     const c=p.sprite.getContext('2d')!
@@ -333,13 +359,32 @@ export class RandomWorld {
     const entering=(this.clock-p.born)/1450
     const transform=p.shifting===undefined?.5+since/1440:(this.clock-p.shifting)/1440
     ctx.globalAlpha=1
+    if(p.name==='regigigas'){
+      const turns=(this.clock-p.born)/3000
+      if(turns<5){
+        for(let i=0;i<5;i++){
+          ctx.fillStyle=turns>=i+1?'#fff393':'#4f5764'
+          ctx.fillRect(at.x+(i-2)*6,foot.y+4,4,3)
+        }
+      }else if(turns<5.3){
+        const t=(turns-5)/.3
+        ctx.save();ctx.globalAlpha=1-t
+        ring(ctx,foot,12+72*t,'#ffdf72',.35,3);ctx.restore()
+      }
+    }
+    if(origin&&p.name==='giratina'&&brain.state==='roam'){
+      ctx.save();ctx.globalAlpha=.38
+      ring(ctx,at,28*size,'#ed76ee',.38,2,seconds)
+      ctx.restore()
+    }
     if(entering<1)visitorAura(ctx,p.name,at,entering,false)
     if(family(p.name)&&transform<1)visitorAura(ctx,p.name,at,transform,true)
     const hit=this.social.recoils.get(p.id)
     let tilt=0
     if(hit){
       const f=(this.clock-hit.start)/510
-      at.y-=Math.sin(f*Math.PI)*11
+      const offset=flinch(hit.kind,f)
+      at.x+=offset.x;at.y+=offset.y
       const incoming=center(hit.from)
       const angle=Math.atan2(at.y-incoming.y,at.x-incoming.x)
       const kick=Math.sin(Math.min(1,f*2.2)*Math.PI)*(1-f)
@@ -362,12 +407,15 @@ export class RandomWorld {
     if(tilt)ctx.rotate(tilt)
     else if(casting&&aim&&p.name!=='regigigas')castPose(ctx,move,at,center(aim),motion.charge,progress)
     if(!casting&&!tilt&&brain.state==='recover'){
-      const hit=this.social.bursts.find(b=>b.staged&&b.owner===p.id&&b.age<340)
+      const hit=this.social.bursts.find(b=>b.staged&&!b.redirected&&b.owner===p.id&&b.age<340)
       if(hit?.caster)returnPose(ctx,this.move(hit.caster,hit.moveIndex).name,at,center(hit),hit.age)
     }
     ctx.scale(spriteScaleX(p.name,sign),1)
     touch.flash(p.sprite,hit?Math.max(0,1-(this.clock-hit.start)/230):family(p.name)?Math.max(0,1-Math.abs(transform-.5)*7):0)
     touch.paint(ctx,p.sprite,size*.7,-64,-64,64,64)
+    if(hit)reaction(ctx,hit.kind,(this.clock-hit.start)/510,size*.74)
+    if((brain.guardUntil??0)>this.clock)barrier(ctx,{x:16*size,y:0},'#60eaff',seconds)
+    if((brain.portalUntil??0)>this.clock)barrier(ctx,{x:28*size,y:0},'#ffbc4a',seconds,true)
     if(casting&&move.name==='Behemoth Blade')drawHeldBlade(ctx,progress===undefined?motion.charge:1,progress,size*.7)
     ctx.restore()
     if(since<1350&&(p.name==='dialga'||p.name==='palkia'||p.name==='giratina'))
@@ -389,7 +437,7 @@ export class RandomWorld {
     }
   }
   for(const s of this.social.spells){
-    const move=this.move(s.caster!,s.moveIndex),art=move.art
+    const move=withPlate(this.move(s.caster!,s.moveIndex),s.kind),art=move.art
     const head=center(s),from=center(s.from),to=center(s.to),q=Math.min(1,s.age/s.duration)
     const cue={source:from,body:{...from},target:to,ground:to.y+28}
     ctx.save()
@@ -418,7 +466,7 @@ export class RandomWorld {
       clashLight(ctx,at,[center(a.from),center(d.from)],[color(a),color(d)],b.kind,f)
       continue
     }
-    const art=b.caster?this.move(b.caster,b.moveIndex).art:undefined
+    const art=b.caster?withPlate(this.move(b.caster,b.moveIndex),b.kind).art:undefined
     ctx.save()
     if(art){
       if(this.move(b.caster!,b.moveIndex).data?.category!==1)impact(ctx,at,f,art.palette[0])

@@ -1,3 +1,4 @@
+import {terrainSkills,valleyImpact} from './valley-impact'
 import {branch,wind,grass} from './valley-breeze'
 import {riceFields} from './valley-fields'
 import {ValleyIsles} from './valley-isles'
@@ -101,6 +102,17 @@ export class LanternValley {
       if(rank>score){score=rank;best=p}
     }
     return best
+  }
+  skill(c:Pen,name:string,to:Position,from:Position,f:number,flight:boolean){
+    if(!terrainSkills.has(name)||!this.scale)return
+    const k=this.scale/this.density,x=this.left/this.density,y=this.top/this.density
+    const ground=(p:Position)=>{
+      const at=this.actor({...p,z:0})
+      return {x:(at.x-x)/k,y:(at.y-y)/k}
+    }
+    c.save();c.translate(x,y);c.scale(k,k)
+    valleyImpact(c,name,ground(to),ground(from),f,trees,flight)
+    c.restore()
   }
   draw(target:Pen,ms:number,density=1){
     this.density=density

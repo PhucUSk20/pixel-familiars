@@ -1,3 +1,4 @@
+import {lorePose} from './lore-art'
 import {strike,tackle} from './dragon-art'
 import {ascent,dashPoint,wind} from './cinematic-art'
 import {terrainArt} from './terrain-art'
@@ -22,6 +23,7 @@ function shard(c:Pen,p:Point,a:number,length:number,width:number,color:string){
   c.restore()
 }
 export function castPose(c:Pen,move:ArenaMove,from:Point,to:Point,charge:number,flight:number|undefined){
+  if(lorePose(c,move.name,from,to,charge,flight))return
   if(move.name===strike&&flight!==undefined){
     const v=tackle(from,to,flight)
     c.translate(v.x-from.x,v.y-from.y)
