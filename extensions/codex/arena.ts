@@ -81,9 +81,6 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   #spark-tools button:hover{background:var(--vscode-toolbar-hoverBackground,#ffffff18)}
   #spark-pin[aria-pressed=true]{color:var(--vscode-textLink-foreground,#82e8cc)}
   #spark-pin svg{width:17px;height:17px}
-  #spark-away{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;background:#0b1520b8;color:white;font:13px var(--vscode-font-family,sans-serif)}
-  #spark-away[hidden]{display:none}
-  #spark-return{background:var(--vscode-button-background,#206656);color:var(--vscode-button-foreground,white);border:none;padding:7px 14px}
   @media(max-width:490px){
     #arena-hud{padding-inline:5px;column-gap:3px}
     #arena-hud .quota-provider{grid-template-columns:14px 1fr 1fr 52px;gap:8px}
@@ -165,7 +162,7 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
     border-radius:7px;background:#0b1423b8;box-shadow:0 1px 4px #0004,inset 0 0 0 1px #ffffff26;
     font:11px/1.3 var(--vscode-font-family,system-ui);font-variant-numeric:tabular-nums;cursor:help
   }
-  body[data-clean=true] #top-task,main:has(#spark-away:not([hidden])) #top-task{display:none}
+  body[data-clean=true] #top-task{display:none}
   main:has(#top-task:not([hidden])) #arena-interaction{right:32px}
   #top-task img:not([hidden]){display:block;width:15px;height:15px;image-rendering:auto}
   #top-task i{font:600 10px/16px system-ui;color:#fff}
@@ -221,7 +218,7 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
     <div id="top-task" tabindex="0" role="group" hidden>
       <img alt="" hidden><i></i><div id="task-details"></div>
     </div>
-    <div id="spark-away" hidden>Playing in Spark Mini<button id="spark-return">Bring back</button></div></main>
+  </main>
   <div id="spark-meter" role="group" aria-label="System usage">
     <span>CPU <strong id="cpu-value">&mdash;</strong><canvas id="cpu-plot" width="240" height="32" aria-hidden="true"></canvas></span>
     <span>RAM <strong id="ram-value">&mdash;</strong><canvas id="ram-plot" width="240" height="32" aria-hidden="true"></canvas></span><small id="ram-size"></small>
@@ -270,6 +267,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
   private mini?:vscode.WebviewPanel|SparkWindow
   private density?:number
   private opening=false
+  private sidebarUpdate:Thenable<unknown>=Promise.resolve()
   private readonly views=new Set<Surface>()
   private readonly prefsKey='spark.preferences.v1'
   private readonly options:vscode.WebviewOptions
@@ -337,7 +335,6 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const active=visible&&!this.hiddenRows().includes('system')
     this.meter.visible(active)
     this.tasks?.visible(active&&!this.hiddenRows().includes('tasks'))
-    this.broadcast({type:'mini-state',active:!!this.mini?.visible})
   }
 
   private attach(view:Surface,mode:'spark'|'mini',initial?:unknown){
@@ -374,13 +371,18 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
           this.density=m.density
           if(this.mini instanceof SparkWindow)this.mini.setDensity(m.density)
         }
-        if(m?.type==='arena-ready'){ready=true;restore()}
+        if(m?.type==='arena-ready'){
+          ready=true
+          restore()
+          if(view===this.mini)this.setMiniActive(true)
+        }
+        if(m?.type==='mini-failed'&&view===this.mini){
+          this.mini.dispose()
+          void vscode.window.showErrorMessage('Spark Mini could not load the island. Reinstall the extension.')
+        }
         if(m?.type==='open-pets')this.openPets(m)
         if(m?.type==='pin-spark'&&mode==='spark')void this.pin(m)
-        if(m?.type==='return-spark'){
-          this.mini?.dispose()
-          if(mode==='mini')void vscode.commands.executeCommand('pixelPet.arena.focus')
-        }
+        if(m?.type==='return-spark'&&view===this.mini)void this.open()
         if(m?.type==='hydrogen-limits')void vscode.env.openExternal(vscode.Uri.parse('https://aistudio.google.com/rate-limit'))
       }),
       'onDidChangeVisibility' in view?view.onDidChangeVisibility(restore):view.onDidChangeViewState(restore)
@@ -388,11 +390,25 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     view.onDidDispose(()=>{
       disposed=true
       this.views.delete(view)
-      if(view===this.mini)this.mini=undefined
+      if(view===this.mini){
+        this.mini=undefined
+        this.setMiniActive(false)
+      }
       listeners.dispose()
       this.sync()
     })
     view.webview.html=this.html(view.webview,initial??this.context.globalState.get(this.prefsKey),mode)
+  }
+
+  // Hide only the contributed view, even if the user has moved it into Source Control.
+  private setMiniActive(active:boolean){
+    this.sidebarUpdate=vscode.commands.executeCommand('setContext','pixelPet.sparkMiniActive',active)
+  }
+
+  async open(){
+    this.mini?.dispose()
+    await this.sidebarUpdate
+    await vscode.commands.executeCommand('pixelPet.arena.focus')
   }
 
   async pin(initial?:unknown){

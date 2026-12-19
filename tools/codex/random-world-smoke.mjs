@@ -48,11 +48,7 @@ try{
   assert.equal(await page.locator('#ram-size').innerText(),'6.0 / 16.0 GB')
   await page.click('#spark-pin')
   assert.equal(await page.evaluate(()=>window.messages.at(-1).type),'pin-spark')
-  await page.evaluate(()=>window.postMessage({type:'mini-state',active:true},'*'))
-  await page.click('#spark-return')
-  assert.equal(await page.evaluate(()=>window.messages.at(-1).type),'return-spark')
-  await page.evaluate(()=>window.postMessage({type:'mini-state',active:false},'*'))
-  await page.waitForSelector('#spark-away',{state:'hidden'})
+  assert.equal(await page.locator('#spark-away').count(),0)
   await page.screenshot({path:'dist/meter-'+density+'.png'})
   await page.click('#arena-options')
   assert.equal(await page.evaluate(()=>window.messages.at(-1).type),'open-pets')
@@ -91,11 +87,18 @@ try{
     assert.equal((await hud.boundingBox()).height<fullHeight,hiddenRows.length>0)
     assert.ok(await page.locator('#arena-options').isVisible())
   }
+  let mode='data-mini="true"'
   await page.route(server.url,async route=>{
     const response=await route.fetch()
-    const body=(await response.text()).replace('<body ','<body data-settings="true" data-tasks="true" ')
+    const body=(await response.text()).replace('<body ','<body '+mode+' ')
     await route.fulfill({response,body})
   })
+  await page.reload()
+  await page.waitForSelector('#arena[data-ready=true]')
+  assert.equal(await page.evaluate(()=>window.messages.filter(m=>m.type==='arena-ready').length),1)
+  await page.click('#spark-pin')
+  assert.equal(await page.evaluate(()=>window.messages.at(-1).type),'return-spark')
+  mode='data-settings="true" data-tasks="true"'
   await page.reload()
   const gemini=page.locator('#spark-display input[value=google]')
   await gemini.uncheck()

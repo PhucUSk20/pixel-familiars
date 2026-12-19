@@ -463,7 +463,7 @@ export function activate(context: vscode.ExtensionContext): void {
     spark,
     vscode.window.registerWebviewViewProvider('pixelPet.arena',spark),
     vscode.commands.registerCommand('pixelPet.pinSpark',()=>spark.pin()),
-    vscode.commands.registerCommand('pixelPet.openArena', () => vscode.commands.executeCommand('pixelPet.arena.focus')),
+    vscode.commands.registerCommand('pixelPet.openArena', () => spark.open()),
     vscode.commands.registerCommand('pixelPet.openGroudon', () => vscode.commands.executeCommand('pixelPet.groudon.focus')),
     vscode.commands.registerCommand('pixelPet.openLegendary', () => vscode.commands.executeCommand('pixelPet.legendary.focus')),
     vscode.commands.registerCommand('pixelPet.open', () => vscode.commands.executeCommand('pixelPet.companion.focus')),

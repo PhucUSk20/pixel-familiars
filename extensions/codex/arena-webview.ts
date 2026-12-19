@@ -111,13 +111,13 @@ window.addEventListener('message',({data})=>{
   cpu(data.cpu);memory(ram)
 })
 const mini=document.body.dataset.mini==='true'
-let suspended=false
+let firstMiniFrame=mini
 const settings=document.body.dataset.settings==='true'||(!api&&location.hash==='#pets')
 document.body.dataset.settings=String(settings)
 document.getElementById('arena-controls')!.hidden=!settings
 if(!settings){
   renderUsage()
-  api?.postMessage({type:'arena-ready',density:window.devicePixelRatio})
+  if(!mini)api?.postMessage({type:'arena-ready',density:window.devicePixelRatio})
   if(!mini&&api){
     // A window-specific zoom change may never update the shared VS Code setting.
     const watchDensity=()=>{
@@ -148,7 +148,7 @@ function applyHiddenPets(){
 }
 const status = document.querySelector<HTMLElement>('#arena-status')!
 function draw(){
-  if(settings||suspended||!randomWorld||document.hidden)return
+  if(settings||!randomWorld||document.hidden)return
   const rect=canvas.getBoundingClientRect()
   const w=Math.max(1,Math.round(rect.width)),h=Math.max(1,Math.round(rect.height))
   // The webview's DPR already includes VS Code zoom, including zoom below 100%.
@@ -169,6 +169,10 @@ function draw(){
   randomWorld.draw(ctx,w,touch,petZoom/100*.975)
   touch.draw(ctx,w,h)
   ctx.restore()
+  if(firstMiniFrame){
+    firstMiniFrame=false
+    api?.postMessage({type:'arena-ready'})
+  }
   Object.assign(canvas.dataset,{ready:'true',mode:'valley',worldHeight:String(h),elapsed:String(randomWorld.social.clock),randomCount:String(randomWorld.pets.length),randomInteractions:String(randomWorld.social.interactions),teamHits:String(randomWorld.social.teamHits),randomClashes:String(randomWorld.social.clashes),petZoom:String(petZoom),worldWidth:String(w)})
 }
 const rowToggles=Array.from(document.querySelectorAll<HTMLInputElement>('#spark-display input'))
@@ -222,9 +226,7 @@ for(const input of rowToggles)input.onchange=()=>{applyRows(hiddenRows());publis
 function preferences(){return {zoom:petZoom,skills:readSkills(),hiddenRows:hiddenRows()}}
 function publish(){api?.postMessage({type:'preferences',...preferences()})}
 const pin=document.getElementById('spark-pin')!
-const away=document.getElementById('spark-away')!
 const bringBack=()=>api?.postMessage({type:'return-spark'})
-document.getElementById('spark-return')!.onclick=bringBack
 if(bridge){
   const clean=document.getElementById('mini-clean')!
   clean.onclick=()=>{
@@ -245,13 +247,6 @@ if(mini){
   pin.setAttribute('aria-pressed','true')
 }
 pin.onclick=mini?bringBack:()=>api?.postMessage({type:'pin-spark',...preferences()})
-window.addEventListener('message',({data})=>{
-  if(data?.type!=='mini-state'||mini||settings)return
-  suspended=!!data.active
-  away.hidden=!suspended
-  if(suspended){touch.endDrag();stroke=undefined}
-  else {last=0;draw()}
-})
 document.getElementById('arena-options')!.onclick=()=>{
   if(api)api.postMessage({type:'open-pets',...preferences()})
   else {location.hash='pets';location.reload()}
@@ -401,7 +396,9 @@ async function load(){
   const scene=randomWorld=new RandomWorld(images)
   void loadOriginAtlases(originBase).then(atlases=>{scene.origins=atlases;draw()}).catch(()=>console.warn('Origin sprites unavailable'))
   if(!settings){
-    scene.valley=new LanternValley(document.querySelector<HTMLImageElement>('#valley-image')!)
+    const terrain=document.querySelector<HTMLImageElement>('#valley-image')!
+    if(mini)await terrain.decode()
+    scene.valley=new LanternValley(terrain)
     scene.shrine=true
     new ResizeObserver(draw).observe(canvas)
     requestAnimationFrame(tick)
@@ -410,7 +407,7 @@ async function load(){
   draw()
 }
 function tick(now:number){
-  if(randomWorld&&!suspended&&!document.hidden){
+  if(randomWorld&&!document.hidden){
     renderUsage()
     const delta=last?Math.min(100,now-last):0
     last=now
@@ -425,6 +422,7 @@ function tick(now:number){
 }
 void load().catch(error=>{
   console.error(error)
+  if(mini)api?.postMessage({type:'mini-failed'})
   const message='Unable to load pet sprites. Reinstall the extension.'
   if(settings)petsPanel.textContent=message
   else interaction.textContent=message

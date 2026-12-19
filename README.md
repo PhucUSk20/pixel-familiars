@@ -16,9 +16,9 @@ A living pixel-art island in VS Code, included with **Pixel Familiars**. Watch p
 
 ## Pin Spark above your work
 
-Click the miniplayer icon beside the usage bar or run **Pixel Familiars: Pin Spark Miniplayer**. On local Windows x64 builds, Spark opens in a borderless WebView2 window above VS Code and other ordinary windows. The default size is 348 × 264 at 100% zoom. With Spark visible in VS Code, the player follows editor zoom changes between 60% and 160%. Hover to reveal the drag handle, stats toggle, return arrow and close button. Drag the edges to resize. Press **Esc** to close.
+Click the miniplayer icon beside the usage bar or run **Pixel Familiars: Pin Spark Miniplayer**. On local Windows x64 builds, Spark opens in a borderless WebView2 window above VS Code and other ordinary windows. The default size is 348 × 264 at 100% zoom. The player opens at the current Spark zoom, limited to 60% through 160%. Hover to reveal the drag handle, stats toggle, return arrow and close button. Drag the edges to resize. Press **Esc** to close.
 
-The original island pauses while the miniplayer runs its own encounter. Both share pet settings. Other platforms and remote sessions use a floating VS Code editor with its own title bar.
+The Spark sidebar view disappears when Mini is ready. Closing Mini restores the view. Use the return arrow or **Open Spark** to bring it back into focus. Pet settings carry over, but encounters restart. Other platforms and remote sessions use a floating VS Code editor with its own title bar.
 
 In **Spark · Pets**, use **Show in Spark** to hide Gemini, Codex, Claude or the CPU and RAM graphs. These choices apply to both the sidebar and miniplayer.
 
