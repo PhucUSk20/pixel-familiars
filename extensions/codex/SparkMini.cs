@@ -20,6 +20,7 @@ sealed class SparkMini : Form {
     double scale;
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
 
     [STAThread]
@@ -39,6 +40,8 @@ sealed class SparkMini : Form {
     SparkMini(byte[] html,string sizing){
         page = html;
         Text = "Spark Mini";
+        ShowInTaskbar = false;
+        TopMost = true;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         BackColor = Color.FromArgb(24,29,35);
@@ -70,6 +73,18 @@ sealed class SparkMini : Form {
         view.ZoomFactor=zoom;
     }
 
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams {
+        get {
+            var cp = base.CreateParams;
+            // Keep the overlay out of Alt+Tab and leave focus in the editor.
+            const int WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
+            cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+            return cp;
+        }
+    }
+
     protected override void WndProc(ref Message msg){
         if(msg.Msg==0x84){ // WM_NCHITTEST on the exposed resize border
             var p=PointToClient(Cursor.Position);
@@ -83,7 +98,6 @@ sealed class SparkMini : Form {
 
     protected override async void OnShown(EventArgs args){
         base.OnShown(args);
-        TopMost = true;
         try{
             var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PixelFamiliars","SparkWebView");
             var env=await CoreWebView2Environment.CreateAsync(null,path);
@@ -138,7 +152,10 @@ sealed class SparkMini : Form {
                 if(line==null)break;
                 BeginInvoke((Action)(()=>{
                     if(IsDisposed)return;
-                    if(line=="show"){TopMost=true;Activate();}
+                    if(line=="show"){
+                        const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10;
+                        SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+                    }
                     else if(line.StartsWith("density ",StringComparison.Ordinal))ApplyScale(line);
                     else view.CoreWebView2.PostWebMessageAsJson(line);
                 }));

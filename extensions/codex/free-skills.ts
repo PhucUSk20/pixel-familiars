@@ -10,7 +10,7 @@ import { ENCOUNTER_ART } from './free-art-encounters'
  */
 export type Point = { x: number; y: number }
 /** Where a cast started, who it is aimed at, the caster's body and the floor it stands on. */
-export interface SkillCue { readonly source: Point; readonly target: Point; readonly body: Point; readonly ground: number }
+export interface SkillCue { readonly scale?: number; readonly source: Point; readonly target: Point; readonly body: Point; readonly ground: number }
 export interface SkillPaint {
   readonly ctx: CanvasRenderingContext2D
   /** Where the skill leaves the caster. */
@@ -25,6 +25,7 @@ export interface SkillPaint {
   readonly cue?: SkillCue
 }
 export interface SkillArt {
+  readonly strike?: import('./strike-motion').Strike
   /** Main, deep and light colours shared by charges, impacts and collisions. */
   readonly palette: readonly [string, string, string]
   /** A beam, breath or whip stays connected to its caster instead of flying free. */

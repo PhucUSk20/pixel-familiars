@@ -12,9 +12,9 @@ const bundle=await build({stdin:{contents:`
   import {previewSkill} from './skill-preview'
   import {skillGroups,playable} from './skill-choices'
   import {ORIGIN_PETS,loadOriginAtlases} from './origin-trio'
-  import {legendDuration} from './legend-art'
+  import {flightTime} from './legend-art'
   window.catalog=skillGroups.flatMap(g=>g.forms.flatMap(({form,label})=>playable(form).map((move,index)=>({
-    form,label,index,name:move.name,duration:move.data?.category===1?2050:legendDuration(move.name)?3300:2900
+    form,label,index,strike:move.art.strike,name:move.name,duration:move.data?.category===1?2050:flightTime(move)?3300:2900
   }))))
   window.prepare=async()=>{
     const base=Object.fromEntries(ORIGIN_PETS.map(p=>[p,document.getElementById('arena-'+p)]))
@@ -60,6 +60,7 @@ try{
   const queue=catalog.sort((a,b)=>a.index-b.index)
   let encoding=Promise.resolve()
   for(const move of queue){
+    if(process.argv.includes('--strikes')&&!move.strike)continue
     const path='docs/skills/'+move.form
     const file=path+'/'+move.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,'')+'.webp'
     if(process.argv.includes('--resume')&&existsSync(file))continue

@@ -1,9 +1,10 @@
+import {recoverMs} from './strike-motion'
 import {TeamClash,type Recoil} from './team-clash'
 import {personality} from './world-touch'
 export type Position={x:number;y:number;z:number}
 export type SocialActor=Position&{guardUntil?:number;portalUntil?:number;counter?:boolean;dueling?:boolean;casts?:number;id:string;name:string;radius:number;state:'roam'|'greet'|'play'|'charge'|'recover';until:number;next:number;target?:string;reaction:number;facing:number}
 export type Spell=Position&{redirected?:boolean;aim?:string;staged?:boolean;power?:number;strength?:number;moveIndex?:number;caster?:string;id:number;owner:string;kind:string;pattern?:'orb'|'bolt'|'wave';from:Position;to:Position;age:number;duration:number;radius:number}
-export type WorldBurst=Position&{redirected?:boolean;owner?:string;staged?:boolean;collision?:[Spell,Spell];moveIndex?:number;caster?:string;kind:string;age:number}
+export type WorldBurst=Position&{from?:Position;redirected?:boolean;owner?:string;staged?:boolean;collision?:[Spell,Spell];moveIndex?:number;caster?:string;kind:string;age:number}
 const distance=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 export const WORLD_COLORS:Record<string,string>={water:'#8feeff',fire:'#ff9b63',wind:'#a4ffd5',psychic:'#dfafff',light:'#fff3a4',electric:'#aff8ff',ice:'#b4dcff',leaf:'#b0f29a',shadow:'#b996ed',steam:'#c0d9dc',merge:'#fff8de',burst:'#ffe4c6'}
 function segmentDistance(point:Position,a:Position,b:Position):number{
@@ -34,7 +35,7 @@ export function spellsMeet(a:Spell,b:Spell,oldA:Position,oldB:Position):boolean 
 /** Independent cooldowns and physical effects, shared by Arena and desktop. */
 export class SocialWorld {
  canCounter?:(actor:SocialActor)=>boolean
- resolveMove?:(actor:SocialActor)=>{name?:string;flight?:number;form:string;index:number;kind?:string;support:boolean;self:boolean;recharge:boolean;strength:number;power?:number}
+ resolveMove?:(actor:SocialActor)=>{contact?:boolean;name?:string;flight?:number;form:string;index:number;kind?:string;support:boolean;self:boolean;recharge:boolean;strength:number;power?:number}
  clock=0
  actors=new Map<string,SocialActor>()
  suspended=new Set<string>()
@@ -78,7 +79,7 @@ export class SocialWorld {
  cast(owner:string,target:string,kind?:string):void {
   const a=this.actors.get(owner),b=this.actors.get(target);if(!a||!b||a===b||this.spells.length>=32)return
   const selected=this.resolveMove?.(a)
-  const dueling=a.dueling;a.dueling=false
+  const dueling=a.dueling&&!selected?.contact;a.dueling=false
   const element=kind??selected?.kind??personality(a.name),from={x:a.x,y:a.y,z:a.z},to={x:b.x,y:b.y,z:b.z}
   const pattern=(['orb','bolt','wave'] as const)[Math.min(2,Math.floor(this.random()*3))]
   a.facing=Math.atan2(b.y-a.y,b.x-a.x);a.state='recover';a.until=this.clock+800
@@ -97,7 +98,7 @@ export class SocialWorld {
   const flight=dueling?0:selected?.flight??0
   const staged=flight>0
   const duration=staged?flight:dueling?Math.max(650,Math.min(1900,distance(from,to)*5.6))/(.78+.22*power):Math.max(400,distance(from,to)*(pattern==='bolt'?4:7))
-  if(staged)a.until=Math.max(a.until,this.clock+duration)
+  if(staged)a.until=Math.max(a.until,this.clock+duration+(selected?.contact?recoverMs:0))
   if(selected?.form==='regigigas')a.until=Math.max(a.until,this.clock+duration+510)
   this.spells.push({...from,staged,aim:selected&&!dueling?target:undefined,power,moveIndex,caster,strength,id:++this.serial,owner,kind:element,pattern,from,to,age:0,duration,radius:dueling?5+power*3:(pattern==='wave'?9:5)*strength})
  }

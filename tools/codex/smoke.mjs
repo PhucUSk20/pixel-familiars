@@ -109,6 +109,7 @@ const vscode = {
   tasks: { taskExecutions: [], fetchTasks: async () => [checkTask], onDidStartTask: event('taskStart'), onDidEndTaskProcess: event('taskProcessEnd'), onDidEndTask: event('taskEnd'), executeTask: async task => { const execution = { task }; executedTasks.push(execution); emit('taskStart', { execution }); return execution } },
   commands: { registerCommand: (name, handler) => { commands.set(name, handler); return disposable() }, executeCommand: async name => { await commands.get(name)?.() } },
   window: {
+    state: {focused:true}, onDidChangeWindowState: () => disposable(),
     terminals: [],
     createTerminal: () => ({ show() {}, sendText: command => terminalCommands.push(command) }),
     showInformationMessage: async () => undefined,
@@ -119,7 +120,7 @@ const vscode = {
   ConfigurationTarget: { Workspace: 2 },
 }
 const manifest = JSON.parse(await readFile('package.json', 'utf8'))
-const context = { extension: { packageJSON: manifest }, extensionUri: { fsPath: root }, subscriptions, globalState: { get: key => state.get(key), update: async (key, value) => { state.set(key, value) } }, workspaceState: { get: key => workspaceState.get(key), update: async (key, value) => { workspaceState.set(key, value) } } }
+const context = { globalStorageUri: {fsPath:join(directory,"globalStorage")}, extension: { packageJSON: manifest }, extensionUri: { fsPath: root }, subscriptions, globalState: { get: key => state.get(key), update: async (key, value) => { state.set(key, value) } }, workspaceState: { get: key => workspaceState.get(key), update: async (key, value) => { workspaceState.set(key, value) } } }
 const host = { exports: {} }
 let claudeUsageRequests = 0
 const fixtureFetch = async url => {

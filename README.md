@@ -14,11 +14,13 @@ A living pixel-art island in VS Code, included with **Pixel Familiars**. Watch p
 2. Run **Pixel Familiars: Open Spark** from the Command Palette. Spark opens directly on the island.
 3. Click the **paw** beside the usage bar to open **Spark · Pets** in an editor tab.
 
+Spark remembers a single workspace per VS Code profile and extension host storage location. Run **Pixel Familiars: Open Spark** or **Pin Spark Miniplayer** in another window to move it there. Closing the selected workspace leaves Spark off until you reopen it or choose another one. To hide Spark, run **Pixel Familiars: Hide Spark in This Window**. The standard VS Code view menu can change visibility across windows.
+
 ## Pin Spark above your work
 
-Click the miniplayer icon beside the usage bar or run **Pixel Familiars: Pin Spark Miniplayer**. On local Windows x64 builds, Spark opens in a borderless WebView2 window above VS Code and other ordinary windows. The default size is 348 × 264 at 100% zoom. The player opens at the current Spark zoom, limited to 60% through 160%. Hover to reveal the drag handle, stats toggle, return arrow and close button. Drag the edges to resize. Press **Esc** to close.
+Click the miniplayer icon beside the usage bar or run **Pixel Familiars: Pin Spark Miniplayer**. On local Windows x64 builds, Spark opens in a borderless WebView2 window above VS Code and other ordinary windows. The default size is 348 × 264 at 100% zoom. The player opens at the current Spark zoom, limited to 60% through 160%. Hover to reveal the drag handle, stats toggle, return arrow and close button. Drag the edges to resize. Mini stays out of Alt+Tab. Use the close button to dismiss it.
 
-The Spark sidebar view disappears when Mini is ready. Closing Mini restores the view. Use the return arrow or **Open Spark** to bring it back into focus. Pet settings carry over, but encounters restart. Other platforms and remote sessions use a floating VS Code editor with its own title bar.
+The Spark sidebar view disappears when Mini is ready. Closing Mini restores the view. Use the return arrow or **Open Spark** to bring it back into focus. Pet settings carry over, but encounters restart. Other platforms and remote sessions use a floating VS Code editor. Pin it manually from its own title bar. Spark never pins the main editor.
 
 In **Spark · Pets**, use **Show in Spark** to hide Gemini, Codex, Claude or the CPU and RAM graphs. These choices apply to both the sidebar and miniplayer.
 
@@ -33,6 +35,8 @@ Search by name or browse by generation. Click a pet to toggle all its forms. A f
 Open **Skills**, select a form and search by move, type or tag. Use **Preview** to see the attack, **Only** to keep a single move or **Enable all** to restore that form. Changes save automatically.
 
 ## Battle details
+
+See [move references](docs/STRIKES.md) for the sources behind the attacks and the parts animated specifically for Spark.
 
 Choose **Arceus** under **Skills** to set its Plate. [Judgment](https://pokemondb.net/move/judgment) changes color and type. The default is Normal. The choice carries over to Mini.
 

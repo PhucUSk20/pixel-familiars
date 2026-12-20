@@ -4,7 +4,7 @@
   "description": "Animated pixel companions, magical summons and legendary pets for your AI workspace.",
   "author": "PhucUSk20",
   "publisher": "pixel-pet-local",
-  "version": "0.41.52",
+  "version": "0.41.53",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -44,6 +44,11 @@
       {
         "command": "pixelPet.openArena",
         "title": "Pixel Familiars: Open Spark"
+      },
+      {
+        "command": "pixelPet.hideSpark",
+        "title": "Pixel Familiars: Hide Spark in This Window",
+        "enablement": "!pixelPet.sparkElsewhere"
       },
       {
         "command": "pixelPet.pinSpark",
@@ -158,7 +163,7 @@
         {
           "type": "webview",
           "id": "pixelPet.arena",
-          "when": "!pixelPet.sparkMiniActive",
+          "when": "!pixelPet.sparkElsewhere && !pixelPet.sparkMiniActive",
           "name": "Spark"
         }
       ],

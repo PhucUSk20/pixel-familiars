@@ -1,17 +1,14 @@
+import {strikeArt} from './strike-art'
+import {isStrike} from './strike-motion'
 import {disc,lerp,ring,orb,stroke,type Point} from './free-skills'
 import type {ArenaMove} from './arena-repertoire'
 const styles:Record<string,string>={
-  'Sacred Sword':'#69f7ff','Psycho Cut':'#ef73ff','Shadow Claw':'#9651ff',
-  'Close Combat':'#ff6441','Drain Punch':'#8afd97','Brick Break':'#ff893c','Ice Punch':'#79dfff',
-  'Play Rough':'#ff99db','High Horsepower':'#ffa451','Body Press':'#aabaff','Stomp':'#ebcc84',
   'Phantom Force':'#a789ff','Shadow Sneak':'#ca60ff',
   'Wide Guard':'#5bedff','Metal Burst':'#b8dcff',
   Psychic:'#ff72bd',Psyshock:'#e781ff','Expanding Force':'#b680ff','Dark Pulse':'#a85cff'
 }
 export const stagedStyle=(name:string)=>Object.prototype.hasOwnProperty.call(styles,name)
 const portal=(name:string)=>['Phantom Force','Shadow Sneak','Hyperspace Fury'].includes(name)
-const mounted=(name:string)=>name==='High Horsepower'||name==='Stomp'
-const cut=(name:string)=>['Sacred Sword','Psycho Cut','Shadow Claw'].includes(name)
 const ranged=(name:string)=>['Wide Guard','Metal Burst','Psychic','Psyshock','Expanding Force','Dark Pulse'].includes(name)
 const {cos,sin,PI,min,max}=Math
 const phase=(f:number)=>min(1,max(0,f))
@@ -34,23 +31,21 @@ export function barrier(c:Pen,p:Point,color:string,f:number,hole=false){
   }
   c.restore()
 }
-function advance(name:string,q:number){
-  return portal(name)?phase((q-.3)*4):1-(1-q)**(mounted(name)?1.5:2)
-}
 export function lorePose(c:Pen,name:string,from:Point,to:Point,charge:number,q?:number){
-  if(!portal(name)&&(!stagedStyle(name)||ranged(name)))return false
+  if(!portal(name))return false
   const sign=Math.sign(to.x-from.x)||1
-  if(q===undefined){c.translate(-sign*6*charge,-(mounted(name)?12:4)*charge);c.rotate(-sign*.16*charge);return true}
-  const t=advance(name,q)*.89
-  if(portal(name))c.globalAlpha*=max(phase(1-q*4),phase((q-.55)*6))
-  const lift=mounted(name)?9*Math.abs(sin(q*PI*4))+18*sin(q*PI):11*sin(PI*q)
+  if(q===undefined){c.translate(-sign*6*charge,-4*charge);c.rotate(-sign*.16*charge);return true}
+  const t=phase((q-.3)*4)*.89
+  c.globalAlpha*=max(phase(1-q*4),phase((q-.55)*6))
+  const lift=11*sin(PI*q)
   c.translate((to.x-from.x)*t,(to.y-from.y)*t-lift)
-  c.rotate(sign*(mounted(name)?.16:.09)*sin(q*PI*3))
+  c.rotate(sign*.09*sin(q*PI*3))
   return true
 }
-export const returnsFromStrike=(name:string)=>portal(name)||stagedStyle(name)&&!ranged(name)
+export const returnsFromStrike=(name:string)=>portal(name)
 export function loreMove(move:ArenaMove):ArenaMove{
   const name=move.name
+  if(isStrike(name))return {...move,rush:name!=='Psycho Cut',art:strikeArt(name)}
   if(!stagedStyle(name))return move
   const color=styles[name]
   return {...move,rush:!ranged(name),art:{
@@ -66,7 +61,7 @@ export function loreMove(move:ArenaMove):ArenaMove{
         orb(c,p,3+q*8,white,color)
       }
     },
-    travel({ctx:c,from,to,head,q,ms,cue}){
+    travel({ctx:c,from,to,head,q,ms}){
       const a=Math.atan2(to.y-from.y,to.x-from.x)
       if(portal(name)){
         for(const [p,t] of [[from,phase(1-q*2)],[to,phase((q-.28)*5)*phase((1-q)*4)]] as const){
@@ -84,14 +79,6 @@ export function loreMove(move:ArenaMove):ArenaMove{
         orb(c,head,12,dark?'#271441':white,color)
         if(name==='Expanding Force')ring(c,to,52*q,color,.4,2)
         return
-      }else{
-        const body=cue?.body??from,t=advance(name,q)
-        const p=lerp(body,to,t*.89)
-        for(let i=-3;i<=3;i++){
-          const d=i*6,v={x:p.x-sin(a)*d,y:p.y+cos(a)*d}
-          edge(c,v,a+PI,15+sin(i*33+ms*.022)*9+sin(PI*q)*24,1.5,color)
-        }
-        if(mounted(name))ring(c,{x:p.x,y:p.y+24},8+19*((q*4)%1),color,.27,2)
       }
       if(q<.56)return
       const t=(q-.56)/.44
@@ -100,14 +87,8 @@ export function loreMove(move:ArenaMove):ArenaMove{
         if(!tick)continue
         const p={x:to.x+cos(b)*12,y:to.y+sin(b)*17}
         c.save();c.globalAlpha*=sin(PI*tick)
-        if(cut(name)){
-          c.translate(p.x,p.y);c.rotate(name==='Shadow Claw'?a-.7:b)
-          c.beginPath();c.moveTo(-34,-36);c.quadraticCurveTo(32,-4,24,46);c.quadraticCurveTo(15,0,-34,-36)
-          c.fillStyle=color;c.fill();c.strokeStyle=white;c.lineWidth=1.5;c.stroke()
-        }else{
-          ring(c,p,4+24*tick,color,1,3)
-          for(let j=0;j<7;j++)edge(c,p,b+j*.898,12+20*tick,3,color)
-        }
+        ring(c,p,4+24*tick,color,1,3)
+        for(let j=0;j<7;j++)edge(c,p,b+j*.898,12+20*tick,3,color)
         c.restore()
       }
     },

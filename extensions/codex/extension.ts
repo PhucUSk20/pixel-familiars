@@ -462,6 +462,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('pixelPet.openKyogre', () => vscode.commands.executeCommand('pixelPet.kyogre.focus')),
     spark,
     vscode.window.registerWebviewViewProvider('pixelPet.arena',spark),
+    vscode.commands.registerCommand('pixelPet.hideSpark',()=>spark.hide()),
     vscode.commands.registerCommand('pixelPet.pinSpark',()=>spark.pin()),
     vscode.commands.registerCommand('pixelPet.openArena', () => spark.open()),
     vscode.commands.registerCommand('pixelPet.openGroudon', () => vscode.commands.executeCommand('pixelPet.groudon.focus')),

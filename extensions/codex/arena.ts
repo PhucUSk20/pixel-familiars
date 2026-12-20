@@ -1,3 +1,4 @@
+import { SparkOwner } from './spark-owner'
 import { SparkTasks } from './spark-tasks'
 import { existsSync } from 'node:fs'
 import {SystemMeter} from './system-meter'
@@ -261,6 +262,8 @@ const miniType='pixelPet.sparkMini'
 type Surface=vscode.WebviewView|vscode.WebviewPanel|SparkWindow
 
 export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
+  private selection?:SparkOwner
+  private ownerUpdate:Thenable<unknown>=Promise.resolve()
   private tasks?:SparkTasks
   private meter=new SystemMeter(data=>this.broadcast({type:'system',remote:vscode.env.remoteName,...data}))
   private panel?:vscode.WebviewPanel
@@ -278,6 +281,26 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
       this.tasks=new SparkTasks(executable,data=>this.broadcast(data))
     }
     this.options={enableScripts:true,localResourceRoots:['dist','extensions/codex'].map(path=>vscode.Uri.joinPath(context.extensionUri,path))}
+  }
+
+  // Activate through the view or a Spark command, never on general editor startup.
+  private get owner(){
+    if(this.selection)return this.selection
+    const context=this.context
+    const changed=(active:boolean)=>{
+      this.ownerUpdate=vscode.commands.executeCommand('setContext','pixelPet.sparkElsewhere',!active)
+      if(!active){
+        this.mini?.dispose()
+        this.panel?.dispose()
+        this.sync()
+      }
+    }
+    this.selection=new SparkOwner(context.globalStorageUri.fsPath,context.storageUri?.toString(),vscode.window.state.focused,changed)
+    if(!this.selection.active)changed(false)
+    context.subscriptions.push(vscode.window.onDidChangeWindowState(state=>{
+      if(state.focused)this.owner.initialize()
+    }))
+    return this.selection
   }
 
   private hiddenPets(){
@@ -321,6 +344,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     }
 
   resolveWebviewView(view:vscode.WebviewView){
+    if(!this.owner.active)return
     view.webview.options=this.options
     this.attach(view,'spark')
   }
@@ -330,7 +354,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
   }
 
   private sync(){
-    const visible=[...this.views].some(view=>view.visible)
+    const visible=!!this.selection?.active&&[...this.views].some(view=>view.visible)
     this.observer?.visible(visible)
     const active=visible&&!this.hiddenRows().includes('system')
     this.meter.visible(active)
@@ -344,7 +368,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const monitor=storage?.scheme==='file'?new HydrogenMonitor(join(dirname(storage.fsPath),'chatSessions')):undefined
     const send=()=>{if(ready&&view.visible)void view.webview.postMessage({type:'arena-usage',usage})}
     const refresh=async()=>{
-      if(disposed||busy||!ready||!view.visible||this.hiddenRows().includes('google'))return
+      if(!this.owner.active||disposed||busy||!ready||!view.visible||this.hiddenRows().includes('google'))return
       busy=true
       try{
         const stats=await monitor?.sample().catch(()=>undefined)
@@ -367,6 +391,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
         if(ready&&view.visible&&event.affectsConfiguration('pixelPet.hiddenPets'))void view.webview.postMessage({type:'hidden-pets',ids:this.hiddenPets()})
       }),
       view.webview.onDidReceiveMessage(m=>{
+        if(!this.owner.active)return
         if(mode==='spark'&&(m?.type==='arena-ready'||m?.type==='spark-density')&&Number.isFinite(m.density)&&m.density>0){
           this.density=m.density
           if(this.mini instanceof SparkWindow)this.mini.setDensity(m.density)
@@ -405,14 +430,23 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     this.sidebarUpdate=vscode.commands.executeCommand('setContext','pixelPet.sparkMiniActive',active)
   }
 
+  hide(){this.owner.select(false)}
+
+  private async claim(){
+    this.owner.select()
+    await this.ownerUpdate
+    return this.owner.active
+  }
+
   async open(){
+    if(!await this.claim())return
     this.mini?.dispose()
     await this.sidebarUpdate
     await vscode.commands.executeCommand('pixelPet.arena.focus')
   }
 
   async pin(initial?:unknown){
-    if(this.opening)return
+    if(!await this.claim()||this.opening)return
     if(this.mini){this.mini.reveal();return}
     this.opening=true
     try{
@@ -423,6 +457,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
       }
       const commands=await vscode.commands.getCommands(true)
       const move='workbench.action.moveEditorToNewWindow'
+      if(!this.owner.active)return
       if(!commands.includes(move))throw Error('Floating windows require VS Code desktop.')
       const panel=this.mini=vscode.window.createWebviewPanel(miniType,'Spark Mini',vscode.ViewColumn.Active,{...this.options,retainContextWhenHidden:true})
       this.attach(panel,'mini',initial)
@@ -439,12 +474,12 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
       if(!focused()||vscode.window.tabGroups.all.length<=before)throw Error('Use the pin in the floating window title bar to keep Spark on top.')
       const compact='workbench.action.enableCompactAuxiliaryWindow'
       if(commands.includes(compact))await vscode.commands.executeCommand(compact)
-      const pin='workbench.action.enableWindowAlwaysOnTop'
-      if(!focused()||!commands.includes(pin))throw Error('Select Set Always on Top in the Spark Mini title bar.')
-      await vscode.commands.executeCommand(pin)
+      // Always-on-top commands address the focused OS window, which may already
+      // be the main editor. Only the native player owns a handle we can safely pin.
+      void vscode.window.showInformationMessage('Use the floating window title bar to pin Spark Mini.')
     }catch(error){
       void vscode.window.showWarningMessage('Spark Mini: '+(error instanceof Error?error.message:String(error)))
     }finally{this.opening=false}
   }
-  dispose(){this.mini?.dispose();this.panel?.dispose();this.meter.dispose();this.tasks?.dispose()}
+  dispose(){this.selection?.dispose();this.mini?.dispose();this.panel?.dispose();this.meter.dispose();this.tasks?.dispose()}
 }

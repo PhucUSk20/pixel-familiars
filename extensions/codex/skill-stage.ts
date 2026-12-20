@@ -1,3 +1,4 @@
+import {pose} from './strike-motion'
 import {lorePose} from './lore-art'
 import {strike,tackle} from './dragon-art'
 import {ascent,dashPoint,wind} from './cinematic-art'
@@ -22,7 +23,8 @@ function shard(c:Pen,p:Point,a:number,length:number,width:number,color:string){
   c.fillStyle=white;c.beginPath();c.moveTo(0,0);c.lineTo(length,0);c.lineTo(0,-width*.66);c.fill()
   c.restore()
 }
-export function castPose(c:Pen,move:ArenaMove,from:Point,to:Point,charge:number,flight:number|undefined){
+export function castPose(c:Pen,move:ArenaMove,from:Point,to:Point,charge:number,flight:number|undefined,scale=1){
+  if(move.art.strike)return pose(c,move.art.strike,from,to,flight??-charge,scale)
   if(lorePose(c,move.name,from,to,charge,flight))return
   if(move.name===strike&&flight!==undefined){
     const v=tackle(from,to,flight)

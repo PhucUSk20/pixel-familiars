@@ -1,3 +1,5 @@
+import {strikes} from './strike-motion'
+import type {ArenaMove} from './arena-repertoire'
 import {stagedStyle} from './lore-art'
 import {cinematic} from './cinematic-art'
 import {terrainNames} from './terrain-art'
@@ -15,6 +17,7 @@ const rend='Spacial Rend',time='Roar of Time',gale='Aeroblast',nova='Eternabeam'
 const colors=new Map([[solar,'#ffd531'],[rain,'#ff5556'],[ghost,'#eb2899'],[core,'#9dff39'],
   [rend,'#ff83de'],[time,'#906aff'],[gale,'#72deff'],[nova,'#ff185b']])
 export const legendDuration=(name:string)=>stagedStyle(name)||cinematic.has(name)||terrainNames.has(name)||colors.has(name)||finishers.has(name)||stagedFinishers.has(name)?1200:0
+export const flightTime=(move:ArenaMove)=>move.art.strike?strikes[move.art.strike]:legendDuration(move.name)
 
 function glow(c:Pen,p:Point,r:number,color:string){
   const g=c.createRadialGradient(p.x,p.y,0,p.x,p.y,r)
