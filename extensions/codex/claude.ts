@@ -1,5 +1,6 @@
 import { open, readdir, stat } from 'node:fs/promises'
-import { join, basename } from 'node:path'
+import { join, basename, resolve } from 'node:path'
+import { commandCheck, type CommandCheck } from './checks'
 import { toolMode, targetOf, type ToolMode } from '../../plugins/pixel-pet/hooks/status'
 import { SessionReducer, object, type AssistantInfo, type Snapshot } from './protocol'
 import { matchesWorkspace, type Session } from './sessions'
@@ -114,6 +115,7 @@ export class ClaudeReducer {
   private inner = new SessionReducer()
   private agents = new Set<string>()
   private usageMessage = ''
+  private checks = new Map<string, CommandCheck>()
   private info: AssistantInfo = { name: 'Claude Code', outputTokens: 0, turns: 0, toolCalls: 0 }
   constructor(private configuredWindow = 0) {}
 
@@ -161,6 +163,7 @@ export class ClaudeReducer {
       const tool = classify(name, block.input)
       this.info.toolCalls++
       this.emit(row, 'PreToolUse', { callId: block.id.slice(0, 256), ...tool })
+      this.startCheck(row, block.id.slice(0, 256), name, object(block.input))
       if (tool.mode === 'agent') { this.agents.add(block.id); this.emit(row, 'SubagentStart', { agentId: block.id.slice(0, 256) }) }
     }
     if (row.isApiErrorMessage === true) { this.inner.snapshot.errorAt = Date.parse(String(row.timestamp)) || Date.now(); this.emit(row, 'Stop'); return }
@@ -174,6 +177,7 @@ export class ClaudeReducer {
       const id = String(result.tool_use_id).slice(0, 256)
       const failed = result.is_error === true
       this.emit(row, 'PostToolUse', { callId: id, failed })
+      this.endCheck(row, id, result, failed)
       if (this.agents.delete(id)) this.emit(row, 'SubagentStop', { agentId: id, failed })
     }
     if (results.length || row.isMeta === true) return
@@ -185,13 +189,35 @@ export class ClaudeReducer {
     this.emit(row, 'UserPromptSubmit', typeof row.promptId === 'string' ? { turnId: row.promptId.slice(0, 256) } : {})
   }
 
+  /** Remembers that a known check started: its short name and folder, never the command. */
+  private startCheck(row: Record<string, unknown>, id: string, tool: string, input: Record<string, unknown>): void {
+    if (tool !== 'Bash' && tool !== 'PowerShell' || input.run_in_background === true) return
+    // Claude often enters a folder first: `cd app && npm test` still ends with the result of the check.
+    const step = text(input.command).trim().match(/^cd\s+("[^"$`]+"|'[^']+'|[^\s;&|<>$`]+)\s*&&\s*([\s\S]+)$/)
+    const name = commandCheck(step?.[2] ?? input.command), base = text(row.cwd)
+    const cwd = step ? resolve(base, step[1].replace(/^(["'])(.*)\1$/, '$2')) : base
+    const at = Date.parse(String(row.timestamp))
+    if (!name || !base || cwd.length > 4096 || !Number.isFinite(at)) return
+    this.checks.set(id, { id, name, cwd, startedAt: at })
+    while (this.checks.size > 64) this.checks.delete(this.checks.keys().next().value!)
+  }
+  private endCheck(row: Record<string, unknown>, id: string, result: Record<string, unknown>, failed: boolean): void {
+    const check = this.checks.get(id), at = Date.parse(String(row.timestamp))
+    if (!check || !Number.isFinite(at)) return
+    // Claude starts the result of a failed command with its exit code. Any other error means that it was refused or stopped.
+    const content = typeof result.content === 'string' ? result.content : text(contentBlocks(result)[0]?.text)
+    const exitCode = failed ? Number(content.match(/^(?:Error: )?Exit code (\d+)/)?.[1] ?? NaN) : 0
+    const stopped = object(row.toolUseResult).interrupted === true || object(row.toolUseResult).backgroundTaskId !== undefined || Number.isNaN(exitCode)
+    this.checks.set(id, { ...check, endedAt: at, ...(stopped ? { cancelled: true } : { exitCode, failed: exitCode !== 0 }) })
+  }
+
   private system(row: Record<string, unknown>): void {
     if (row.subtype === 'api_error' && row.level === 'error') this.inner.snapshot.errorAt = Date.parse(String(row.timestamp)) || Date.now()
     if (row.subtype === 'compact_boundary') { this.usageMessage = ''; this.emit(row, 'PostCompact') }
   }
 
   current(): Snapshot {
-    return { ...this.inner.current(), assistant: { ...this.info } }
+    return { ...this.inner.current(), ...(this.checks.size && { checkStates: [...this.checks.values()].map(check => ({ ...check })) }), assistant: { ...this.info } }
   }
 }
 

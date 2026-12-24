@@ -1,0 +1,264 @@
+import {Mesh,Shader,type GL,type Vec3} from './gl'
+
+const {sin,cos,PI,hypot,abs}=Math
+export const add=(a:Vec3,b:Vec3,k=1):Vec3=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k]
+export const mix=(a:Vec3,b:Vec3,t:number):Vec3=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]
+export const gap=(a:Vec3,b:Vec3)=>hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])
+export const unit=(v:Vec3,fallback:Vec3=[0,1,0]):Vec3=>{const l=hypot(...v);return l>1e-6?[v[0]/l,v[1]/l,v[2]/l]:fallback}
+export const cross=(a:Vec3,b:Vec3):Vec3=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+/** Two directions square to `d` and to each other. */
+export const around=(d:Vec3):[Vec3,Vec3]=>{const a=unit(cross(abs(d[1])>.95?[1,0,0]:[0,1,0],d),[1,0,0]);return [a,cross(d,a)]}
+
+export const BALL={orb:0,shell:1,cells:2,dark:3,dome:4,prism:5}
+export const PIPE={beam:0,coil:1,flame:2,water:3,column:4,dark:5,funnel:6,prism:7,fire:8,streak:9}
+/** Added to a pipe style: thin at the start and full at the end, like the tail of a comet. */
+export const TAPER=.5
+export const CARD={ring:0,portal:1,seal:2,blade:3,crack:4,glow:5,clock:6,rift:7,flake:8,star:9,claw:10,mega:11,alpha:12,omega:13,delta:14,shield:15}
+const SHAPES=['ball','pipe','card','gem'] as const
+type Shape=typeof SHAPES[number]
+export const VFX_LIMIT=192
+const STRIDE=20
+
+/**
+ * The large shapes of moves and transformations: orbs, beams, blades, portals, symbols and crystals.
+ * It only fills arrays, so the choreography runs in tests; `VfxPainter` puts them on screen.
+ */
+export class Vfx {
+  readonly data=Object.fromEntries(SHAPES.map(s=>[s,new Float32Array(VFX_LIMIT*STRIDE)])) as Record<Shape,Float32Array>
+  readonly count:Record<Shape,number>={ball:0,pipe:0,card:0,gem:0}
+  time=0
+  /** The camera of the last frame, for shapes that face it. */
+  right:Vec3=[1,0,0]
+  up:Vec3=[0,1,0]
+  eye:Vec3=[0,0,1]
+  begin(time:number){this.time=time;for(const s of SHAPES)this.count[s]=0}
+  get total(){return SHAPES.reduce((n,s)=>n+this.count[s],0)}
+  private put(shape:Shape,x:Vec3,y:Vec3,z:Vec3,o:Vec3,color:Vec3,alpha:number,style:number,t:number,seed:number,extra:number){
+    if(this.count[shape]>=VFX_LIMIT||!(alpha>.004))return
+    this.data[shape].set([x[0],y[0],z[0],o[0],x[1],y[1],z[1],o[1],x[2],y[2],z[2],o[2],...color,alpha,style,t,seed,extra],this.count[shape]++*STRIDE)
+  }
+  ball(at:Vec3,r:number,color:Vec3,alpha=1,style=BALL.orb,squash=1,seed=0){
+    if(r>.005)this.put('ball',[r,0,0],[0,r*squash,0],[0,0,r],at,color,alpha,style,0,seed,0)
+  }
+  /** A tube from a to b. */
+  pipe(a:Vec3,b:Vec3,r:number,color:Vec3,alpha=1,style=PIPE.beam,seed=0){
+    const l=gap(a,b)
+    if(l<.02||r<.004)return
+    const d=unit(add(b,a,-1)),[u,v]=around(d)
+    this.put('pipe',[u[0]*r,u[1]*r,u[2]*r],[d[0]*l,d[1]*l,d[2]*l],[v[0]*r,v[1]*r,v[2]*r],a,color,alpha,style,0,seed,l/r)
+  }
+  /** A flat picture. It faces the camera, lies on the ground (`flat`), or faces `normal`. */
+  card(at:Vec3,r:number,color:Vec3,alpha=1,style=CARD.ring,o:{flat?:boolean;normal?:Vec3;spin?:number;t?:number;seed?:number;wide?:number}={}){
+    if(r<.01)return
+    let u=this.right,v=this.up
+    if(o.flat){u=[1,0,0];v=[0,0,-1]}
+    else if(o.normal)[u,v]=around(unit(o.normal))
+    const c=cos(o.spin??0),s=sin(o.spin??0),wide=o.wide??1
+    const x=add([u[0]*c*r,u[1]*c*r,u[2]*c*r],v,s*r),y=add([v[0]*c*r,v[1]*c*r,v[2]*c*r],u,-s*r)
+    this.put('card',[x[0]*wide,x[1]*wide,x[2]*wide],y,[0,0,0],at,color,alpha,style,o.t??0,o.seed??0,0)
+  }
+  /** A solid crystal, spike or stone from `at` along `dir`. `glow` 1 shines by itself. */
+  gem(at:Vec3,dir:Vec3,length:number,width:number,color:Vec3,glow=.3,alpha=1,thin=1){
+    if(length<.01)return
+    const d=unit(dir),[u,v]=around(d)
+    this.put('gem',[u[0]*width,u[1]*width,u[2]*width],[d[0]*length,d[1]*length,d[2]*length],[v[0]*width*thin,v[1]*width*thin,v[2]*width*thin],at,color,alpha,0,0,0,glow)
+  }
+  /** A living arm of shadow or light: it sways, bends towards `b` and ends in a point. */
+  tendril(a:Vec3,b:Vec3,r:number,color:Vec3,alpha=1,style=PIPE.dark,seed=0,bend=.3){
+    const l=gap(a,b),[u,v]=around(unit(add(b,a,-1))),n=7
+    const at=(t:number)=>add(add(mix(a,b,t),u,sin(t*3.6+seed*2+this.time*3)*bend*l*t*(1.15-t*.6)),v,cos(t*3+seed+this.time*2.3)*bend*l*t*(1.15-t*.6))
+    for(let i=0;i<n;i++)this.pipe(at(i/n),at((i+1.12)/n),r*(1-i/n*.86),color,alpha,style,seed+i)
+  }
+  /** Lightning: a crooked line that jumps to a new path about fifteen times a second. */
+  bolt(a:Vec3,b:Vec3,width:number,color:Vec3,seed=0,alpha=1,fork=true){
+    const l=gap(a,b),n=Math.max(3,Math.min(9,Math.round(l/.9))),[u,v]=around(unit(add(b,a,-1))),beat=Math.floor(this.time*15)
+    const roll=(i:number)=>{const s=sin((i+seed*17.3+beat*7.77)*127.1)*43758.5;return (s-Math.floor(s))*2-1}
+    let last=a
+    for(let i=1;i<=n;i++){
+      const wild=i===n?0:l*.085
+      const p=add(add(mix(a,b,i/n),u,roll(i)*wild),v,roll(i+40)*wild)
+      this.pipe(last,p,width,color,alpha,PIPE.beam,seed)
+      if(fork&&i<n&&roll(i+80)>.25)this.pipe(p,add(add(p,u,roll(i+9)*l*.16),v,roll(i+19)*l*.16),width*.5,color,alpha*.8,PIPE.beam)
+      last=p
+    }
+  }
+}
+
+const vertex=`
+in vec3 position;in vec4 r0,r1,r2,tint,info;uniform mat4 view;uniform int shape;
+out vec3 local,facing;out vec4 dye;flat out vec4 what;
+void main(){
+  vec3 p=position,n=position;
+  if(shape==1){n=vec3(p.x,0.,p.z);if(info.x==6.)p.xz*=.22+.78*p.y;else if(info.x==8.)p.xz*=(1.-pow(p.y,1.4))*(.55+.45*smoothstep(0.,.25,p.y));else if(info.x==9.||fract(info.x)>.2)p.xz*=p.y;}
+  local=position;
+  if(shape==3){
+    // Six-sided crystal: the third number of a corner says which face it belongs to.
+    n=vec3(p.x,p.y>.99||p.y<.2?.4*sign(p.y-.5):.15,p.z);
+  }
+  mat3 m=mat3(r0.x,r1.x,r2.x,r0.y,r1.y,r2.y,r0.z,r1.z,r2.z);
+  vec3 w=m*p+vec3(r0.w,r1.w,r2.w);
+  facing=shape==3?w:m*n;dye=tint;what=info;
+  gl_Position=view*vec4(w,1.);
+}`
+const fragment=`
+in vec3 local,facing;in vec4 dye;flat in vec4 what;uniform int shape;uniform float time;uniform vec3 eye;out vec4 result;
+float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+vec3 rainbow(float h){return .5+.5*cos(6.2832*(h+vec3(0.,.33,.67)));}
+float line(float d,float w){return smoothstep(w,w*.35,abs(d));}
+/** Lines of a honeycomb. */
+float comb(vec2 p){
+  vec2 s=vec2(1.,1.732),a=mod(p,s)-s*.5,b=mod(p-s*.5,s)-s*.5,g=dot(a,a)<dot(b,b)?a:b;g=abs(g);
+  return smoothstep(.39,.47,max(dot(g,s*.5),g.x));
+}
+void main(){
+  vec3 c=dye.rgb;float a=dye.a,cover=.85,style=floor(what.x),t=what.y,seed=what.z;
+  if(shape==0){
+    vec3 n=normalize(facing);float f=1.-abs(dot(n,eye));vec2 s=vec2(atan(local.z,local.x),local.y);
+    if(style==0.){c=mix(mix(vec3(1.),c,smoothstep(.0,.3,f)),c*.62,smoothstep(.45,.95,f));a*=1.-.6*smoothstep(.8,1.,f);cover=.95;}
+    else if(style==1.){
+      float flow=noise(vec2(s.x*2.+time*1.7,s.y*4.-time*2.4+seed));
+      float band=smoothstep(.55,.82,flow);
+      c=mix(c,vec3(1.),band*.6);a*=clamp(pow(f,1.6)*.95+.55*band+.12,0.,1.);cover=.55;
+    }else if(style==2.){
+      float l=comb(vec2(s.x*3.2,s.y*5.5)+vec2(0.,time*.25));
+      c=mix(c,mix(rainbow(s.y*.4+s.x*.16+time*.35),vec3(1.),.35),seed);a*=clamp(l*.9+pow(f,2.)*.8+.22,0.,1.);cover=.6;
+    }else if(style==3.){
+      float w=noise(vec2(s.x*2.5-time*1.4,s.y*5.+time));
+      c=mix(vec3(.025,.01,.05),c,clamp(pow(f,2.2)+.55*smoothstep(.62,.9,w),0.,1.));a*=.94;cover=1.;
+    }else if(style==4.){a*=pow(f,2.4);cover=.35;}
+    else{
+      vec3 q=floor(n*3.1+.5);float h=hash(q.xy+q.z*7.);
+      c=mix(mix(c,rainbow(h*.6+time*.12),.38),vec3(1.),.4*step(.55,h));a*=.18+.4*h*h+.5*pow(f,1.6);cover=.45;
+    }
+  }else if(shape==1){
+    vec3 n=normalize(facing);float f=1.-abs(dot(n,eye));
+    float y=local.y,w=atan(local.z,local.x),run=y*what.w;
+    float edge=1.-smoothstep(.55,1.,f);
+    if(style==0.){c=mix(mix(vec3(1.),c,smoothstep(.02,.26,f+.07*sin(run*1.4-time*26.))),c*.7,smoothstep(.4,.9,f));a*=1.-smoothstep(.72,1.,f);cover=.95;}
+    else if(style==1.){
+      float s=smoothstep(.1,.7,sin(w*2.+run*1.1-time*16.));
+      c=mix(c*.85,vec3(1.),s*s*.6);a*=(.38+.62*s)*(1.-.4*smoothstep(.8,1.,f));cover=.8;
+    }else if(style==2.||style==8.){
+      float q=noise(vec2(w*1.6+seed,run*.55-time*9.))*.65+noise(vec2(w*3.,run*1.3-time*15.))*.35;
+      c=mix(c*.75,mix(c,vec3(1.,.97,.8),.85),smoothstep(.35,.75,q)*edge);a*=smoothstep(.16,.45,q+edge*.35)*(.35+.65*edge);if(style==8.){c=mix(vec3(1.,.96,.78),c,smoothstep(0.,.45,y+.3*q));a*=1.-.7*y*y;}
+    }else if(style==3.){
+      float q=noise(vec2(w*2.2+seed,run*.7-time*11.));
+      c=mix(c*.8,vec3(.93,.99,1.),smoothstep(.5,.8,q)*.85);a*=.88-.35*smoothstep(.7,1.,f);cover=.95;
+    }else if(style==9.){c=mix(c,vec3(1.),y*.6);a*=y*y;}
+    else if(style==4.){
+      float s=.55+.45*sin(w*5.+seed+time*2.);
+      a*=pow(1.-y,1.15)*(.3+.7*s)*(1.-.6*f);c=mix(c,vec3(1.),.45*s*(1.-y));cover=.4;
+    }else if(style==5.){c=mix(vec3(.03,0.,.05),mix(c,vec3(1.),.25*f),smoothstep(.12,.7,f+.5*noise(vec2(w*2.,run*.8-time*13.))-.18));a*=1.-.5*smoothstep(.85,1.,f);cover=1.;}
+    else if(style==6.){
+      float s=sin(w*2.+y*13.-time*11.+seed),q=noise(vec2(w*2.-time*5.,y*7.));
+      a*=(.2+.55*smoothstep(-.1,.8,s)+.3*q)*smoothstep(0.,.08,y)*smoothstep(1.,.72,y);c=mix(c,vec3(1.),.45*smoothstep(.5,1.,s));cover=.7;
+    }else{c=mix(rainbow(run*.05-time*.8+seed),vec3(1.),1.-smoothstep(.05,.62,f));a*=edge;}
+    if(fract(what.x)>.2)a*=smoothstep(0.,.6,y);
+  }else if(shape==2){
+    vec2 p=local.xy;float r=length(p),w=atan(p.y,p.x),k=0.;
+    if(r>1.&&style!=7.&&style!=10.)discard;
+    if(style==0.){k=line(r-.86,.13)+.25*smoothstep(.2,.86,r)*step(r,.86);cover=.95;}
+    else if(style==1.){
+      float s=sin(w*3.+8.*log(r+.12)+time*5.);
+      c=mix(vec3(.02,.0,.05),c,clamp(smoothstep(.55,.98,r)+.7*smoothstep(.5,.95,s)*r,0.,1.));k=smoothstep(1.,.93,r);cover=1.;
+    }else if(style==2.){
+      k=line(r-.95,.05)+line(r-.8,.035)+line(r-.42,.035)+line(abs(fract(w*3.8197)-.5)-.0,.12)*step(.8,r)*step(r,.95);
+      for(int i=0;i<2;i++){float q=1e3;for(int j=0;j<3;j++){float an=float(j)*2.0944+float(i)*3.1416+time*.4;q=min(q,.4-dot(p,vec2(cos(an),sin(an))));}k+=line(q,.035)*step(r,.8);}
+    }else if(style==3.){
+      float outer=1.-r,inner=length(p-vec2(-.42,0.))-.92;
+      k=smoothstep(0.,.05,outer)*smoothstep(0.,.05,inner);c=mix(c,vec3(1.),smoothstep(.12,0.,outer)+.5*smoothstep(.2,.4,inner));k*=step(0.,p.x+.3);
+    }else if(style==4.){
+      float s=0.;for(int i=0;i<7;i++){float an=float(i)*.8976+seed,q=w-an-.5*(noise(vec2(r*5.+float(i)*3.,seed))-.5)/max(r,.12);q=abs(mod(q+3.1416,6.2832)-3.1416)*r;s=max(s,smoothstep(.055*(1.15-r),.0,q));}
+      k=s*step(r,t);c=mix(c,vec3(1.,.95,.7),s*.5*(1.-r));
+    }else if(style==5.){k=(1.-r)*(1.-r);cover=.2;}
+    else if(style==6.){
+      k=line(r-.95,.05)+line(r-.72,.025);float q=abs(fract(w*1.90986)-.5);k+=smoothstep(.46,.5,q)*step(.76,r)*step(r,.92);
+      vec2 d1=vec2(cos(-time*5.),sin(-time*5.)),d2=vec2(cos(-time*.9),sin(-time*.9));
+      k+=line(d1.x*p.y-d1.y*p.x,.03)*step(0.,dot(d1,p))*step(r,.68)+line(d2.x*p.y-d2.y*p.x,.045)*step(0.,dot(d2,p))*step(r,.42);
+    }else if(style==7.){
+      float h=.34*(1.-p.x*p.x)*(1.+.35*(noise(vec2(p.x*6.,seed))-.5)),q=abs(p.y)/max(h,.001);if(q>1.)discard;
+      float star=step(.965,hash(floor(p*26.)+seed));
+      c=mix(mix(vec3(.05,.02,.14),c,.35*noise(p*4.+time*.6))+star,mix(c,vec3(1.),.6),smoothstep(.62,.95,q));k=1.;cover=1.;
+    }else if(style==8.){
+      float an=mod(w,1.0472)-.5236;vec2 q=r*vec2(cos(an),abs(sin(an)));
+      k=line(q.y,.05)+line(q.y-(q.x-.45)*.6,.05)*step(.45,q.x)*step(q.x,.75)+line(q.x-.26,.04)*step(r,.4);k*=step(r,.97);
+    }else if(style==9.){
+      float an=abs(sin(w*4.)),s=pow(1.-r,1.4);k=s*(.35+pow(1.-an,3.)*1.6)+smoothstep(.3,0.,r);cover=.3;c=mix(c,vec3(1.),s*.6);
+    }else if(style==10.){
+      for(int i=0;i<3;i++){float o=(float(i)-1.)*.5,x=p.x-o+.28*p.y*p.y;float e=.13*(1.-p.y*p.y);k+=smoothstep(e,e*.2,abs(x));}
+      k*=step(1.-2.*t,p.y);if(abs(p.y)>1.)discard;c=mix(c,vec3(1.),.45*k);
+    }else if(style==11.){
+      // A double helix in a ring of light.
+      float x=.36*sin(p.y*4.6),e=.085;
+      k=line(r-.9,.06)+step(r,.8)*(line(p.x-x,e)+line(p.x+x,e)+line(p.y-.34*sign(p.y),.045)*step(abs(p.x),abs(x))+line(p.y,.045)*step(abs(p.x),.0));
+      c=mix(rainbow(p.y*.45+p.x*.2+.55),vec3(1.),.25);
+    }else if(style==12.){
+      vec2 q=p-vec2(-.2,0.);k=line(length(q*vec2(1.,1.12))-.42,.12);
+      float curve=p.x-.2;k+=line(abs(p.y)-.62*pow(max(curve,0.),.8)*1.05,.12)*step(.12,p.x)*step(p.x,.74);
+    }else if(style==13.){
+      vec2 q=p-vec2(0.,.12);k=line(length(q)-.55,.12)*step(.0,max(q.y+.36,abs(p.x)-.3));
+      k=max(k,line(p.y+.56,.1)*step(.2,abs(p.x))*step(abs(p.x),.74));k=max(k,line(abs(p.x)-.27,.09)*step(-.6,p.y)*step(p.y,-.34));
+    }else if(style==14.){
+      float q=min(p.y+.5,min(.42-dot(p,vec2(.866,.5)),.42-dot(p,vec2(-.866,.5))));k=line(q-.08,.1)*step(0.,q)+line(r-.94,.05);
+    }else if(style==15.){
+      float e=abs(p.x)*1.15+max(0.,-p.y)*.75;k=smoothstep(.86,.8,max(e,p.y));if(k<.01)discard;
+      float rim=smoothstep(.62,.8,max(e,p.y));c=mix(c,vec3(1.,.95,.75),max(rim,line(p.x,.06)*.8));k*=.6+.4*rim;
+    }
+    a*=clamp(k,0.,1.);
+  }else{
+    vec3 n=normalize(cross(dFdx(facing),dFdy(facing)));if(dot(n,eye)<0.)n=-n;
+    float d=max(0.,dot(n,normalize(vec3(-.52,.74,.43)))),f=pow(1.-abs(dot(n,eye)),2.);
+    c=mix(c*(.45+.75*d)+.35*f,mix(c,vec3(1.),.35+.4*d),what.w);cover=1.;
+  }
+  if(a<.01)discard;
+  a=min(a,1.);result=vec4(c*a,a*cover);
+}`
+
+const mesh=(gl:GL,points:number[])=>new Mesh(gl,points.length/3,[{data:new Float32Array(points),size:3},
+  ...Array.from({length:5},()=>({data:new Float32Array(VFX_LIMIT*4),size:4,instanced:true}))])
+function points():Record<Shape,number[]>{
+  const ball:number[]=[],pipe:number[]=[],gem:number[]=[],quad=(out:number[],a:number[],b:number[],c:number[],d:number[])=>out.push(...a,...b,...c,...a,...c,...d)
+  const at=(i:number,j:number)=>{const a=i/20*PI*2,b=j/12*PI;return [sin(b)*cos(a),cos(b),sin(b)*sin(a)]}
+  for(let j=0;j<12;j++)for(let i=0;i<20;i++)quad(ball,at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1))
+  const wall=(i:number,y:number)=>{const a=i/16*PI*2;return [cos(a),y,sin(a)]}
+  for(let j=0;j<6;j++)for(let i=0;i<16;i++)quad(pipe,wall(i,j/6),wall(i+1,j/6),wall(i+1,(j+1)/6),wall(i,(j+1)/6))
+  const rim=(i:number,y:number,r:number)=>{const a=i/6*PI*2;return [cos(a)*r,y,sin(a)*r]}
+  for(let i=0;i<6;i++){
+    gem.push(0,0,0,...rim(i,.24,1),...rim(i+1,.24,1))
+    quad(gem,rim(i,.24,1),rim(i+1,.24,1),rim(i+1,.7,.62),rim(i,.7,.62))
+    gem.push(...rim(i,.7,.62),...rim(i+1,.7,.62),0,1,0)
+  }
+  return {ball,pipe,gem,card:[-1,-1,0,1,-1,0,1,1,0,-1,-1,0,1,1,0,-1,1,0]}
+}
+
+export class VfxPainter {
+  private shader:Shader
+  private meshes:Record<Shape,Mesh>
+  private parts=Array.from({length:5},()=>new Float32Array(VFX_LIMIT*4))
+  constructor(private gl:GL){
+    this.shader=new Shader(gl,vertex,fragment,['position','r0','r1','r2','tint','info'])
+    const p=points()
+    this.meshes=Object.fromEntries(SHAPES.map(s=>[s,mesh(gl,p[s])])) as Record<Shape,Mesh>
+  }
+  /** Draws over a finished scene. Expects its depth buffer to be bound. */
+  draw(vfx:Vfx,view:Float32Array){
+    if(!vfx.total)return
+    const {gl,shader,parts}=this
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+    shader.use().mat4('view',view).float('time',vfx.time).vec3('eye',vfx.eye)
+    // Crystals are solid. The rest glows over them, back faces first for dark balls and portals.
+    for(const shape of ['gem','ball','pipe','card'] as const){
+      const n=vfx.count[shape],data=vfx.data[shape]
+      if(!n)continue
+      gl.depthMask(shape==='gem')
+      for(let i=0;i<n;i++)for(let k=0;k<5;k++)for(let j=0;j<4;j++)parts[k][i*4+j]=data[i*STRIDE+k*4+j]
+      parts.forEach((p,k)=>this.meshes[shape].update(k+1,p,n*4))
+      // Each round shape shows its near half only, so its pattern stays readable.
+      if(shape==='ball'){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK)}else gl.disable(gl.CULL_FACE)
+      shader.int('shape',SHAPES.indexOf(shape));this.meshes[shape].draw(n)
+    }
+    gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.depthMask(true)
+  }
+}

@@ -25,19 +25,27 @@ test('forms share one slot and every form retains a non-rushing counter',()=>{
     assert.ok(islandMoves(name).some(canClash),name)
   }
 })
-test('paired launches produce exactly one steam burst at the same point across frame rates',()=>{
+test('paired launches start exactly one steam contest at the same point and end in one burst',()=>{
   for(const dt of [10,25,50]){
     const world=new SocialWorld(()=>.5,500)
     world.sync([{...pt(0),id:'a',name:'a'},{...pt(240),id:'b',name:'b'}])
     world.resolveMove=a=>({form:a.name,index:0,kind:a.id==='a'?'fire':'water',power:a.id==='a'?140:45,support:false,self:false,recharge:false,strength:1})
-    for(let i=0;i<5000&&!world.clashes;i+=dt)world.advance(dt)
+    let launched:Spell[]=[]
+    for(let i=0;i<5000&&!world.clashes;i+=dt){
+      world.advance(dt)
+      if(world.spells.length===2)launched=[...world.spells].sort((p,q)=>p.owner<q.owner?-1:1)
+    }
     assert.equal(world.clashes,1)
     assert.equal(world.spells.length,0)
-    assert.equal(world.bursts.length,1)
-    const b=world.bursts[0]
-    assert.equal(b.kind,'steam')
-    const [a,d]=b.collision!
+    const contest=world.contest!
+    assert.equal(contest.kind,'steam')
+    assert.equal(contest.members.length,2)
+    const [a,d]=launched
     const expected=(240-a.radius-d.radius)*d.duration/(a.duration+d.duration)+a.radius
-    assert.ok(Math.abs(b.x-expected)<.001)
+    assert.ok(Math.abs(contest.origin.x-expected)<.001)
+    for(let i=0;i<5000&&world.contest;i+=dt)world.advance(dt)
+    assert.equal(world.contest,undefined)
+    assert.deepEqual(world.bursts.map(b=>b.kind),['steam'])
+    assert.equal(world.clashes,1)
   }
 })

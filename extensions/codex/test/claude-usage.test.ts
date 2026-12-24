@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { ClaudeLimits, USAGE_URL, claudeAccessToken, limitsFrom } from '../claude-usage'
+import { ClaudeLimits, USAGE_URL, cachedLimits, claudeAccessToken, limitsFrom } from '../claude-usage'
 
 const SAMPLE = {
   five_hour: { utilization: 21, utilization_precise: 20.6, resets_at: '2026-12-09T17:20:00.911485+00:00' },
@@ -70,5 +70,40 @@ test('failures keep the last reading, back off, and never report the token', asy
     assert.equal(messages.some(message => message.includes('secret')), false)
     reader.reset()
     assert.deepEqual(reader.current(), {})
+  })
+})
+
+test('the Keychain is asked only when the credentials file is missing', async () => {
+  const stored = JSON.stringify({ claudeAiOauth: { accessToken: 'from-keychain', expiresAt: 2000 } })
+  await withHome(undefined, async home => {
+    assert.equal(await claudeAccessToken(home, 1000, async () => stored), 'from-keychain')
+    assert.equal(await claudeAccessToken(home, 3000, async () => stored), undefined)
+    assert.equal(await claudeAccessToken(home, 1000, async () => undefined), undefined)
+  })
+  await withHome({ claudeAiOauth: { accessToken: 'from-file' } }, async home =>
+    assert.equal(await claudeAccessToken(home, 1000, async () => { throw new Error('must not be asked') }), 'from-file'))
+})
+
+test("without a sign-in the reader reports why and shows Claude Code's recent cached reading", async () => {
+  await withHome(undefined, async home => {
+    const now = Date.parse('2026-12-09T16:00:00Z')
+    await writeFile(join(home, '.claude.json'), JSON.stringify({ cachedUsageUtilization: { fetchedAtMs: now - 60_000, utilization: SAMPLE } }))
+    const messages: string[] = []
+    const fetcher = async () => { throw new Error('must not be called') }
+    for (const keychain of [async () => undefined, async () => { throw new Error('Keychain read failed') }]) {
+      const reader = new ClaudeLimits(() => home, message => messages.push(message), fetcher, () => now, keychain)
+      reader.current()
+      const limits = await reader.settled()
+      assert.equal(limits.mp, 79); assert.equal(limits.st, 97)
+    }
+    assert.deepEqual(messages, ['Claude usage limits unavailable: no current Claude Code sign-in found', 'Claude usage limits unavailable: Keychain read failed'])
+    assert.equal(await cachedLimits(home, now + 2 * 60 * 60_000), undefined, 'an old reading is unknown')
+    const stillRecent = await cachedLimits(home, now - 60_000 + 60 * 60_000)
+    assert.equal(stillRecent?.limits.mp, 79)
+  })
+  await withHome(undefined, async home => {
+    const now = Date.parse('2026-12-09T17:30:00Z')
+    await writeFile(join(home, '.claude.json'), JSON.stringify({ cachedUsageUtilization: { fetchedAtMs: now - 30 * 60_000, utilization: SAMPLE } }))
+    assert.deepEqual(Object.keys((await cachedLimits(home, now))!.limits), ['st', 'stReset'], 'a window past its reset is dropped')
   })
 })

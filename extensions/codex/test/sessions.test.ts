@@ -87,7 +87,7 @@ test('Codex quota reads the newest complete usage record without replaying a lar
     await writeFile(path, quota(99) + record('response_item', { content: 'x'.repeat(3 * 1024 * 1024) }) + quota(17))
     await appendFile(path, quota(24).slice(0, -1))
     const reader = new CodexQuotaTail(path)
-    assert.deepEqual(await reader.poll(0), { mp: 83, st: 95, mpReset: undefined, stReset: undefined })
+    assert.deepEqual(await reader.poll(0), { hp: undefined, mp: 83, st: 95, mpReset: undefined, stReset: undefined })
     await appendFile(path, '\n')
     assert.equal((await reader.poll(1000)).mp, 76)
     await writeFile(path, record('session_meta', { id: 'replacement' }))

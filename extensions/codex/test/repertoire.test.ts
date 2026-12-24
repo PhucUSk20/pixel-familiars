@@ -16,6 +16,9 @@ test('all forms get an entire non-repeating learnset including form replacements
     const expected=new Set(info.moves.map(id=>MOVE_DATA[id].name))
     if(form==='mega-zygarde-complete')expected.delete('Core Enforcer')
     if(form==='necrozma-ultra')expected.add('Light That Burns the Sky')
+    const anime:Record<string,string>={'kyurem-white':'Ice Burn','kyurem-black':'Freeze Shock',lugia:'Aeroblast',
+      'mega-mewtwo-x':'Psystrike','mega-mewtwo-y':'Psystrike'}
+    if(anime[form])expected.add(anime[form]+' (Anime)')
     if(form.endsWith('-crowned')){
       expected.delete('Iron Head')
       expected.add(form.startsWith('zacian')?'Behemoth Blade':'Behemoth Bash')
@@ -31,7 +34,7 @@ test('all forms get an entire non-repeating learnset including form replacements
     assert.equal(bank.length,expected.size)
     count+=bank.length
   }
-  assert.equal(count,4112)
+  assert.equal(count,4117)
 })
 test('form-only attacks are separated and both Megas keep their shared attacks',()=>{
   for(const [form,yes,no] of [

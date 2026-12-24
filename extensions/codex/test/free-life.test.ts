@@ -92,7 +92,7 @@ test('collisions end in stalemates and in either skill breaking through, at rand
  for(let seed=1;seed<=60;seed++){
   const life=new FreeLife(seeded(seed)),w=world(()=>false)
   const first=life.startCast('groudon','ray','energy-burst')!
-  run(life,1500,50,w)
+  run(life,1200+seed%5*150,50,w)
   const counter=life.startCast('ray','groudon',seed%2?'dragon-pulse':'dragon-breath',true)!
   if(!first.clash)continue
   results[first.clash]++;points.add(first.clashRatio!.toFixed(2))

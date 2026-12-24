@@ -1,0 +1,219 @@
+# Spark 3D (preview)
+
+`pixelPet.spark3d` (off by default; the **3D** button on the island and the checkbox in **Spark · Pets** change it) swaps the 2D island for a real-time 3D one. The code is in `extensions/codex/world3d` and builds to `dist/spark3d.js`. A pet appears only with its own model from your collection. The procedural bodies stand in only while the collection is empty. An optional bundle loads Three.js GLTFLoader and the Draco decoder only when a local GLB is present.
+
+## Local models
+
+1. Run **Pixel Familiars: Import Spark 3D Model (GLB)** from the Command Palette.
+2. Select a slot, then a trusted, self-contained GLB 2.0 file (up to 20 MiB). Import enables 3D. Giratina and Giratina Origin are separate slots.
+3. In Spark, double-click the pet and drag to inspect it. Use **Pixel Familiars: Restore Built-in Spark 3D Model** to remove the stored copy for one slot; that pet then stays away while other models are left. The source file stays intact.
+
+The extension stores a copy under its global storage directory on the extension host. Models persist across reloads and are never packaged in the VSIX. Embedded PNG, JPEG and WebP base color textures, vertex colors, alpha cutouts, Draco geometry and skeletal animations are supported. Orient assets with +Y up and +Z forward. Walking and flying clips may carry their own travel: `holdInPlace` removes the steady part, because the map moves the pet, and plays the steps at the speed of the ground. Limits include 300,000 triangles, 128 primitives after batching, 512 joints per skin and 4096 pixels per texture axis. Morph targets, full PBR materials and external resources are not supported.
+
+The player matches clip names such as Idle, Walk, Attack, Charge and Roar, and blends between them. Greeting and dancing clips are never used. It also plays Damage or Hurt when a pet is hit. Every visitor without clips that has a recognizable rig gets its own motion for rest, walking or flight, charge, attack, roar and hurt. Steps follow the distance walked, diagonal legs move together, and the lowest foot stays on the ground. Seven files with a single resting clip get steps and actions on top of it: Deoxys (Normal, Defense, Speed), Zekrom, Calyrex Shadow Rider, Koraidon and Miraidon. Giratina Origin ships without bones, so Spark builds joints for its body and six wings in memory. Hoopa's arms are lifted off the floor and float around it. These motions run in Spark and leave the original GLB unchanged. A different file in the same slot falls back to breathing, body tilt and gestures on recognizable bone names. Eternamax Eternatus has one clip and no joints, so its actions only move the whole body. A pet whose file cannot be read is skipped. Import a corrected file to bring it back.
+
+Run `node tools/codex/spark3d-smoke.mjs` after building to generate an original test owl (`dist/spark-owl.glb`) with 31 joints, four clips and a WebP texture. This test also exercises import, replacement, reset and the WebGL fallback in Chromium.
+
+| File | Role |
+| --- | --- |
+| `gl.ts` | Shader, mesh, render target and camera helpers for WebGL2 |
+| `geometry.ts` | Builds flat-shaded triangles from ellipsoids, tubes, boxes and sheets |
+| `place.ts` | One map: terrain height, sea, lava, scenery, and where a pet can walk, swim or fly |
+| `regions.ts` | The nine maps, one for each generation |
+| `lantern.ts` | Lantern Valley: the 2D island traced in 3D |
+| `chart.ts` | Terraced land and water from outlines: walls, cliffs, stairs and falls |
+| `trails.ts` | Ways for walking pets over land, water, stairs and terraces |
+| `skies.ts`, `rain.ts` | Weather that legends bring, light and clouds that follow the work, falling rain |
+| `garden.ts` | Trees, gates, lanterns, bridges and houses of the valley |
+| `curtain.ts` | The loading screen |
+| `lore.ts`, `card.ts` | What is known about each pet, and the card that shows it |
+| `director.ts` | The film camera: what to show, from where, and how to get there |
+| `listener.ts`, `sound.ts` | What can be heard in the world, and the synthesizer that plays it |
+| `grand.ts` | The Grand Arena, assembled from slices of the nine maps |
+| `gathering.ts` | Who comes to the arena and who leaves |
+| `clash.ts` | Duels: two beams that push against each other |
+| `scenery.ts` | Trees, crystals, columns, towers and other props |
+| `stature.ts` | Official size, proportions and habitat of each pet |
+| `creatures.ts` | Species: speed, colour, moves and built-in mesh |
+| `moves.ts` | Choreography of every move, and which form knows which |
+| `evolution.ts` | Who lives on each map, transformations and awakenings |
+| `vfx.ts` | Large shapes for both: orbs, beams, blades, portals, symbols and crystals |
+| `models.ts`, `cosmic.ts` | Articulated geometry built with the terrain mesh builder |
+| `rig.ts`, `motion.ts` | Joint transforms shared by the shadow and color passes |
+| `rig-motion.ts` | Joint names, body types and motion for imported pets without clips |
+| `origin-rig.ts` | Joints and skin weights built for the rigid Giratina Origin file |
+| `serpent.ts`, `serpent-motion.ts` | The flying body of both Rayquaza: links follow the head, whiskers stream behind |
+| `effects.ts` | Runs the moves; bounded particles and moving light |
+| `world.ts` | Steering and `SocialWorld`; it draws nothing, so tests run it in Node |
+| `scene.ts` | Shadow, scene, water, glow and outline passes |
+| `index.ts` | Canvas, input, 30 fps loop and disposal |
+
+## Loading and fallback
+
+A loading screen covers the island from the first moment. The page asks the host for the list of models (`spark-models-ready`, answered by `spark-roster`), then for one file at a time (`spark-load`, answered by `spark-model`). It opens when every pet that starts there has its model, and closes again whenever another map needs new ones. Nothing is drawn or simulated behind it. If no file can be read, it says so and stays.
+
+`with3D` in `arena.ts` marks the page and moves sprite addresses from `src` to `data-src`, so the browser defers decoding. `arena-webview.ts` then loads the 3D script, which uses no sprite sheets. If WebGL2 is missing, runs only in software, fails while drawing, or loses its context, the page restores the addresses and starts the 2D island.
+
+## Lantern Valley
+
+Spark 3D opens in the valley of the 2D island. The outlines, terraces, waters, stairs, bridges, gates, houses, trees and lanterns in `lantern.ts` are traced from `valley.png` and its two floating isles. The painting is isometric: `ground(px, py, up)` turns a point of it, `up` pixels above the lake, into a place in the world, and `painted` turns it back. From the opening angle the 3D map therefore covers the painting point for point; a test checks this. Drag to see the sides that the painting never showed.
+
+Day turns to dusk and back every 150 seconds, and the lanterns light the ground around them. The falls, the water wheel, petals and ripples move. `bake` stores the light of the lamps in the vertices, so their number costs nothing per frame. The map has about 465,000 triangles and takes one to two seconds to build behind the loading screen.
+
+Pets come and go as in the Grand Arena below. Walking pets use the whole island: every terrace, the stairs, and the surface of the lake and the ponds. Only the lake is deep enough for Kyogre to swim in, and nobody walks on the floating isles.
+
+## Maps
+
+Each generation has its own map, 44 to 72 units across (the first island was 20). `placeOf(gen)` keeps one layout per map; the GPU holds only the current one.
+
+| Gen | Map | Landmarks |
+| --- | --- | --- |
+| 1 | Cerulean Cave | Cliffs, cave mouth, underground lakes, crystals, the broken laboratory tank |
+| 2 | Ecruteak and the Whirl Islands | Nine-tier Bell Tower, Burned Tower, maples, whirlpool |
+| 3 | Sky Pillar, land and sea | Volcano and lava for Groudon, open sea for Kyogre, Sky Pillar, Cave of Origin, two small islands |
+| 4 | Spear Pillar | Plaza and columns, stair of light, Distortion World rift, snow temple, lava pool |
+| 5 | Giant Chasm and Dragonspiral Tower | Snowy crater, frozen pond, meteorite, moat, Light Stone and Dark Stone |
+| 6 | Geosenge | Living and withered halves, standing stones, the ultimate weapon, tree, cocoon, golden rings |
+| 7 | Altar of the Sunne and Moone | Beach, lagoon, stepped altar, black prisms, Ultra Wormhole |
+| 8 | Slumbering Weald and Crown Shrine | Forest altar, snowy castle, Dyna Tree, energy plant, red storm |
+| 9 | Area Zero | Crater cliffs, waterfalls, Tera crystals, Zero Lab |
+
+The scenery is original and procedural. It follows the setting of each story and does not copy a game map. Tall landmarks stand on the far side. Scenery may hide a pet, as in 2D. **See through scenery (3D)** in **Spark · Pets** (`pixelPet.spark3dSeeThrough`, off by default) opens a circle around each hidden pet.
+
+## Grand Arena
+
+Choose **Arena** in the menu. The map is 88 units across. `SECTORS` in `grand.ts` cuts one 40° slice from each map: `Place.graft` copies its scenery and the terrain uses the same height, water and colour functions, moved by one shift, so moats and cliffs still fit their landmarks. A few landmarks have a place of their own. The middle is a level battleground with one emblem for each region. Kyogre has a bay. Snow, leaves, petals, embers and mist fall only over their own slice.
+
+Three pets open the arena and up to six share it. `Gathering` draws the next guest from a shuffled bag of everybody in the collection, so all of them have a turn; one time in three it prefers a companion or rival of a pet that is present. A guest stays about 45 to 100 seconds. Flyers come through a gate in the sky, swimmers rise from the deep, and walkers step out of a column of light. The page loads the model of the next guest in the background and releases the models of those who left, so memory stays bounded. The pet in the close-up is never sent home.
+
+About every 20 seconds two pets settle things beam against beam. **Duel** or D calls one now. Both use a beam they know (`BEAMS`); Zekrom and Mega Mewtwo X, who know none, send lightning or aura as a stream. The meeting point is pushed to and fro for three to five seconds. Up to two friends join each side. The losing side is thrown back and the winner roars; sometimes both are thrown back. Rivals of the stories meet more often (`RIVALS`). Duels, transformations, arrivals and farewells never overlap.
+
+## Conduct
+
+These pets are legends, so they do not play. `SocialWorld.solemn` leaves out every playful action of the 2D island. When tapped, after a victory, and now and then between fights, a pet raises its head and roars in one steady pose. Nothing hops, wags or sways to a beat.
+
+Positions, poses and heights follow springs or limited rates. A pet picks the spot it steps back to once per move. `world3d-arena.test.ts` fails when a walking, flying or flinching body changes its speed too much within one frame.
+
+## Sizes and habitats
+
+`stature.ts` holds the official size in metres. Every pet, tree and building uses the same scale (`METRE`, 0.8 units), so Dialga (5.4 m) is 2.7 times as tall as Mewtwo (2 m). The size covers the body only: held weapons, raised wings, whiskers and tail feathers do not count, so both Calyrex riders reach 2.4 m at the crown and the ice lance stands above that. Standing pets are measured by height, whales along the body and Rayquaza along the spine, from the snout to the tip of the tail without any part that hangs on a whisker joint. `node tools/codex/spark3d-sizes.mjs <models folder> <output.png> [slot numbers]` draws each model over a metre grid to check this. `load()` scales a GLB to that size, whatever units the file uses. The size slider multiplies all pets by the same amount. Eternamax Eternatus is the exception: 100 m is wider than any map, so it is drawn at 40 m, high in the sky. The default view does not include it; zoom out or press 3.
+
+| Habitat | Behaviour |
+| --- | --- |
+| `land` | Walks over the whole map, on land and on water; leaps between terraces |
+| `air` | Flies anywhere over the map, above trees and around towers |
+| `hover` | Floats close to the ground |
+| `sea` | Swims at the surface (Kyogre, Primal Kyogre) |
+| `both` | Walks, takes off and lands (Reshiram, Zekrom) |
+| `sky` | Stays high above the map (Eternamax Eternatus) |
+
+`trails.ts` lays a net of standing points over each map, one per body size, and finds a way through it. A pet walks up a step that it can climb and leaps where a terrace is higher. Lava, buildings and the void stay out of bounds. The net is filled a few points per frame, so a new map does not stop the picture.
+
+Steps on water leave ripples, a leap into it splashes, swimmers draw a wake, and low flyers leave faint rings.
+
+## Weather
+
+`skies.ts` lets legends bring the weather of their stories (`BRINGERS`): Kyogre rain, Groudon harsh sun, Lugia and Zekrom storms, Kyurem and Calyrex on Glastrier snow, Ho-Oh a rainbow, Necrozma and Eternatus a darkened day. The one that came or changed form last decides. Rayquaza calms the sky, so Hoenn is clear until a Primal Reversion. All values ease over a few seconds, and a map without such a legend keeps its own colours exactly. Lightning is a far bolt and one soft glow, at most every ten seconds or so; `prefers-reduced-motion` leaves out the glow.
+
+## Reactions to the work
+
+With **React to my work (3D)** (`pixelPet.spark3dReactions`, on by default) the island follows the project:
+
+| Work | Island |
+| --- | --- |
+| Codex or Claude is working | Motes of light gather over the middle of the map |
+| Checks are running | A blue seal turns on the ground |
+| Everything that ran has passed | A pillar of light; every pet that is free roars once |
+| A check failed | Clouds cover the sky until the checks pass, at most ten minutes |
+
+`ProjectMonitor` sees VS Code build and test tasks and the checks that Codex or Claude run (`checks.ts` lists the commands). A command with a pipe or `;`, or one that Claude runs in the background, does not prove its result and is ignored. `work-mood.ts` turns this into five values, and only those reach the page: no names, commands or output. Nothing is watched while Spark is hidden, and Spark never starts a task.
+
+## Choosing pets
+
+The picker in **Spark · Pets** (`pixelPet.hiddenPets`) applies to both islands. `catalogId` in `lore.ts` maps the pets of the 3D maps to its entries; both Mewtwo and both Calyrex riders share one. In the valley and the arena a pet that is switched off walks away when it is free, and the others stay. A generation opens anew without it. A map without pets leaves the menu; the valley and the arena need at least three.
+
+## Pet card
+
+Double-click a pet, press its number, or press **I** (the ⓘ button) for a close-up with its card: types, official size, habitat, weather, power, moves, other forms and a short story in our own words. The arrows step to the next pet. The camera centres the pet in the part that the card leaves free. **I** hides the card, and the choice is remembered.
+
+## Film
+
+**C** or the film button lets `Director` move the camera. It is off whenever Spark opens. Duels and transformations come first, then arrivals, moves and awakenings; in between it shows one legend after the other and now and then the whole map. It picks a side that trees and buildings do not block, and looks for another when a pet walks behind them. In dense woods a pet can still be covered for a while.
+
+Each move starts with the speed of the last and ends at rest, the pull towards a moving pet is limited, and dashes and teleports do not carry the camera along. `world3d-director.test.ts` fails when the speed changes by more than 0.2 pictures per second within one frame. C again glides back to the view from before. Touching the camera ends the film and leaves the picture where it is. With reduced motion the camera cuts instead of gliding.
+
+## Sound
+
+**Sound (3D)** in **Spark · Pets**, **M** or the speaker button (`pixelPet.spark3dSound`, off by default; `pixelPet.spark3dVolume`) turns on roars, moves, hits, steps, transformations, duels, thunder, wind, rain and water. `Listener` names each event once and says where on screen it happens; `Orchestra` builds the sound from oscillators and noise. There are no recordings and no cries from the games. A larger body has a deeper voice. At most 14 sounds play at once, behind a limiter.
+
+Browsers allow sound only after a click or a key, so after opening Spark it starts with the first one on the island. It pauses while Spark is hidden. `node tools/codex/spark3d-sound.mjs` measures every sound offline and writes `dist/spark3d-sound.wav` to listen to.
+
+## Camera
+
+The camera stands still, as in 2D: the map fills the height of the panel, and neither pets nor duels move it. Only you do, unless you start the film.
+
+| Input | Effect |
+| --- | --- |
+| Drag, arrow keys | Turn and tilt |
+| Two fingers in one direction, Shift-drag, middle-drag, Shift and arrow keys | Move the camera in that direction |
+| Pinch, Ctrl or Cmd and wheel, mouse wheel, **+** and **-** | Fingers together zoom out, apart zoom in, towards the pointer |
+| Hold **W** / **S** or **▲** / **▼**; Option (Alt) and two fingers up or down | Travel forward or back |
+| **R** or **⟳** | Turn slowly around the spot in the middle, or stop |
+| **C** or the film button | Film the island, or stop |
+| **0**, Escape, Home | Back to the opening view |
+| Number key | Close-up of a pet; leaving it restores the view from before |
+
+Travelling forward first brings the middle of the picture closer, then carries the camera on over the map in the direction it looks (`approach` in `scene.ts`). The slow turn is off by default. It keeps the tilt, the zoom and the spot, takes about 90 seconds for a circle, and waits while you drag. The page remembers the choice (`spark-3d-spin`).
+
+Each map remembers its own view in the storage of the page (`spark-3d-views`).
+
+## Who lives where
+
+`LINEUPS` in `evolution.ts` follows the stories, so a map holds as many pets as its story has. Choose Gen 1–9 in the island menu; the numbered ⇄ button switches between the two groups of Gen 4.
+
+| Gen | Pets | Changes of form |
+| --- | --- | --- |
+| 1 | Mewtwo ♂, Mewtwo ♀ | ♂ to Mega Mewtwo X, ♀ to Mega Mewtwo Y |
+| 2 | Lugia, Ho-Oh | – |
+| 3 | Groudon, Kyogre, Rayquaza, Mega Latias, Mega Latios, Deoxys | Primal Groudon, Primal Kyogre, Mega Rayquaza, four Deoxys formes |
+| 4 | Dialga, Palkia, Giratina, Arceus | Origin Forme of the first three |
+| 4 (2) | Regigigas, Heatran | – |
+| 5 | Reshiram, Zekrom, Kyurem | Kyurem absorbs one partner and becomes White or Black Kyurem |
+| 6 | Xerneas, Yveltal, Zygarde Complete, Hoopa | Mega Zygarde |
+| 7 | Solgaleo, Lunala, Necrozma | Dusk Mane or Dawn Wings with a partner, then Ultra Necrozma |
+| 8 | Zacian, Zamazenta, Eternatus, both Calyrex riders | Eternamax Eternatus |
+| 9 | Koraidon, Miraidon | – |
+
+One pet transforms every 15 to 30 seconds, and only one at a time. **Evolve** or G starts one now, for the pet in the close-up if there is one. Each kind of change has its own ceremony (`Rite`): the rainbow shell and sign of Mega Evolution, magma and Ω, a waterspout and α, meteorites and Δ, clockwork for Dialga, torn space for Palkia, shadow for Giratina, and so on. After about half a minute the pet returns, and an absorbed partner steps out of the light. Deoxys keeps moving between its formes. A pet without a second model in the collection has an awakening instead (`AWAKENINGS`): a ceremony and an aura for 15 seconds, on the same body.
+
+Files reach the page as buffers (as text only in the native miniplayer). To keep the picture moving, `imported.ts` reads only the clips that a pet uses, sends textures to the GPU in strips, and shares one pair of shaders between all models. Models load one at a time. The map opens when the ordinary forms are ready, and the other forms follow in the background; a form can be taken only after its model has loaded. Both Mewtwo share one file and get a model each, because a model holds one pose. Leaving a map releases its GPU resources. A form without a file is not offered, and a pet without any is skipped.
+
+## Moves
+
+Each form knows the same moves as in 2D ([list](SPARK-SKILLS.md)); a test compares the two. The first move is the signature and comes up most often. A move is a function of its progress, so it looks the same at any frame rate: `fly` draws it on the way and `hit` after it lands. `touch` moves the user: it rushes, leaps, dives, vanishes and comes back behind the target, or steps back to make room for a beam. The camera comes closer for signature moves and transformations unless you have zoomed.
+
+`node tools/codex/spark3d-show.mjs <models folder> <output.jpg> moves|forms <page> <pet id|all>` draws film strips of moves or transformations.
+
+## Pet geometry
+
+All pets face local +Z. Dialga, Palkia, Giratina and its Origin Forme, Primal Groudon and Primal Kyogre have procedural bodies for an empty collection. Every other pet and form needs its GLB.
+
+Run `node tools/codex/spark3d-cosmic.mjs --video` to capture a rotating view of the trio.
+
+Their bones follow the simulation heading. Camera rotation only changes projection. Run `node tools/codex/spark3d-angles.mjs` to inspect each model on a plain background from four angles at a fixed pose in `dist/spark3d-angles.png`.
+
+Drag vertically or use the up and down arrows to tilt the view. Home resets both angles. Double-click a pet or press its number with the canvas focused for a live close-up from the reference angle. Drag to inspect it and press Escape to return. The same mesh, skeleton, simulation and materials run in both views.
+
+The renderer builds closed cross sections and smooths shared normals on curved parts. Each eye, claw, tooth and fin has geometry. The material shader computes the patterns in local coordinates before lighting. Eye movement, wrist bends and tail motion use the same joints in both render passes. Reference images are used only by the comparison tool.
+
+Run `node tools/codex/spark3d-review.mjs groudon.jpg kyogre.jpg --video` with two local reference images to capture the comparison and a scripted motion study. Neither the reference images nor the study are packaged.
+
+## Check it
+
+Run `node tools/codex/spark3d-poses.mjs <models folder> <output.png> [slot numbers] [yaw]` to draw imported pets in seven fixed poses. It only reads the GLB files.
+
+`npm test` covers every map, pet proportions, habitats, line-ups, moves, transformations, models, bounds and a long simulation. `node tools/codex/spark3d-smoke.mjs` runs the built page in Chromium with the panel's security policy, including both fallbacks. Set `PIXEL_PET_BROWSER` to choose a browser. It needs a GPU and writes `dist/spark3d.png`.
+
+The native Windows miniplayer reads the setting when it opens; 3D has not been tested there yet.
+
+Run `node tools/codex/spark3d-dialga.mjs` to inspect the head, cheek guards and stance at three angles in `dist/dialga-study.png`.

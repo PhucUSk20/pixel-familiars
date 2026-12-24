@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises'
 import {buildMini} from './build-mini.mjs'
 import { build } from 'esbuild'
 await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/extension.ts'], outfile: 'dist/extension.cjs', bundle: true, platform: 'node', format: 'cjs', target: 'node20', external: ['vscode'] })
@@ -12,5 +13,12 @@ await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/a
 await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/kyogre-webview.ts'], outfile: 'dist/kyogre.js', bundle: true, platform: 'browser', target: 'es2022' })
 
 await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/deoxys-webview.ts'], outfile: 'dist/deoxys.js', bundle: true, platform: 'browser', target: 'es2022' })
+
+await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/world3d/index.ts'], outfile: 'dist/spark3d.js',  bundle: true, minify: true, platform: 'browser', target: 'es2022', globalName: 'Spark3D' })
+
+const decoder=await readFile('node_modules/three/examples/jsm/libs/draco/gltf/draco_decoder.js','utf8')
+await build({tsconfig:'tsconfig.codex.json',entryPoints:['extensions/codex/world3d/imported.ts'],
+  outfile:'dist/spark-glb.js',bundle:true,minify:true,platform:'browser',target:'es2022',
+  define:{DRACO_SOURCE:JSON.stringify(decoder)},globalName:'SparkGLB'})
 
 await buildMini()

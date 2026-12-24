@@ -11,6 +11,7 @@ import { bridgeRoot, eventPath, atomicJson, storedTheme, saveTheme, readJson } f
 import { installBridge, disableBridge } from './install'
 import { bundledTheme, meadowTheme, upgradeMeadow } from './scene-theme'
 import { ProjectMonitor } from './project'
+import { WorkMoods, quietMood, type WorkMood } from './work-mood'
 import { RESPONSIVE_CSS } from './layout'
 import { SubagentObserver } from './subagents'
 import { Legendary } from './legendary'
@@ -50,6 +51,24 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     this.usageListeners.add(listener)
     listener(this.observedUsage)
     return { dispose: () => this.usageListeners.delete(listener) }
+  }
+
+  private moods = new WorkMoods()
+  private moodListeners = new Set<(mood: WorkMood) => void>()
+  private lastMood = ''
+  /** Tells Spark whether an assistant works, checks run, and how they ended. */
+  observeWork(listener: (mood: WorkMood) => void): vscode.Disposable {
+    this.moodListeners.add(listener)
+    listener(this.reacts ? this.moods.current() : quietMood())
+    return { dispose: () => this.moodListeners.delete(listener) }
+  }
+  /** Only a visible 3D island that may react needs the results of checks. */
+  private get reacts(): boolean { return this.arenaVisible && config().get('spark3d', false) && config().get('spark3dReactions', true) }
+  private shareMood(): void {
+    const mood = this.reacts ? this.moods.current() : quietMood(), key = JSON.stringify(mood)
+    if (key === this.lastMood) return
+    this.lastMood = key
+    for (const listener of this.moodListeners) listener(mood)
   }
 
   setArenaVisible(visible: boolean): void {
@@ -132,11 +151,15 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
 
   private updateVisibility(): void {
     if (this.disposed) return
-    if (this.view?.visible) {
-      this.project ??= new ProjectMonitor(state => { void this.view?.webview.postMessage({ type: 'project', state }) }, error => this.report(error))
+    if (this.view?.visible || this.reacts) {
+      this.project ??= new ProjectMonitor(state => {
+        this.moods.project(state); this.shareMood()
+        void this.view?.webview.postMessage({ type: 'project', state })
+      }, error => this.report(error))
     } else {
-      this.project?.dispose(); this.project = undefined
+      this.project?.dispose(); this.project = undefined; this.moods.clear()
     }
+    this.shareMood()
     if (this.view?.visible || this.arenaVisible) {
       if (this.timer) return
       this.nextScan = 0
@@ -324,6 +347,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
       arenaActive = { hp: snapshot.usage.hp, label: this.tail ? summary || kindName(this.followed) : undefined }
       if (!preferences().targets) snapshot.target = ''
       if (!preferences().targets) snapshot.toolStates = snapshot.toolStates?.map(tool => ({ ...tool, target: '' }))
+      this.moods.assistant(snapshot.working && !snapshot.awaitingApproval); this.shareMood()
       // Command directories stay in the host; the UI receives only project outcomes.
       snapshot.checkStates = undefined
       await this.view?.webview.postMessage({ type: 'activity', snapshot, demo: this.demo, preferences: preferences(), connection: this.themeError || (this.tail ? `${this.pinned ? 'Pinned' : 'Following latest'} ${kindName(this.followed)} session · ${(snapshot.sessionId ?? this.followed?.id)?.slice(0, 8) ?? ''} · ${source}${summary ? ` · ${summary.split(' · ').slice(1).join(' · ')}` : ''}` : 'No local Codex or Claude Code session in this workspace. Start a turn, or select Demo.') })
@@ -414,6 +438,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     this.claudeLimits.reset() // A new Claude home or a switched-off reader must not keep old limits.
     if (homeChanged) { this.pinned = undefined; this.savedRevision = '' }
     else if (this.followed) this.follow(this.followed)
+    this.updateVisibility() // Reactions of the 3D island may have been switched on or off.
     if (!this.timer) return
     void this.project?.refresh(resetProject)
     if (homeChanged) void this.prepareBridge().catch(e => this.report(e))
@@ -445,13 +470,13 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   report(error: unknown): void { this.output.appendLine(error instanceof Error ? error.message : String(error)) }
   /** A failing poll repeats its message every few minutes; log each distinct message once. */
   private reportOnce(message: string): void { if (message !== this.lastReport) { this.lastReport = message; this.output.appendLine(message) } }
-  dispose(): void { this.disposed = true; this.usageListeners.clear(); this.stopObserving() }
+  dispose(): void { this.disposed = true; this.usageListeners.clear(); this.moodListeners.clear(); this.stopObserving() }
 }
 
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel('Pixel Pet')
   const companion = new Companion(context, output)
-  const spark=new Arena(context,{subscribe:listener=>companion.observeUsage(listener),visible:value=>companion.setArenaVisible(value)})
+  const spark=new Arena(context,{subscribe:listener=>companion.observeUsage(listener),visible:value=>companion.setArenaVisible(value),work:listener=>companion.observeWork(listener)})
   context.subscriptions.push(output, companion,
     vscode.window.registerWebviewViewProvider('pixelPet.companion', companion),
     vscode.window.registerWebviewViewProvider('pixelPet.legendary', new Legendary(context)),
@@ -464,6 +489,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider('pixelPet.arena',spark),
     vscode.commands.registerCommand('pixelPet.hideSpark',()=>spark.hide()),
     vscode.commands.registerCommand('pixelPet.pinSpark',()=>spark.pin()),
+    vscode.commands.registerCommand('pixelPet.importSparkModel', () => spark.chooseModel()),
+    vscode.commands.registerCommand('pixelPet.resetSparkModel', () => spark.chooseModel(true)),
     vscode.commands.registerCommand('pixelPet.openArena', () => spark.open()),
     vscode.commands.registerCommand('pixelPet.openGroudon', () => vscode.commands.executeCommand('pixelPet.groudon.focus')),
     vscode.commands.registerCommand('pixelPet.openLegendary', () => vscode.commands.executeCommand('pixelPet.legendary.focus')),

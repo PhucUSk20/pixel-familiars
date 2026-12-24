@@ -1,3 +1,4 @@
+import type {World3D,start as startWorld3D,curtain as openCurtain} from './world3d'
 import {showSkills} from './skill-picker'
 import {LanternValley} from './lantern-valley'
 import {WorldTouch} from './world-touch'
@@ -139,11 +140,13 @@ const canvas = document.querySelector<HTMLCanvasElement>('#arena')!, ctx = canva
 const interaction=document.querySelector<HTMLElement>('#arena-interaction')!
 const touch=new WorldTouch(text=>{interaction.textContent=text})
 let petZoom=100,last=0,paint=0
+let world3D:World3D|undefined
 let randomWorld:RandomWorld|undefined
 /** Pets turned off with the `pixelPet.hiddenPets` setting; the host updates them when the setting changes. */
 let hiddenPets=readHiddenPets((document.body.dataset.hiddenPets??'').split(',').filter(Boolean))
 function applyHiddenPets(){
   randomWorld?.setHidden(hiddenForms(hiddenPets))
+  world3D?.hide(hiddenPets)
   if(settings&&!petsPanel.querySelector('.skills-tools'))renderPetPicker()
 }
 const status = document.querySelector<HTMLElement>('#arena-status')!
@@ -225,6 +228,38 @@ applyRows(initial?.hiddenRows)
 for(const input of rowToggles)input.onchange=()=>{applyRows(hiddenRows());publish()}
 function preferences(){return {zoom:petZoom,skills:readSkills(),hiddenRows:hiddenRows()}}
 function publish(){api?.postMessage({type:'preferences',...preferences()})}
+const button3D=document.querySelector<HTMLButtonElement>('#spark-3d')!,option3D=document.querySelector<HTMLInputElement>('#spark-3d-option')!
+function show3D(on:boolean){
+  option3D.checked=on
+  button3D.setAttribute('aria-pressed',String(on))
+  button3D.title=on?'Switch to the 2D island':'Switch to the 3D island'
+}
+show3D(document.body.dataset.spark3d==='true')
+// The host saves the choice and reloads the island.
+button3D.onclick=()=>api?.postMessage({type:'spark-3d-set',on:button3D.getAttribute('aria-pressed')!=='true'})
+option3D.onchange=()=>api?.postMessage({type:'spark-3d-set',on:option3D.checked})
+const throughOption=document.querySelector<HTMLInputElement>('#spark-through-option')!
+throughOption.checked=document.body.dataset.sparkThrough==='true'
+throughOption.onchange=()=>{world3D?.seeThrough(throughOption.checked);api?.postMessage({type:'spark-through-set',on:throughOption.checked})}
+const reactionsOption=document.querySelector<HTMLInputElement>('#spark-reactions-option')!
+reactionsOption.checked=document.body.dataset.sparkReactions!=='false'
+reactionsOption.onchange=()=>api?.postMessage({type:'spark-reactions-set',on:reactionsOption.checked})
+const soundOption=document.querySelector<HTMLInputElement>('#spark-sound-option')!,volumeOption=document.querySelector<HTMLInputElement>('#spark-volume-option')!
+function showSound(on:boolean,volume:number){
+  soundOption.checked=on
+  if(Number.isFinite(volume))volumeOption.value=String(volume)
+  volumeOption.nextElementSibling!.textContent=volumeOption.value+'%'
+}
+showSound(document.body.dataset.sparkSound==='true',Number(document.body.dataset.sparkVolume??50))
+soundOption.onchange=()=>api?.postMessage({type:'spark-sound-set',on:soundOption.checked})
+volumeOption.oninput=()=>showSound(soundOption.checked,Number(volumeOption.value))
+volumeOption.onchange=()=>api?.postMessage({type:'spark-sound-set',volume:Number(volumeOption.value)})
+window.addEventListener('message',({data})=>{
+  if(data?.type==='spark-sound'){showSound(data.on===true,Number(data.volume));world3D?.sound(data.on===true,Number(volumeOption.value)/100)}
+  if(data?.type==='spark-reactions')reactionsOption.checked=data.on===true
+  if(data?.type==='spark-3d')show3D(data.on===true)
+  if(data?.type==='spark-through'){throughOption.checked=data.on===true;world3D?.seeThrough(throughOption.checked)}
+})
 const pin=document.getElementById('spark-pin')!
 const bringBack=()=>api?.postMessage({type:'return-spark'})
 if(bridge){
@@ -284,6 +319,7 @@ function setPetZoom(value:number){
   syncPetZoom()
   try{localStorage.setItem('spark-pet-zoom',petSlider.value)}catch{}
   if(settings)publish()
+  world3D?.setSize(petZoom)
   draw()
 }
 petSlider.addEventListener('input',()=>setPetZoom(petSlider.valueAsNumber))
@@ -423,10 +459,90 @@ function tick(now:number){
   }
   requestAnimationFrame(tick)
 }
-void load().catch(error=>{
+const scriptNonce=(document.currentScript as HTMLScriptElement|null)?.nonce
+/** Runs Spark 3D, or resolves false when this computer cannot. */
+async function load3D(source:string):Promise<boolean>{
+  const surface=document.createElement('canvas')
+  try{
+    await new Promise<void>((done,fail)=>{
+      const script=document.createElement('script')
+      if(scriptNonce)script.nonce=scriptNonce
+      script.src=source
+      script.onload=()=>done();script.onerror=()=>fail(Error('spark3d.js did not load'))
+      document.head.append(script)
+    })
+    const {start,curtain}=(window as unknown as {Spark3D:{start:typeof startWorld3D;curtain:typeof openCurtain}}).Spark3D
+    surface.id='arena-3d';surface.tabIndex=0;surface.style.touchAction='none'
+    surface.setAttribute('aria-label','Spark 3D island. Drag or use the arrow keys to turn or tilt it. Swipe with two fingers, drag with Shift, or press Shift and an arrow key to move the camera. Pinch, or press + and - to zoom, 0 to reset. Hold W or S to travel forward or back, and press R to turn slowly. Double-click or press a number to inspect a pet. G transforms a pet. Escape returns to the island. Click a pet or press Enter to greet it.')
+    canvas.after(surface);canvas.hidden=true;canvas.style.display='none'
+    const cover=curtain(surface.parentElement!)
+    cover.show('Spark 3D','Raising the island…')
+    // Building the first map keeps the page busy, so show the loading screen before that.
+    await new Promise(done=>setTimeout(done,60))
+    type Loader=typeof import('./world3d/imported')
+    let loading:Promise<Loader>|undefined
+    world3D=start(surface,{
+      curtain:cover,
+      requestModel:slot=>api?.postMessage({type:'spark-load',slot}),
+      loader:()=>loading??=new Promise<Loader>((resolve,reject)=>{
+        const script=document.createElement('script')
+        if(scriptNonce)script.nonce=scriptNonce
+        script.src=new URL('spark-glb.js',source).href
+        script.onload=()=>resolve((window as unknown as {SparkGLB:Loader}).SparkGLB)
+        script.onerror=()=>{loading=undefined;reject(Error('GLB loader unavailable'))}
+        document.head.append(script)
+      }),
+      say:text=>{interaction.textContent=text},
+      views:{
+        read:()=>{try{return JSON.parse(localStorage.getItem('spark-3d-views')??'{}')??{}}catch{return {}}},
+        write:views=>{try{localStorage.setItem('spark-3d-views',JSON.stringify(views))}catch{}},
+      },
+      spin:{
+        read:()=>{try{return localStorage.getItem('spark-3d-spin')==='on'}catch{return false}},
+        write:on=>{try{localStorage.setItem('spark-3d-spin',on?'on':'off')}catch{}},
+      },
+      sound:{on:soundOption.checked,volume:Number(volumeOption.value)/100,write:on=>{soundOption.checked=on;api?.postMessage({type:'spark-sound-set',on})}},
+      card:{
+        read:()=>{try{return localStorage.getItem('spark-3d-card')!=='off'}catch{return true}},
+        write:on=>{try{localStorage.setItem('spark-3d-card',on?'on':'off')}catch{}},
+      },
+      painted:headline=>{
+        renderUsage()
+        if(status.textContent!==headline)status.textContent=headline
+        if(firstMiniFrame){firstMiniFrame=false;api?.postMessage({type:'arena-ready'})}
+      },
+      lost:()=>{leave3D(surface);void load().catch(loadFailed)},
+    })
+    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked)
+    if(api)api.postMessage({type:'spark-models-ready'})
+    else world3D.roster([])
+    return true
+  }catch(error){
+    console.warn('Spark 3D is unavailable; using 2D.',error)
+    leave3D(surface)
+    return false
+  }
+}
+function leave3D(surface:HTMLCanvasElement){
+  world3D?.dispose();world3D=undefined
+  surface.remove();document.querySelector('#spark-loading')?.remove();canvas.hidden=false;canvas.style.display=''
+  interaction.textContent='Spark 3D needs WebGL2. Showing the 2D island.'
+  for(const image of Array.from(document.querySelectorAll<HTMLImageElement>('img[data-src]'))){
+    image.src=image.dataset.src!
+    image.removeAttribute('data-src')
+  }
+}
+window.addEventListener('message',({data:m})=>{
+  if(m?.type==='spark-work')world3D?.work(m.work)
+  if(m?.type==='spark-roster'&&Array.isArray(m.available))world3D?.roster(m.available)
+  if(m?.type==='spark-model'&&(m.data===null||typeof m.data==='string'||m.data instanceof ArrayBuffer))void world3D?.model(m.slot,m.data)
+})
+const source3D=settings?undefined:document.body.dataset.world3d
+void (source3D?load3D(source3D).then(running=>running?undefined:load()):load()).catch(loadFailed)
+function loadFailed(error:unknown){
   console.error(error)
   if(mini)api?.postMessage({type:'mini-failed'})
   const message='Unable to load pet sprites. Reinstall the extension.'
   if(settings)petsPanel.textContent=message
   else interaction.textContent=message
-})
+}

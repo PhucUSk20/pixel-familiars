@@ -1,3 +1,5 @@
+import {checkGLB,maxModelBytes,slots,type Slot} from './spark-glb'
+import {mkdir,readFile,rename,rm,writeFile} from 'node:fs/promises'
 import { SparkOwner } from './spark-owner'
 import { SparkTasks } from './spark-tasks'
 import { existsSync } from 'node:fs'
@@ -9,6 +11,7 @@ import * as vscode from 'vscode'
 import { randomBytes } from 'node:crypto'
 import { arenaHudState, type ArenaUsage } from './arena-hud'
 import {readHiddenPets,type HiddenPetId} from './hidden-pets'
+import type {WorkMood} from './work-mood'
 
 export function arenaHtml(script: string, ray: string, groudon: string, csp: string, nonce: string, kyogre: string, deoxys: string[] = [], arceus: string = `${csp}/arceus.png`, creation: string[] = [`${csp}/palkia.png`,`${csp}/dialga.png`,`${csp}/giratina.png`], celestial: string[] = [`${csp}/lunala.png`,`${csp}/solgaleo.png`], necrozma: string[]=['normal','dawn','dusk','ultra'].map(form=>`${csp}/necrozma-${form}.png`),unova:string[]=['reshiram','zekrom','kyurem','kyurem-white','kyurem-black'].map(form=>`${csp}/${form}.png`),kalos:string[]=['xerneas','yveltal','zygarde-complete','mega-zygarde-complete'].map(form=>`${csp}/${form}.png`),galar:string[]=['zacian-crowned','zamazenta-crowned','eternatus','eternatus-eternamax'].map(form=>`${csp}/${form}.png`),avian:string[]=['ho-oh','lugia','mega-mewtwo-x','mega-mewtwo-y'].map(form=>`${csp}/${form}.png`),riders:string[]=['calyrex-ice-rider','calyrex-shadow-rider','mega-heatran','terapagos-stellar'].map(form=>`${csp}/${form}.png`),portal:string[]=['hoopa-unbound','mega-latias','mega-latios','koraidon','miraidon'].map(form=>`${csp}/${form}.png`), valleyImage:string=csp+'/valley.png',isles:string=csp+'/valley-isles.png',gardens:string=csp+'/valley-gardens.png',hidden:readonly HiddenPetId[]=[],regigigas:string=csp+"/regigigas.png"): string {
   // OpenAI Blossom and Claude starburst identify each provider. The marks belong to OpenAI and Anthropic.
@@ -156,6 +159,10 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   #spark-display{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:12px 0;border-bottom:1px solid var(--edge)}
   #spark-display span{margin-right:auto}
   #spark-display label{display:flex;gap:5px;align-items:center;cursor:pointer}
+  #spark-world{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:12px 0;border-bottom:1px solid var(--edge)}
+  #spark-world label{display:flex;gap:5px;align-items:center;cursor:pointer}
+  #spark-world input{accent-color:var(--accent);margin:0}
+  #spark-world small{opacity:.75}
   #spark-display input{accent-color:var(--accent);margin:0}
   body:not([data-tasks=true]) #task-option{display:none}
   #top-task:not([hidden]){
@@ -165,6 +172,7 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   }
   body[data-clean=true] #top-task{display:none}
   main:has(#top-task:not([hidden])) #arena-interaction{right:32px}
+  #arena-3d~#arena-interaction:not(:empty){width:fit-content;max-width:calc(100% - 20px);box-sizing:border-box;padding:3px 9px;border-radius:7px;background:#0b1423b8}
   #top-task img:not([hidden]){display:block;width:15px;height:15px;image-rendering:auto}
   #top-task i{font:600 10px/16px system-ui;color:#fff}
   #top-task:is(:hover,:focus){background:#101b2bec;outline:1px solid #ffffff70}
@@ -203,6 +211,68 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   #arena-pets .skill-row small{font-size:12px}
   @media(max-width:520px){.pets-head input{width:100%}#arena-pets .skill-row label{flex-basis:100%}}
 
+  #spark-party{left:6px;right:auto!important;width:70px;padding:3px 4px!important;text-overflow:ellipsis}
+  #spark-party option{background:#152239;color:#fff}
+  #spark-group{left:80px;right:auto!important;width:48px;padding-inline:0!important}
+  #spark-form{left:132px;right:auto!important}
+  #spark-group[hidden]+#spark-form{left:80px}
+  #spark-duel{left:146px;right:auto!important}
+  #spark-group[hidden],#spark-form[hidden],#spark-duel[hidden]{display:none}
+  #spark-form[hidden]+#spark-duel{left:80px}
+  @media(max-width:245px){#spark-form{top:38px!important;left:6px!important}#spark-duel{top:38px!important;left:70px!important}}
+  #spark-party,#spark-form,#spark-duel,#spark-group,#spark-3d{position:absolute;top:8px;right:8px;z-index:1;padding:3px 9px;border-radius:7px;font:700 11px/1.4 var(--vscode-font-family,system-ui);background:#0b1423b8;color:#eef5ff;border:1px solid #ffffff38}
+  #spark-loading{position:absolute;inset:0;z-index:0;display:grid;place-content:center;justify-items:center;gap:7px;padding:20px;box-sizing:border-box;text-align:center;overflow:hidden;color:#eef5ff;font:12px/1.5 var(--vscode-font-family,system-ui);background:linear-gradient(#5f7288,#93a5b8 46%,#2f7c80 46.3%,#143f4b);transition:opacity .45s,visibility .45s}
+  #spark-party:empty,#spark-group:empty,body:has(#spark-loading[data-state=busy]) :is(#spark-form,#spark-duel,#spark-camera,#spark-card){visibility:hidden}
+  #spark-camera{position:absolute;top:40px;right:8px;z-index:1;display:flex;flex-direction:column;gap:4px}
+  #spark-camera button{width:28px;height:24px;padding:0;display:grid;place-items:center;border-radius:7px;font:700 11px/1 var(--vscode-font-family,system-ui);background:#0b1423b8;color:#eef5ff;border:1px solid #ffffff38;touch-action:none;user-select:none}
+  #spark-camera #spark-spin{font-size:17px}
+  #spark-camera button:active,#spark-camera button[aria-pressed=true]{background:#238b7a;border-color:#7fe3cf}
+  #spark-sound[aria-pressed=true] .off,#spark-sound[aria-pressed=false] .on{display:none}
+  @media(max-height:330px){#spark-camera{display:grid;grid-template-rows:repeat(3,auto);grid-auto-flow:column;direction:rtl}}
+  @media(max-height:190px){#spark-camera{display:none}}
+  #spark-volume{display:flex;align-items:center;gap:8px;margin-top:6px}
+  #spark-volume input{width:140px}
+  #spark-card{position:absolute;left:8px;bottom:34px;z-index:1;width:min(286px,calc(100% - 52px));max-height:46%;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:9px 11px 10px;border-radius:10px;background:#0b1423e6;color:#eef5ff;border:1px solid #ffffff38;font:12px/1.45 var(--vscode-font-family,system-ui);scrollbar-width:thin}
+  #spark-card[hidden]{display:none}
+  #spark-card header{display:flex;align-items:start;justify-content:space-between;gap:8px;margin-bottom:5px}
+  #spark-card header strong{display:block;font-size:14px;line-height:1.25}
+  #spark-card .gen{color:#b9c8dc;font-size:11px}
+  #spark-card .tools{display:flex;gap:3px;flex:none}
+  #spark-card button{min-width:24px;height:22px;padding:0 7px;border-radius:6px;font:700 11px/1 var(--vscode-font-family,system-ui);background:#1c2c45;color:#eef5ff;border:1px solid #ffffff30;cursor:pointer}
+  #spark-card button:hover{background:#2a4166}
+  #spark-card button:focus-visible{outline:2px solid #8ff0db;outline-offset:1px}
+  #spark-card .types{display:flex;gap:4px;margin-bottom:6px}
+  #spark-card .types span{padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;color:#fff}
+  #spark-card p{margin:0 0 7px}
+  #spark-card .acts{display:flex;gap:5px;margin-bottom:8px}
+  #spark-card dl{display:grid;grid-template-columns:auto 1fr;gap:3px 9px;margin:0}
+  #spark-card dt{color:#b9c8dc}
+  #spark-card dd{margin:0}
+  #spark-loading[data-state=done]{opacity:0;visibility:hidden;pointer-events:none}
+  #spark-loading .title{font-size:17px;letter-spacing:.02em;text-shadow:0 1px 5px #0b1423b0}
+  #spark-loading .line{text-shadow:0 1px 4px #0b1423c0}
+  #spark-loading .bar{width:min(210px,62vw);height:6px;padding:2px;background:#0b1423a8;border:1px solid #ffffff40}
+  #spark-loading .fill{display:block;height:100%;width:6%;background:#ffcf7a;transition:width .3s}
+  #spark-loading[data-state=stopped] .bar{display:none}
+  #spark-loading .gate{position:relative;width:132px;height:112px;margin-bottom:6px}
+  #spark-loading .gate i{position:absolute;display:block}
+  #spark-loading .halo{left:26px;top:4px;width:80px;height:80px;border-radius:50%;background:radial-gradient(#ffe2a0b8,#ffcf7a00 70%);animation:spark-breathe 2.4s ease-in-out infinite}
+  #spark-loading .moon{left:52px;top:30px;width:28px;height:28px;border-radius:50%;background:#ffe9b8}
+  #spark-loading .roof{left:8px;top:14px;width:116px;height:11px;background:#2b2a33;box-shadow:0 6px 0 -1px #a63a2b;clip-path:polygon(0 -20%,100% -20%,95% 200%,5% 200%)}
+  #spark-loading .beam{left:20px;top:38px;width:92px;height:7px;background:#a63a2b}
+  #spark-loading :is(.left,.right){top:24px;width:9px;height:72px;background:linear-gradient(90deg,#c14a34,#8f2f26)}
+  #spark-loading .left{left:29px}
+  #spark-loading .right{right:29px}
+  #spark-loading .water{left:0;bottom:0;width:132px;height:16px;background:repeating-linear-gradient(90deg,#c9fff400 0 9px,#c9fff4a0 9px 22px,#c9fff400 22px 31px);animation:spark-drift 2.2s linear infinite;clip-path:polygon(0 0,100% 0,100% 2px,0 2px,0 7px,100% 7px,100% 9px,0 9px,0 14px,100% 14px,100% 100%,0 100%)}
+  @keyframes spark-breathe{50%{opacity:.45;transform:scale(.9)}}
+  @keyframes spark-drift{to{background-position:31px 0}}
+  @media(max-height:230px){#spark-loading .gate{display:none}}
+  @media(prefers-reduced-motion:reduce){#spark-loading *{animation:none!important}}
+  #spark-3d:hover{background:#1c3049}
+  #spark-3d[aria-pressed=true]{background:#2f8f7d;border-color:#8ff0db}
+  #spark-3d:disabled{opacity:.6}
+  body[data-native=true] #spark-3d,body[data-clean=true] #spark-3d{display:none}
+
   img{display:none}</style></head><body data-hidden-pets="${hidden.join(',')}">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <filter id="terrain-detail" color-interpolation-filters="sRGB">
@@ -216,6 +286,7 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
     <button id="mini-close" aria-label="Close" title="Close (Esc)">&times;</button>
   </div>
   <main><canvas id="arena" tabindex="0" style="touch-action:none" aria-label="Interactive pet world. Touch or stroke a pet, or tap water or land. Press Enter to greet a pet."></canvas><div id="arena-interaction" aria-live="polite" style="position:absolute;bottom:8px;left:10px;right:10px;pointer-events:none;font-size:11px;color:#d1ddec;text-shadow:0 1px 3px #000"></div>
+    <button id="spark-3d" aria-pressed="false" aria-label="3D island" title="Switch to the 3D island">3D</button>
     <div id="top-task" tabindex="0" role="group" hidden>
       <img alt="" hidden><i></i><div id="task-details"></div>
     </div>
@@ -253,9 +324,15 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
       <label><input type="checkbox" value="claude" checked>Claude</label>
       <label><input type="checkbox" value="google" checked>Gemini</label>
     </div>
+    <div id="spark-world"><label><input id="spark-3d-option" type="checkbox">3D island (preview)</label><small>Opens in Lantern Valley, the 2D island in 3D. Choose Arena or a generation for other maps. Swipe with two fingers to move the camera, pinch to zoom, drag to turn, and press 0 to reset the view. Hold W or S to travel forward or back; R or ⟳ turns the camera slowly. Press ⇄ for the next group. Double-click a pet to read about it. C or the film button lets the camera follow what happens; touch the camera to stop. The pet list below applies to both islands, Skills to the 2D island.</small><label><input id="spark-through-option" type="checkbox">See through scenery (3D)</label><small>Trees and buildings in front of a pet open up in a circle.</small><label><input id="spark-reactions-option" type="checkbox" checked>React to my work (3D)</label><small>Light gathers while Codex or Claude works. Pets roar when your checks pass, and clouds gather when one fails.</small><label><input id="spark-sound-option" type="checkbox">Sound (3D)</label><small>Roars, moves, wind and rain. It starts with your first click or key on the island and pauses while Spark is hidden.</small><label id="spark-volume">Volume<input id="spark-volume-option" type="range" min="0" max="100" step="5" value="50"><output>50%</output></label></div>
     <div id="arena-pets"></div>
   </div><div id="arena-details" hidden></div><div id="arena-status" role="status">Loading pets...</div>
   <img id="arena-regigigas" src="${regigigas}" alt="">${portal.map((url,i)=>`<img id="arena-${['hoopa-unbound','mega-latias','mega-latios','koraidon','miraidon'][i]}" src="${url}" alt="">`).join('')}${riders.map((url,i)=>`<img id="arena-${['calyrex-ice-rider','calyrex-shadow-rider','mega-heatran','terapagos-stellar'][i]}" src="${url}" alt="">`).join('')}${avian.map((url,i)=>`<img id="arena-${['ho-oh','lugia','mega-mewtwo-x','mega-mewtwo-y'][i]}" src="${url}" alt="">`).join('')}${galar.map((url,i)=>`<img id="arena-${['zacian-crowned','zamazenta-crowned','eternatus','eternatus-eternamax'][i]}" src="${url}" alt="">`).join('')}${kalos.map((url,i)=>`<img id="arena-${['xerneas','yveltal','zygarde-complete','mega-zygarde-complete'][i]}" src="${url}" alt="">`).join('')}${unova.map((url,i)=>`<img id="arena-${['reshiram','zekrom','kyurem','kyurem-white','kyurem-black'][i]}" src="${url}" alt="">`).join('')}${necrozma.map((url,i)=>`<img id="arena-necrozma-${['normal','dawn','dusk','ultra'][i]}" src="${url}" alt="">`).join('')}${celestial.map((url,i)=>`<img id="arena-${['lunala','solgaleo'][i]}" src="${url}" alt="">`).join('')}${creation.map((url,i)=>`<img id="arena-${['palkia','dialga','giratina'][i]}" src="${url}" alt="">`).join('')}<img id="arena-arceus" src="${arceus}" alt=""><img id="valley-gardens" src="${gardens}" alt=""><img id="valley-isles" src="${isles}" alt=""><img id="valley-image" src="${valleyImage}" alt=""><img id="arena-ray" src="${ray}" alt=""><img id="arena-groudon" src="${groudon}" alt=""><img id="arena-kyogre" src="${kyogre}" alt="">${deoxys.map((url,i)=>`<img id="arena-deoxys-${['normal','attack','defense','speed'][i]}" src="${url}" alt="">`).join('')}<script nonce="${nonce}" src="${script}"></script></body></html>`
+}
+
+/** Defer sprite sheets until the 2D fallback starts. Keep their addresses for a computer that has to fall back to 2D. */
+export function with3D(markup:string,script:string){
+  return markup.replace("default-src 'none';", "default-src 'none'; connect-src blob:; worker-src blob:;").replace(/(<img [^>]*?)\bsrc="/g,'$1data-src="').replace('<body ',()=>'<body data-world3d="'+script+'" ')
 }
 
 const miniType='pixelPet.sparkMini'
@@ -275,7 +352,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly prefsKey='spark.preferences.v1'
   private readonly options:vscode.WebviewOptions
 
-  constructor(private context:vscode.ExtensionContext,private observer?:{subscribe:(listener:(usage:ArenaUsage)=>void)=>vscode.Disposable;visible:(visible:boolean)=>void}){
+  constructor(private context:vscode.ExtensionContext,private observer?:{subscribe:(listener:(usage:ArenaUsage)=>void)=>vscode.Disposable;visible:(visible:boolean)=>void;work?:(listener:(mood:WorkMood)=>void)=>vscode.Disposable}){
     const executable=join(context.extensionUri.fsPath,'dist','mini','SparkMini.exe')
     if(process.platform==='win32'&&process.arch==='x64'&&!vscode.env.remoteName&&existsSync(executable)){
       this.tasks=new SparkTasks(executable,data=>this.broadcast(data))
@@ -307,12 +384,89 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     return readHiddenPets(vscode.workspace.getConfiguration('pixelPet').get<unknown>('hiddenPets',[]))
   }
 
+  private modelFile(slot:Slot){
+    return join(this.context.globalStorageUri.fsPath,'spark-models',slots.indexOf(slot)+'.glb')
+  }
+
+  async chooseModel(reset=false){
+    const slot=await vscode.window.showQuickPick(slots.map(label=>({label,
+      description:existsSync(this.modelFile(label))?'Local GLB':'Built-in'})),{
+      title:reset?'Spark 3D · Restore built-in model':'Spark 3D · Import a local GLB',placeHolder:'Select a pet or form'})
+    if(!slot)return
+    const name=slot.label,file=this.modelFile(name)
+    try{
+      if(reset){
+        await rm(file,{force:true})
+      }else{
+        const [uri]=await vscode.window.showOpenDialog({title:'Choose a self-contained GLB for '+name,
+          filters:{'glTF binary':['glb']},canSelectMany:false})??[]
+        if(!uri)return
+        if((await vscode.workspace.fs.stat(uri)).size>maxModelBytes)throw Error('Choose a file up to 20 MiB.')
+        const bytes=await vscode.workspace.fs.readFile(uri)
+        checkGLB(bytes)
+        await mkdir(dirname(file),{recursive:true})
+        const temp=file+'.'+randomBytes(6).toString('hex')
+        try{await writeFile(temp,bytes,{flag:'wx'});await rename(temp,file)}
+        finally{await rm(temp,{force:true})}
+      }
+      if(!reset&&!this.spark3D())await this.setSpark3D(true)
+      else if(this.spark3D())for(const view of this.views){
+        await this.sendRoster(view)
+      }
+      void vscode.window.showInformationMessage('Spark 3D · '+name+(reset?' restored.':' saved locally.'))
+    }catch(e){void vscode.window.showErrorMessage('Spark 3D · '+String(e))}
+  }
+
+  private async sendRoster(view:Surface){
+    const available=slots.filter(name=>existsSync(this.modelFile(name)))
+    await view.webview.postMessage({type:'spark-roster',available})
+  }
+
+  private async sendModel(view:Surface,slot:Slot){
+    const file=this.modelFile(slot)
+    try{
+      const bytes=existsSync(file)?await readFile(file):null
+      // VS Code hands a buffer over as it is. The native miniplayer speaks JSON, so it gets text.
+      const data=bytes&&(view instanceof SparkWindow?bytes.toString('base64'):bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length))
+      if(this.views.has(view))await view.webview.postMessage({type:'spark-model',slot,data})
+    }catch{
+      void view.webview.postMessage({type:'spark-model',slot,data:null})
+      void vscode.window.showWarningMessage('Spark could not load the local model for '+slot+'.')
+    }
+  }
+
+  private spark3D(){
+    return vscode.workspace.getConfiguration('pixelPet').get<boolean>('spark3d',false)
+  }
+  private seeThrough(){
+    return vscode.workspace.getConfiguration('pixelPet').get<boolean>('spark3dSeeThrough',false)
+  }
+  private reactions(){
+    return vscode.workspace.getConfiguration('pixelPet').get<boolean>('spark3dReactions',true)
+  }
+  private sound(){
+    const config=vscode.workspace.getConfiguration('pixelPet'),volume=Number(config.get('spark3dVolume',50))
+    return {on:config.get<boolean>('spark3dSound',false)===true,volume:Number.isFinite(volume)?Math.max(0,Math.min(100,volume)):50}
+  }
+  /** The sound switch and its volume, from either page. */
+  private async setSound(m:{on?:unknown;volume?:unknown}){
+    if(typeof m.on==='boolean')await this.setSpark3D(m.on,'spark3dSound')
+    if(typeof m.volume==='number'&&m.volume>=0&&m.volume<=100)await this.setSpark3D(Math.round(m.volume),'spark3dVolume')
+  }
+  /** Saves the choice where it already has a value for this workspace, else for the user. Open panels follow the setting. */
+  private async setSpark3D(on:boolean|number,key='spark3d'){
+    const config=vscode.workspace.getConfiguration('pixelPet'),inWorkspace=config.inspect(key)?.workspaceValue!==undefined
+    await config.update(key,on,inWorkspace?vscode.ConfigurationTarget.Workspace:vscode.ConfigurationTarget.Global)
+  }
+
   private html(webview:vscode.Webview|SparkWindow,preferences:unknown,mode:'spark'|'settings'|'mini'){
     const root=this.context.extensionUri
     const hiddenPets=()=>this.hiddenPets()
     const asset=(folder:string,name:string)=>webview.asWebviewUri(vscode.Uri.joinPath(root,folder,name)).toString()
     const markup=arenaHtml(asset('dist', 'arena.js'), asset('extensions/codex', 'legendary-128px-atlas.png'), asset('extensions/codex', 'groudon-primal-128px-atlas.png'), webview.cspSource, randomBytes(16).toString('hex'), asset('extensions/codex','kyogre-primal-128px-atlas.png'), ['normal','attack','defense','speed'].map(form=>asset('extensions/codex',`deoxys-${form}-128px-atlas.png`)),asset('extensions/codex','arceus-128px-atlas.png'),['palkia','dialga','giratina'].map(name=>asset('extensions/codex',`${name}-128px-atlas.png`)),['lunala','solgaleo'].map(name=>asset('extensions/codex',`${name}-128px-atlas.png`)),['normal','dawn','dusk','ultra'].map(form=>asset('extensions/codex',`necrozma-${form}-128px-atlas.png`)),['reshiram','zekrom','kyurem','kyurem-white','kyurem-black'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),['xerneas','yveltal','zygarde-complete','mega-zygarde-complete'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),['zacian-crowned','zamazenta-crowned','eternatus','eternatus-eternamax'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),['ho-oh','lugia','mega-mewtwo-x','mega-mewtwo-y'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),['calyrex-ice-rider','calyrex-shadow-rider','mega-heatran','terapagos-stellar'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),['hoopa-unbound','mega-latias','mega-latios','koraidon','miraidon'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),asset('extensions/codex','valley.png'),asset('extensions/codex','valley-isles.png'),asset('extensions/codex','valley-gardens.png'),hiddenPets(),asset('extensions/codex','regigigas-128px-atlas.png'))
-    return markup.replace('<body ', '<body data-tasks="'+!!this.tasks+'" data-native="'+(webview instanceof SparkWindow)+'" data-mini="'+(mode==='mini')+'" data-settings="'+(mode==='settings')+'" data-preferences="'+encodeURIComponent(JSON.stringify(preferences??null))+'" ')
+    const chosen=this.spark3D(),world3d=mode!=='settings'&&chosen
+    const page=world3d?with3D(markup,asset('dist','spark3d.js')):markup
+    return page.replace('<body ', '<body data-spark3d="'+chosen+'" data-spark-through="'+this.seeThrough()+'" data-spark-reactions="'+this.reactions()+'" data-spark-sound="'+this.sound().on+'" data-spark-volume="'+this.sound().volume+'" data-tasks="'+!!this.tasks+'" data-native="'+(webview instanceof SparkWindow)+'" data-mini="'+(mode==='mini')+'" data-settings="'+(mode==='settings')+'" data-preferences="'+encodeURIComponent(JSON.stringify(preferences??null))+'" ')
   }
 
   private broadcast(message:unknown){
@@ -325,9 +479,17 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
         {enableScripts:true,localResourceRoots:this.options.localResourceRoots,retainContextWhenHidden:true})
       const configListener=vscode.workspace.onDidChangeConfiguration(e=>{
         if(e.affectsConfiguration('pixelPet.hiddenPets'))void panel.webview.postMessage({type:'hidden-pets',ids:this.hiddenPets()})
+        if(e.affectsConfiguration('pixelPet.spark3d'))void panel.webview.postMessage({type:'spark-3d',on:this.spark3D()})
+        if(e.affectsConfiguration('pixelPet.spark3dSeeThrough'))void panel.webview.postMessage({type:'spark-through',on:this.seeThrough()})
+        if(e.affectsConfiguration('pixelPet.spark3dReactions'))void panel.webview.postMessage({type:'spark-reactions',on:this.reactions()})
+        if(e.affectsConfiguration('pixelPet.spark3dSound')||e.affectsConfiguration('pixelPet.spark3dVolume'))void panel.webview.postMessage({type:'spark-sound',...this.sound()})
       })
       panel.onDidDispose(()=>{this.panel=undefined;configListener.dispose()})
       panel.webview.onDidReceiveMessage(async m=>{
+        if(m?.type==='spark-3d-set'&&typeof m.on==='boolean')await this.setSpark3D(m.on)
+        if(m?.type==='spark-through-set'&&typeof m.on==='boolean')await this.setSpark3D(m.on,'spark3dSeeThrough')
+        if(m?.type==='spark-reactions-set'&&typeof m.on==='boolean')await this.setSpark3D(m.on,'spark3dReactions')
+        if(m?.type==='spark-sound-set')await this.setSound(m)
         if(m?.type==='hidden-pets-set'){
           const config=vscode.workspace.getConfiguration('pixelPet'),inWorkspace=config.inspect('hiddenPets')?.workspaceValue!==undefined
           await config.update('hiddenPets',readHiddenPets(m.ids),inWorkspace?vscode.ConfigurationTarget.Workspace:vscode.ConfigurationTarget.Global)
@@ -367,6 +529,8 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const storage=this.context.storageUri
     const monitor=storage?.scheme==='file'?new HydrogenMonitor(join(dirname(storage.fsPath),'chatSessions')):undefined
     const send=()=>{if(ready&&view.visible)void view.webview.postMessage({type:'arena-usage',usage})}
+    let mood:WorkMood|undefined
+    const tell=()=>{if(mood&&ready&&view.visible&&this.spark3D())void view.webview.postMessage({type:'spark-work',work:mood})}
     const refresh=async()=>{
       if(!this.owner.active||disposed||busy||!ready||!view.visible||this.hiddenRows().includes('google'))return
       busy=true
@@ -381,14 +545,23 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
       const prefs=this.context.globalState.get<object>(this.prefsKey)
       if(prefs)void view.webview.postMessage({type:'preferences',...prefs})
       void view.webview.postMessage({type:'hidden-pets',ids:this.hiddenPets()})
-      send();void refresh()
+      send();tell();void refresh()
     }
     const timer=setInterval(()=>void refresh(),15000)
     const subscription=this.observer?.subscribe(value=>{usage=arenaHudState(value);send()})
+    const labour=this.observer?.work?.(value=>{mood=value;tell()})
     const listeners=vscode.Disposable.from(
-      {dispose:()=>{clearInterval(timer);subscription?.dispose()}},
+      {dispose:()=>{clearInterval(timer);subscription?.dispose();labour?.dispose()}},
       vscode.workspace.onDidChangeConfiguration(event=>{
         if(ready&&view.visible&&event.affectsConfiguration('pixelPet.hiddenPets'))void view.webview.postMessage({type:'hidden-pets',ids:this.hiddenPets()})
+        if(event.affectsConfiguration('pixelPet.spark3dSeeThrough'))void view.webview.postMessage({type:'spark-through',on:this.seeThrough()})
+        if(event.affectsConfiguration('pixelPet.spark3dReactions'))void view.webview.postMessage({type:'spark-reactions',on:this.reactions()})
+        if(event.affectsConfiguration('pixelPet.spark3dSound')||event.affectsConfiguration('pixelPet.spark3dVolume'))void view.webview.postMessage({type:'spark-sound',...this.sound()})
+        // The native miniplayer reads the setting the next time it opens.
+        if(event.affectsConfiguration('pixelPet.spark3d')&&!(view instanceof SparkWindow)){
+          ready=false
+          view.webview.html=this.html(view.webview,this.context.globalState.get(this.prefsKey),mode)
+        }
       }),
       view.webview.onDidReceiveMessage(m=>{
         if(!this.owner.active)return
@@ -401,11 +574,19 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
           restore()
           if(view===this.mini)this.setMiniActive(true)
         }
+        if(m?.type==='spark-models-ready'&&this.spark3D()){
+          void this.sendRoster(view)
+        }
+        if(m?.type==='spark-load'&&this.spark3D()&&slots.includes(m.slot))void this.sendModel(view,m.slot)
         if(m?.type==='mini-failed'&&view===this.mini){
           this.mini.dispose()
           void vscode.window.showErrorMessage('Spark Mini could not load the island. Reinstall the extension.')
         }
         if(m?.type==='open-pets')this.openPets(m)
+        if(m?.type==='spark-3d-set'&&typeof m.on==='boolean')void this.setSpark3D(m.on)
+        if(m?.type==='spark-through-set'&&typeof m.on==='boolean')void this.setSpark3D(m.on,'spark3dSeeThrough')
+        if(m?.type==='spark-reactions-set'&&typeof m.on==='boolean')void this.setSpark3D(m.on,'spark3dReactions')
+        if(m?.type==='spark-sound-set')void this.setSound(m)
         if(m?.type==='pin-spark'&&mode==='spark')void this.pin(m)
         if(m?.type==='return-spark'&&view===this.mini)void this.open()
         if(m?.type==='hydrogen-limits')void vscode.env.openExternal(vscode.Uri.parse('https://aistudio.google.com/rate-limit'))

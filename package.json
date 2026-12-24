@@ -4,7 +4,7 @@
   "description": "Animated pixel companions, magical summons and legendary pets for your AI workspace.",
   "author": "PhucUSk20",
   "publisher": "pixel-pet-local",
-  "version": "0.41.53",
+  "version": "0.42.33",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -40,6 +40,14 @@
       {
         "command": "pixelPet.openKyogre",
         "title": "Pixel Familiars: Open Primal Kyogre"
+      },
+      {
+        "command": "pixelPet.importSparkModel",
+        "title": "Pixel Familiars: Import Spark 3D Model (GLB)"
+      },
+      {
+        "command": "pixelPet.resetSparkModel",
+        "title": "Pixel Familiars: Restore Built-in Spark 3D Model"
       },
       {
         "command": "pixelPet.openArena",
@@ -215,7 +223,7 @@
         "pixelPet.claudeRateLimits": {
           "type": "boolean",
           "default": false,
-          "description": "Show Claude Code's 5-hour and weekly limits (MP/ST). Reads the access token Claude Code stores in .credentials.json and asks api.anthropic.com for usage at most once a minute while a panel is open. The token is not logged, stored or refreshed."
+          "description": "Show Claude Code's 5-hour and weekly limits (MP/ST). Reads the access token Claude Code stores in .credentials.json, or in the macOS Keychain, and asks api.anthropic.com for usage at most once a minute while a panel is open. The token is not logged, stored or refreshed."
         },
         "pixelPet.claudeContextWindow": {
           "type": "number",
@@ -274,6 +282,33 @@
           "type": "boolean",
           "default": true,
           "description": "Show the pet's activity text."
+        },
+        "pixelPet.spark3d": {
+          "type": "boolean",
+          "default": false,
+          "description": "Preview: show Spark as a 3D island. Drag to turn it, swipe with two fingers to move, pinch to zoom, click a pet to greet it. Needs WebGL2; other computers keep the 2D island."
+        },
+        "pixelPet.spark3dSeeThrough": {
+          "type": "boolean",
+          "default": false,
+          "description": "Spark 3D: open up trees and buildings in front of a pet in a circle, so it is never hidden."
+        },
+        "pixelPet.spark3dReactions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Spark 3D: gather light while Codex or Claude works, let pets roar when your checks pass, and cloud the sky when one fails. Spark only watches results; it never starts a task."
+        },
+        "pixelPet.spark3dSound": {
+          "type": "boolean",
+          "default": false,
+          "description": "Spark 3D: play roars, moves, wind and rain. All sounds are synthesized. They start with your first click or key on the island and pause while Spark is hidden."
+        },
+        "pixelPet.spark3dVolume": {
+          "type": "number",
+          "default": 50,
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Spark 3D: volume of the sound, in percent."
         },
         "pixelPet.hiddenPets": {
           "type": "array",
@@ -344,10 +379,12 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/three": "^0.180.0",
     "@types/vscode": "~1.96.0",
-    "fflate": "^0.8.3",
     "esbuild": "^0.25.0",
+    "fflate": "^0.8.3",
     "playwright": "^1.63.0",
+    "three": "^0.180.0",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0"
   },

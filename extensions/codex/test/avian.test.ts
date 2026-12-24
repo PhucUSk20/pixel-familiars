@@ -22,7 +22,7 @@ test('frequent bird visits choose optional Mewtwo and leave rather than occupyin
 })
 test('bird wings visibly flap while soaring and Rest cancels future visits',()=>{
  const life=new AvianLife(()=>.9);life.begin();life.elapsed=20000;assert.equal(life.stage,'soar');assert.ok(Math.abs(avianPose(life,0,0).wing-avianPose(life,0,350).wing)>.4)
- const arena=new ArenaLife(()=>.9);arena.advance(13000);assert.ok(arena.avian.active);arena.select('rest');arena.advance(100000);assert.equal(arena.avian.active,false)
+ const arena=new ArenaLife(()=>.9);arena.avian.nextVisit=0;arena.advance(100);assert.ok(arena.avian.active);arena.select('rest');arena.advance(100000);assert.equal(arena.avian.active,false)
 })
 
 test('bird visit preserves an already active resident battle instead of restarting it',()=>{

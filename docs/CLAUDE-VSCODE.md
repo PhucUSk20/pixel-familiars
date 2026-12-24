@@ -49,7 +49,7 @@ checks this.
 | `pixelPet.assistant` | `auto` | `auto` follows the most recently active Codex or Claude Code session; `codex` or `claude` restricts it. |
 | `pixelPet.claudeHome` | empty | Claude Code config directory; empty uses `CLAUDE_CONFIG_DIR` or `~/.claude`. |
 | `pixelPet.claudeContextWindow` | `0` | Tokens HP is measured against. `0` picks 1M for `[1m]` and Claude 5 Opus/Sonnet models, or once a session passes 200k; otherwise 200k. |
-| `pixelPet.claudeRateLimits` | `false` | Fetch MP/ST from `api.anthropic.com/api/oauth/usage` with the access token in `<claudeHome>/.credentials.json`, at most once a minute while a panel is open. |
+| `pixelPet.claudeRateLimits` | `false` | Fetch MP/ST from `api.anthropic.com/api/oauth/usage` with the access token in `<claudeHome>/.credentials.json` or the macOS Keychain, at most once a minute while a panel is open. |
 | `pixelPet.includeCli` | `false` | Also follow sessions started from the CLI, not only `claude-vscode`. |
 
 **Pixel Pet: Select AI Session (Codex or Claude Code)** pins a session; **Auto** follows the latest.
@@ -65,8 +65,13 @@ readings show a dash until a fresh reading arrives.
 `extensions/codex/claude-usage.ts` asks the usage endpoint the Claude Code client uses. That endpoint
 is not a published API and may change; a failure keeps the last reading and retries after five
 minutes. The token is read per request and sent only to `api.anthropic.com`. It is never logged,
-stored, refreshed or posted to a webview, and `.credentials.json` is never written; an expired token
+stored, refreshed or posted to a webview, and neither token store is written; an expired token
 skips the request until Claude Code refreshes it.
+
+On macOS, Claude Code keeps its sign-in in the login Keychain (`Claude Code-credentials`). Spark reads
+it with `/usr/bin/security` when `.credentials.json` is missing, for the default `~/.claude` home only.
+Without a usable token or answer, Spark shows the reading Claude Code cached in `.claude.json` if it is
+under an hour old. The reason appears in the Pixel Pet output channel.
 
 ## Check it
 

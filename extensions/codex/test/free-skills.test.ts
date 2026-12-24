@@ -4,6 +4,10 @@ import { FREE_SKILLS, type FreeCast, type FreeClashResult } from '../free-life'
 import { SKILL_ART, skillArt } from '../free-skills'
 import { drawBurst, drawClash, drawFreeCast, drawGuard, drawSized, freePhase, type FreeCastView } from '../free-effects'
 
+/** The browser's path object, reduced to the points the recorders below measure. */
+class RecordedPath { readonly points: { x: number; y: number }[] = []; moveTo(x: number, y: number): void { this.points.push({ x, y }) } lineTo(x: number, y: number): void { this.points.push({ x, y }) } }
+Object.assign(globalThis, { Path2D: RecordedPath })
+
 /** A canvas context that accepts every call and counts the ones that put pixels on screen. */
 function recorder(): { ctx: CanvasRenderingContext2D; drawn: () => number } {
   let drawn = 0
@@ -123,11 +127,11 @@ function reach(measure: (p: { x: number; y: number }) => number): { ctx: CanvasR
   let widest = 0, width = 1, path: { x: number; y: number }[] = []
   const take = (x: number, y: number, pad = 0): void => { widest = Math.max(widest, measure({ x, y }) + pad) }
   const values = new Map<PropertyKey, unknown>([['globalAlpha', 1]])
-  const calls: Record<string, (...a: number[]) => void> = {
+  const calls: Record<string, (...a: any[]) => void> = {
     fillRect: (x, y, w, h) => { take(x, y); take(x + w, y + h); take(x + w, y); take(x, y + h) },
     arc: (x, y, r) => { take(x, y, r) }, ellipse: (x, y, rx, ry) => { take(x, y, Math.max(rx, ry)) },
     beginPath: () => { path = [] }, moveTo: (x, y) => { path.push({ x, y }) }, lineTo: (x, y) => { path.push({ x, y }) },
-    stroke: () => { for (const at of path) take(at.x, at.y, width / 2) }, fill: () => { for (const at of path) take(at.x, at.y) },
+    stroke: (own?: RecordedPath) => { for (const at of own?.points ?? path) take(at.x, at.y, width / 2) }, fill: () => { for (const at of path) take(at.x, at.y) },
   }
   const ctx: CanvasRenderingContext2D = new Proxy({}, {
     get: (_, key) => values.has(key) ? values.get(key) : (...args: number[]) => { calls[String(key)]?.(...args); return ctx },
@@ -142,7 +146,7 @@ test('free skills are at least as wide as the authored attacks they are copied f
   const around = (p: { x: number; y: number }): number => Math.hypot(p.x - source.x, p.y - source.y)
   // Half-widths of the authored strokes mid-flight: beam widths, orb radii, blade and halo sizes.
   const flight: Record<string, number> = {
-    'palkia-pulse': 4, 'spacial-rend': 25, 'dialga-flame': 6, 'roar-of-time': 9, 'shadow-lash': 6, 'shadow-orbs': 25,
+    'hydro-pump': 4, 'spacial-rend': 25, 'flash-cannon': 6, 'roar-of-time': 9, 'shadow-lash': 6, 'giratina-ball': 25,
     'moongeist-beam': 14, 'sunsteel-strike': 14, 'lunar-plasma': 15, 'solar-orb': 15, 'blue-flare': 12, 'bolt-strike': 6,
     'kyurem-fireball': 23, 'rainbow-beam': 12, 'oblivion-wing': 11, 'core-enforcer': 7, 'dynamax-cannon': 20, 'eternabeam': 23,
     'sacred-fire': 11, 'aeroblast': 11, 'aero-gust': 11, 'shadow-bomb': 31, 'latias-eon': 25, 'latios-eon': 25, 'dark-wave': 22,
@@ -154,7 +158,7 @@ test('free skills are at least as wide as the authored attacks they are copied f
     assert.ok(probe.widest() >= minimum, `${id} reaches ${probe.widest().toFixed(1)} from its flight line, authored ${minimum}`)
   }
   // Radii the authored charges reach at 97% of their wind-up.
-  const charge: Record<string, number> = { 'palkia-pulse': 16, 'spacial-rend': 31, 'roar-of-time': 32, 'moongeist-beam': 56, 'eternabeam': 24, 'shadow-bomb': 33, 'sacred-fire': 26, 'dark-wave': 26, 'electro-drift': 36 }
+  const charge: Record<string, number> = { 'spacial-rend': 31, 'roar-of-time': 32, 'moongeist-beam': 56, 'eternabeam': 24, 'shadow-bomb': 33, 'sacred-fire': 26, 'dark-wave': 26, 'electro-drift': 36 }
   for (const [id, minimum] of Object.entries(charge)) {
     const c = cast(id), probe = reach(around)
     drawFreeCast(probe.ctx, { ...view(c, c.skill.launch * .97), body: source })

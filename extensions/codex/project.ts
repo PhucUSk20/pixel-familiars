@@ -4,7 +4,7 @@ import { ProjectResults, type ProjectState } from './project-state'
 import { matchesWorkspace } from './sessions'
 import type { Snapshot } from './protocol'
 
-/** Passive editor and Codex results only; never starts a task or a model turn. */
+/** Passive editor, Codex and Claude results only; never starts a task or a model turn. */
 export class ProjectMonitor implements vscode.Disposable {
   private results = new ProjectResults()
   private subscriptions: vscode.Disposable[] = []
@@ -55,7 +55,7 @@ export class ProjectMonitor implements vscode.Disposable {
       const cwd = /^[a-z]:[\\/]/i.test(check.cwd) ? check.cwd.replace(/\\/g, '/').toLowerCase() : check.cwd
       if (!this.scopeIds.has(cwd)) this.scopeIds.set(cwd, this.scopeIds.size + 1)
       const scope = this.scopeIds.get(cwd)!
-      const name = task ? this.name(task) : `Codex · ${check.name}${scope > 1 ? ` [${scope}]` : ''}`
+      const name = task ? this.name(task) : `${snapshot.assistant ? 'Claude' : 'Codex'} · ${check.name}${scope > 1 ? ` [${scope}]` : ''}`
       this.include(name)
       changed = this.results.observe(`${snapshot.sessionId ?? ''}:${check.id}`, name, check, this.baseline) || changed
     }
@@ -99,11 +99,11 @@ export class ProjectMonitor implements vscode.Disposable {
   async inspect(): Promise<void> {
     const state = this.state()
     if (state.errors) { await vscode.commands.executeCommand('workbench.actions.view.problems'); return }
-    const items = state.checks.map(check => ({ label: `${check.name}: ${check.status}`, description: check.source === 'codex' ? 'Recorded Codex result' : 'Open task output', name: check.name, source: check.source }))
+    const items = state.checks.map(check => ({ label: `${check.name}: ${check.status}`, description: check.source === 'codex' ? 'Recorded assistant result' : 'Open task output', name: check.name, source: check.source }))
     if (!items.length) { await vscode.window.showInformationMessage('Mini watches project problems and picks up build/test results automatically as you or Codex run checks.'); return }
     const picked = await vscode.window.showQuickPick(items, { title: state.text })
     if (picked) {
-      if (picked.source === 'codex') { await vscode.window.showInformationMessage(`${picked.label}. Reported by Codex.`); return }
+      if (picked.source === 'codex') { await vscode.window.showInformationMessage(`${picked.label}. Reported by the assistant.`); return }
       const terminal = vscode.window.terminals.find(terminal => terminal.name === picked.name || terminal.name.includes(picked.name))
       if (terminal) terminal.show()
       else await vscode.window.showInformationMessage(`${picked.label}. Task output is no longer open.`)

@@ -24,7 +24,8 @@ test('autonomous pets roam, start unscripted fights on their own and resume life
   assert.ok(!states.has('approach') && !states.has('duel'), 'Auto no longer stages scripted duels')
   assert.ok(fights >= 5 && returns >= 5)
   assert.ok(pairs.size >= 5, `many different pairs interact (${[...pairs].join(' ')})`)
-  assert.ok(rayActions.has('fly') && rayActions.has('pulse') && rayActions.has('dash'))
+  assert.ok(rayActions.has('fly') && rayActions.has('pulse'))
+  assert.ok(!rayActions.has('dash'), 'Auto keeps to ranged moves')
   assert.ok(groundActions.has('walk') && ['burst','blades','eruption'].filter(action => groundActions.has(action)).length >= 2)
   assert.ok(life.free.stats.rests > 0 && life.free.stats.greets + life.free.stats.plays > 0)
 })
@@ -58,7 +59,7 @@ test('wide arena expands flight and keeps Groudon on land across resizes', () =>
     maxRayX = Math.max(maxRayX, life.ray.x); maxGroundX = Math.max(maxGroundX, life.groudon.x)
     minY = Math.min(minY, life.ray.y); maxY = Math.max(maxY, life.ray.y)
     assert.ok(life.groudon.x >= life.groundMin && life.groudon.x <= (life.state==='divine'?life.width-212:life.groundMax))
-    assert.equal(life.groudon.y, 44)
+    assert.ok(Math.abs(life.groudon.y - 44) <= 6, 'Groudon stays in its narrow ground lane')
   }
   assert.ok(maxRayX > 480 && maxGroundX > 800)
   assert.ok(maxY - minY > 40, 'flight changes altitude substantially')

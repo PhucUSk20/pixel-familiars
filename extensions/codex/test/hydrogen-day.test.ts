@@ -14,7 +14,7 @@ test('Spark displays daily Hydrogen estimates and opens quota without exceeding 
   const mod={exports:{} as any}
   new Function('require','module',code)((name:string)=>name==='vscode'?{}:require(name),mod)
   const html=mod.exports.arenaHtml('https://spark.test/arena.js','r','g','https://spark.test','test','k')
-  const executablePath=process.env.PIXEL_PET_BROWSER || ['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync)
+  const executablePath=process.env.PIXEL_PET_BROWSER || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync)
   const browser=await chromium.launch({executablePath})
   try{
     const page=await browser.newPage()

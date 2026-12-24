@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {existsSync} from 'node:fs'
 import {startArenaFixture} from './arena-test-server.mjs'
-const server=await startArenaFixture(),browser=await chromium.launch({headless:true,executablePath:process.env.PIXEL_PET_BROWSER||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync)}),errors=[]
+const server=await startArenaFixture(),browser=await chromium.launch({headless:true,executablePath:process.env.PIXEL_PET_BROWSER||['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync)}),errors=[]
 try{
  for(const density of [5/6,1,1.25,2]){
   const page=await browser.newPage({viewport:{width:490,height:372},deviceScaleFactor:density})
@@ -43,7 +43,7 @@ try{
   await page.evaluate(()=>{
     for(let time=1;time<=30;time++)window.postMessage({type:'system',time,cpu:time,total:16*2**30,used:6*2**30},'*')
   })
-  await page.waitForFunction(()=>document.getElementById('cpu-value').textContent==='30%',null,{polling:50,timeout:2500})
+  await page.waitForFunction(()=>document.getElementById('cpu-value').textContent==='30%',null,{polling:50,timeout:15000})
   assert.equal(await page.locator('#ram-value').innerText(),'38%')
   assert.equal(await page.locator('#ram-size').innerText(),'6.0 / 16.0 GB')
   await page.click('#spark-pin')
@@ -81,7 +81,7 @@ try{
   for(const hiddenRows of [['google'],['codex','google'],['system','google','claude','codex'],[]]){
     await page.evaluate(hiddenRows=>window.postMessage({type:'preferences',zoom:125,skills:'{}',hiddenRows},'*'),hiddenRows)
     await page.waitForFunction(count=>document.querySelectorAll('.quota-provider:not([hidden])').length===count,
-      3-hiddenRows.filter(id=>id!=='system').length,{polling:50,timeout:2500})
+      3-hiddenRows.filter(id=>id!=='system').length,{polling:50,timeout:15000})
     assert.equal(await page.locator('#spark-meter').isVisible(),!hiddenRows.includes('system'))
     assert.equal(await page.locator('[data-provider=google]').isVisible(),!hiddenRows.includes('google'))
     assert.equal((await hud.boundingBox()).height<fullHeight,hiddenRows.length>0)

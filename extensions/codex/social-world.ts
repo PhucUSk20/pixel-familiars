@@ -36,6 +36,8 @@ export function spellsMeet(a:Spell,b:Spell,oldA:Position,oldB:Position):boolean 
 export class SocialWorld {
  canCounter?:(actor:SocialActor)=>boolean
  resolveMove?:(actor:SocialActor)=>{contact?:boolean;name?:string;flight?:number;form:string;index:number;kind?:string;support:boolean;self:boolean;recharge:boolean;strength:number;power?:number}
+ /** Mythical pets keep their dignity: they never play, and now and then they roar. */
+ solemn=false
  clock=0
  actors=new Map<string,SocialActor>()
  suspended=new Set<string>()
@@ -121,8 +123,8 @@ export class SocialWorld {
    const others=this.resolveMove?candidates.filter(b=>b.id!==a.target):[]
    const pool=others.length?others:candidates
    const b=pool[Math.min(pool.length-1,Math.floor(this.random()*pool.length))];a.target=b.id;a.facing=Math.atan2(b.y-a.y,b.x-a.x)
-   const choice=this.random(),social=this.resolveMove ? .38 : .6
-   a.state=choice<social/2?'greet':choice<social?'play':'charge';a.until=this.clock+(a.state==='charge'?700:1600);this.interactions++
+   const choice=this.random(),social=this.solemn?.24:this.resolveMove?.38:.6
+   a.state=choice<social/2?'greet':choice<social&&!this.solemn?'play':'charge';a.until=this.clock+(a.state==='charge'?700:1600);this.interactions++
    a.dueling=false
    if(this.resolveMove&&a.state==='charge'&&b.state==='roam'&&!this.spells.length&&
       ![...this.actors.values()].some(p=>p!==a&&p.state==='charge')&&
@@ -131,7 +133,7 @@ export class SocialWorld {
      b.target=a.id;b.facing=Math.atan2(a.y-b.y,a.x-b.x)
      b.state='charge';b.until=a.until;b.next=this.clock+3700+this.random()*5000
    }
-   if(a.state!=='charge'){a.reaction=b.reaction=1;this.bursts.push({...a,kind:personality(a.name),age:0})}
+   if(a.state!=='charge'){a.reaction=1;if(!this.solemn)b.reaction=1;this.bursts.push({...a,kind:personality(a.name),age:0})}
   }
   this.advanceContest(dt)
   const previous=new Map<number,Position>(),removed=new Set<number>()

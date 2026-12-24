@@ -37,7 +37,7 @@ test('in Auto both visitor groups settle into free life after arriving and leave
  for(const id of ['palkia','dialga','giratina','lunala','solgaleo'])assert.ok(l.free.has(id),id)
  assert.deepEqual(l.freeMembers().map(member=>member.id).sort(),['dialga','giratina','lunala','palkia','solgaleo'])
  for(let i=0;i<120000&&(l.creation.active||l.sunMoon.active);i+=100){l.advance(100);assert.ok(['roam','skirmish'].includes(l.state),l.state)}
- assert.equal(l.creation.active,false);assert.equal(l.sunMoon.active,false);assert.deepEqual(l.free.roster,['ray','deoxys','kyogre','groudon'])
+ assert.equal(l.creation.active,false);assert.equal(l.sunMoon.active,false);for(const id of ['ray','deoxys','kyogre','groudon'])assert.ok(l.free.has(id as never),id);for(const id of ['palkia','dialga','giratina','lunala','solgaleo'])assert.ok(!l.free.has(id as never),id)
 })
 test('creation departure leaves the friendly encounter and resident battles running in Duel',()=>{
  const l=new ArenaLife(()=>.9);l.select('duel');l.summonCreation(true);l.creation.elapsed=19000;l.summonSunMoon();l.creation.elapsed=24099;l.advance(100)
