@@ -5,6 +5,7 @@ import {LEARNED,MOVES,TINT,type Cast,type Move,type Stage} from './moves'
 import {Vfx} from './vfx'
 import type {Creature} from './world'
 import type {Skies} from './skies'
+import type {Landing,Stream} from './scars'
 
 /** SocialWorld counts in smaller units, with height on Z. */
 export const SIM_SCALE=10
@@ -30,12 +31,16 @@ export class Effects {
   readonly vfx=new Vfx()
   /** The move that was drawn last. */
   current?:{id:number;name:string}
-  private after:{move:Move;user:string;to:Vec3;foe:number;age:number;seed:number;wait:number}[]=[]
+  private after:{name:string;move:Move;user:string;to:Vec3;foe:number;age:number;seed:number;wait:number}[]=[]
   light?:Light
   private sparks:Spark[]=[]
   private seen=new WeakSet<object>()
+  /** Who has a beam on the body now, the moves that landed in this frame, and the beams in the air. */
+  readonly pressed=new Set<string>()
+  readonly landed:Landing[]=[]
+  readonly streams:Stream[]=[]
   /** The part of the map on screen, where weather is drawn. */
-  view={x:0,z:0,half:9}
+  view={x:0,z:0,half:9,reach:9}
   /** The weather that legends bring, on top of that of the map. */
   weathered?:Skies
   constructor(private place:Place,private random:()=>number=Math.random){}
@@ -71,6 +76,7 @@ export class Effects {
     this.sparks=this.sparks.filter(s=>s.age<s.life)
     this.sparkCount=0
     this.light=undefined
+    this.pressed.clear();this.landed.length=this.streams.length=0
     this.vfx.begin(time)
     for(const s of this.sparks)this.spark(s.p,s.size*(1-s.age/s.life*.6),s.color,1-(s.age/s.life)**2)
 
@@ -83,7 +89,8 @@ export class Effects {
       if(!user||!name)continue
       const move=MOVES[name],p=min(1,spell.age/spell.duration),to=target?.center??fromSim(spell.to)
       this.current={id:spell.id,name}
-      move.fly(cast(user,to,target?scaleOf(target):1,p,0,spell.age/1000,spell.id*1.7))
+      move.fly({...cast(user,to,target?scaleOf(target):1,p,0,spell.age/1000,spell.id*1.7),
+        reached:()=>{if(target)this.pressed.add(target.id)},path:(from,to,width,color)=>this.streams.push({from,to,width,color})})
       glare(p<.5?user.muzzle:lerp(user.muzzle,to,p),scaleOf(user),TINT[move.kind])
     }
     for(const b of bursts){
@@ -92,8 +99,9 @@ export class Effects {
       const name=moveOf(b),user=find(b.owner??b.caster)??this.userOf(b,find)
       if(name&&user){
         const move=MOVES[name],target=find((b as Spell).aim)
-        this.after.push({move,user:user.id,to:move.self?user.center:fromSim(b),foe:move.self?scaleOf(user):target?scaleOf(target):1,age:0,seed:this.after.length+time,wait:move.self?move.ms/1000:0})
+        this.after.push({name,move,user:user.id,to:move.self?user.center:fromSim(b),foe:move.self?scaleOf(user):target?scaleOf(target):1,age:0,seed:this.after.length+time,wait:move.self?move.ms/1000:0})
         if(this.after.length>8)this.after.shift()
+        if(!move.self)this.landed.push({name,kind:move.kind,at:fromSim(b),user:scaleOf(user),foe:target?scaleOf(target):1,self:false})
       }else this.burst(fromSim(b),b.kind==='light'?[1,.8,.5]:[1,.86,.6],b.kind==='light'?26:12,b.kind==='light'?2.4:1.3,.6)
     }
     // A move for the user itself plays here; every other one has landed and leaves its mark.
@@ -103,7 +111,10 @@ export class Effects {
       if(!user)continue
       const c=cast(user,a.move.self?user.center:a.to,a.foe,a.wait?min(1,a.age/a.wait):1,max(0,(a.age-a.wait)/AFTER),a.age,a.seed)
       if(a.age<a.wait)a.move.fly(c)
-      else a.move.hit?.(c)
+      else{
+        a.move.hit?.(c)
+        if(a.wait){this.landed.push({name:a.name,kind:a.move.kind,at:c.to,user:c.k,foe:a.foe,self:true});a.wait=0;a.age=0}
+      }
       glare(c.to,a.foe*1.4,TINT[a.move.kind],1.3*(1-c.t))
     }
     this.ambient(time)
@@ -135,7 +146,7 @@ export class Effects {
   }
   /** Particles are anchored to the world and wrap around the view, so moving the camera does not drag them along. */
   private weather(kind:Weather,time:number,brought=0){
-    const {x,z,half}=this.view,wide=max(10,min(this.place.radius*2,half*2.8)),high=9+half*.35
+    const {x,z,half,reach}=this.view,wide=max(10,min(this.place.radius*2,max(half*2.8,reach*2.1))),high=9+half*.35
     const count=kind==='mist'?26:kind==='firefly'||kind==='spark'?54:brought?220:96
     const wrap=(v:number,c:number,l:number)=>c+(((v-c)%l+l)%l)-l/2
     const grow=max(.8,min(2.2,half/11))

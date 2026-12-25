@@ -7,7 +7,7 @@ import {KALOS_FORMS} from '../kalos-life'
 import {UNOVA_FORMS} from '../unova-life'
 import {RIDER_FORMS} from '../rider-life'
 import {PORTAL_FORMS} from '../portal-paradox-life'
-import {PET_CATALOG,blockedEncounters,catalogByGeneration,hiddenForms,isHiddenForm,readHiddenPets} from '../hidden-pets'
+import {PET_CATALOG,blockedEncounters,catalogByGeneration,hiddenForms,isHiddenForm,readHiddenPets,RESIDENTS} from '../hidden-pets'
 
 /** Every sprite name Spark can bring, as arena-webview loads them. */
 const WORLD_FORMS=['regigigas','ray','groudon','kyogre','arceus','palkia','dialga','giratina','lunala','solgaleo',
@@ -89,4 +89,6 @@ test('the hiddenPets setting offers exactly the catalog pets',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../../../package.json',import.meta.url),'utf8'))
   const setting=manifest.contributes.configuration.properties['pixelPet.hiddenPets']
   assert.deepEqual(setting.items.enum,PET_CATALOG.map(entry=>entry.id))
+  const stay=manifest.contributes.configuration.properties['pixelPet.residentPets']
+  assert.deepEqual(stay.items.enum,setting.items.enum);assert.equal(stay.maxItems,RESIDENTS)
 })

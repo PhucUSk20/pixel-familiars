@@ -12,27 +12,29 @@ const CALM:Climate={rain:0,snow:0,sun:0,gloom:0,storm:0,dark:0,rainbow:0}
 type Bringer=Partial<Climate>&{call:string;tint?:Vec3}
 /** Legends that change the weather in their own stories. One without any values clears the sky. */
 export const BRINGERS:Partial<Record<Slot,Bringer>>={
-  'Kyogre':{rain:.7,gloom:.55,call:'brings the rain'},
-  'Primal Kyogre':{rain:1,gloom:.8,storm:.6,call:'calls the primordial sea'},
+  'Kyogre':{rain:.32,gloom:.3,call:'brings the rain'},
+  'Primal Kyogre':{rain:.5,gloom:.44,storm:.32,call:'calls the primordial sea'},
   'Groudon':{sun:.65,call:'drives the clouds away'},
   'Primal Groudon':{sun:1,call:'makes the sun blaze'},
   'Rayquaza':{call:'calms the sky'},
   'Mega Rayquaza':{call:'calms the sky'},
-  'Lugia':{rain:.45,gloom:.6,storm:.45,call:'wakes the storm'},
+  'Lugia':{rain:.2,gloom:.32,storm:.26,call:'wakes the storm'},
   'Ho-Oh':{rainbow:1,sun:.35,call:'leaves a rainbow'},
   'Reshiram':{sun:.55,call:'warms the air'},
-  'Zekrom':{gloom:.75,storm:1,call:'gathers the thunderclouds'},
-  'Kyurem':{snow:.8,gloom:.25,call:'brings the cold'},
-  'White Kyurem':{snow:.8,gloom:.2,call:'brings the cold'},
-  'Black Kyurem':{snow:.8,gloom:.4,call:'brings the cold'},
-  'Calyrex Ice Rider':{snow:.7,gloom:.2,call:'brings the snow'},
+  'Zekrom':{gloom:.45,storm:.55,call:'gathers the thunderclouds'},
+  'Kyurem':{snow:.5,gloom:.18,call:'brings the cold'},
+  'White Kyurem':{snow:.5,gloom:.14,call:'brings the cold'},
+  'Black Kyurem':{snow:.5,gloom:.28,call:'brings the cold'},
+  'Calyrex Ice Rider':{snow:.45,gloom:.14,call:'brings the snow'},
   'Necrozma':{dark:.55,call:'drinks the light'},
   'Necrozma Dusk Mane':{dark:.75,call:'swallows the sun'},
   'Necrozma Dawn Wings':{dark:.75,call:'swallows the moon'},
   'Ultra Necrozma':{sun:.3,call:'gives the light back'},
   'Eternatus':{dark:.4,tint:[1,.42,.5],call:'darkens the day'},
   'Eternamax Eternatus':{dark:.7,tint:[1,.3,.42],call:'brings the Darkest Day'},
+  'Terapagos Stellar':{call:'clears the sky with Teraform Zero'},
   'Koraidon':{sun:.75,call:'awakens the sun'},
+  'Koraidon Apex Build':{sun:1,call:'awakens the sun'},
 }
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 type Drop={at:Vec3;t:number}
@@ -40,6 +42,9 @@ type Drop={at:Vec3;t:number}
 /** The weather over the map. The legend that came or changed last decides it; a failing project covers the sky. */
 export class Skies {
   readonly now:Climate={...CALM}
+  /** 0..1, how much of the rain falls as snow in winter. */
+  frozen=0
+  get falling(){return this.now.rain*(1-.9*this.frozen)}
   /** Set while the last check of the project failed. */
   overcast=false
   /** No lightning flashes for viewers who asked for less motion. */
@@ -79,7 +84,7 @@ export class Skies {
       if(lead&&!overcast&&time>2)this.news=lead.name+' '+lead.of.call
     }
     // Showers swell and thin out, so no weather stays the same for long.
-    const swell=.78+.22*sin(time*.075),ease=1-exp(-dt*.42)
+    const swell=.78+.22*sin(time*.075),ease=1-exp(-dt*(world.terastal.clearing?.9:.26))
     for(const kind of KINDS){
       let want=(lead?.of[kind]??0)*(kind==='rainbow'?1:swell)
       if(overcast)want=kind==='gloom'?max(want,.85):kind==='sun'||kind==='rainbow'?0:want
@@ -88,12 +93,15 @@ export class Skies {
     }
     const tint=lead?.of.tint??[1,1,1]
     this.tint=this.tint.map((v,i)=>v+(tint[i]-v)*ease) as Vec3
+    // A signature move of the story, on its way.
+    const great=world.social.spells.some(s=>s.moveIndex===0)||!!world.clash?.firing||!!world.terastal.rising
+    this.awe+=((great?1:0)-this.awe)*(1-exp(-dt*(great?1.7:.8)));if(this.awe<.004&&!great)this.awe=0
     this.thunder(world,dt)
     this.wet(world,dt)
   }
   /** A far bolt behind the island and one soft glow of the clouds. */
   private thunder(world:World,dt:number){
-    this.flash*=exp(-dt*3.4)
+    this.flash*=exp(-dt*2.2)
     if(this.flash<.004)this.flash=0
     const {vfx}=world.effects.stage,{radius}=world.place
     if(this.bolt){
@@ -101,18 +109,18 @@ export class Skies {
       if(p>=1)this.bolt=undefined
       else vfx.bolt(b.from,b.to,.1,[.78,.86,1],b.seed,1-p)
     }
-    if(this.now.storm<.25){this.strike=max(this.strike,world.time+4);return}
+    if(this.now.storm<.12){this.strike=max(this.strike,world.time+4);return}
     if(world.time<this.strike)return
-    this.strike=world.time+(9+this.random()*11)/max(.5,this.now.storm)
+    this.strike=world.time+(12+this.random()*13)/max(.6,this.now.storm+.35)
     const {eye}=vfx,away=Math.atan2(-eye[0],-eye[2])+(this.random()-.5)*1.5,x=sin(away)*radius*1.12,z=cos(away)*radius*1.12
     this.bolt={from:[x+(this.random()-.5)*6,22+this.random()*5,z],to:[x,-3,z],t:0,seed:this.random()*50};this.bolts++
-    if(!this.still)this.flash=.55*this.now.storm
+    if(!this.still)this.flash=.3*min(1,this.now.storm*1.5)
   }
   /** Where rain lands: rings on water, small drops on the ground. */
   private wet(world:World,dt:number){
-    const {effects,place}=world,{vfx,spark,random}=effects.stage,{x,z,half}=effects.view,wide=min(place.radius*2,half*2.6)
+    const {effects,place}=world,{vfx,spark,random}=effects.stage,{x,z,half,reach}=effects.view,wide=min(place.radius*2,max(half*2.6,reach*2.1))
     this.drops=this.drops.filter(d=>(d.t+=dt)<.75)
-    this.owed=min(6,this.owed+dt*46*this.now.rain)
+    this.owed=min(6,this.owed+dt*34*this.falling)
     for(;this.owed>=1;this.owed--){
       const u=x+(random()-.5)*wide,w=z+(random()-.5)*wide
       if(hypot(u,w)>place.radius*.97)continue
@@ -120,13 +128,15 @@ export class Skies {
       if(place.wet(u,w)){if(this.drops.length<30)this.drops.push({at:[u,y,w],t:0})}
       else spark([u,y,w],[(random()-.5)*.8,1.1+random()*.6,(random()-.5)*.8],[.72,.84,.95],.045+half*.0016,.22,-9)
     }
-    for(const {at,t} of this.drops)vfx.card(at,.12+t*(.55+half*.012),[.82,.95,1],(1-t/.75)*.55,CARD.ring,{flat:true})
+    for(const {at,t} of this.drops)vfx.card(at,.12+t*(.55+half*.012),[.82,.95,1],(1-t/.75)*.42,CARD.ring,{flat:true})
   }
+  /** The light gives way while a great move is prepared, 0..1. */
+  awe=0
   /** How much the lamps should shine for it, on top of the hour. */
-  dim(dusk:number){return max(dusk,this.now.gloom*.6,this.now.dark*.95)}
+  dim(dusk:number){return max(dusk,this.awe*.35,this.now.gloom*.6,this.now.dark*.95)}
   /** The sky of the map as this weather leaves it. */
   over(sky:Sky):Sky{
-    const {gloom,sun,dark,snow}=this.now,{flash,tint}=this,g=min(1,gloom+snow*.12)
+    const {gloom,sun,snow}=this.now,{flash,tint}=this,g=min(1,gloom+snow*.12),dark=max(this.now.dark,this.awe*.26)
     if(!g&&!sun&&!dark&&!flash)return sky
     const paint=(c:ArrayLike<number>,soft:number,hot:Vec3)=>{
       const grey=(c[0]*.3+c[1]*.55+c[2]*.15)*.74
@@ -149,7 +159,11 @@ export type Work={busy:boolean;running:boolean;failing:boolean;
   /** Counts up each time everything passed. */
   passed:number;
   /** Whether that was a moment ago. */
-  fresh:boolean}
+  fresh:boolean
+  /** Counts the tasks that Claude and Codex have finished, and says whether the last one was a moment ago. */
+  finished?:number;rung?:boolean;
+  /** Counts the prompts that the user has sent, and says whether the last one was a moment ago. */
+  asked?:number;sent?:boolean}
 export const RESTING:Work={busy:false,running:false,failing:false,passed:0,fresh:false}
 /** How long the light stands after a success, in seconds. */
 export const TRIUMPH=5.5
@@ -199,7 +213,8 @@ export class Vigil {
     if(this.triumph<0)return
     if(!this.triumph)this.hails=[...world.creatures].sort((a,b)=>hypot(a.position[0]-foot[0],a.position[2]-foot[2])-hypot(b.position[0]-foot[0],b.position[2]-foot[2])).map((c,i)=>({id:c.id,at:.9+i*.5}))
     const t=this.triumph+=dt,{vfx,spark,random}=world.effects.stage
-    while(this.hails.length&&this.hails[0].at<=t)world.hail(this.hails.shift()!.id)
+    // Whoever is still busy answers a little later.
+    for(const h of [...this.hails])if(h.at<=t){if(world.hail(h.id))this.hails.splice(this.hails.indexOf(h),1);else h.at=t+.35}
     const show=min(1,t/.7)*min(1,max(0,(TRIUMPH-t)/1.6)),gold:Vec3=[1,.86,.52]
     if(t>=TRIUMPH){this.triumph=-1;return}
     vfx.pipe(foot,[foot[0],foot[1]+26*min(1,t/1.1),foot[2]],1.15+.12*sin(t*3),gold,.8*show,PIPE.column)

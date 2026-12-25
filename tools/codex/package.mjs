@@ -63,6 +63,7 @@ export const files = [
   ['extensions/codex/legendary-128px-atlas.png', 'extensions/codex/legendary-128px-atlas.png'],
   ['docs/images/legendary-original.gif', 'docs/images/legendary-original.gif'],
   ['docs/images/legendary-source-actions.gif', 'docs/images/legendary-source-actions.gif'],
+  ['extensions/codex/models/terapagos-stellar.glb','extensions/codex/models/terapagos-stellar.glb'],
   ['media/pet.svg', 'media/pet.svg'], ['docs/CODEX.md', 'docs/CODEX.md'],
   ['docs/DEVELOPMENT.md', 'docs/DEVELOPMENT.md'],
   ['docs/CLAUDE.md', 'docs/CLAUDE.md'], ['CLAUDE.md', 'CLAUDE.md'],
@@ -108,7 +109,7 @@ export async function packageExtension(directory) {
     <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true"/>
   </Assets>
 </PackageManifest>`)
-  const types = { exe:'application/octet-stream', dll:'application/octet-stream', cjs: 'application/octet-stream', js: 'application/javascript', mjs: 'application/javascript', json: 'application/json', md: 'text/markdown', svg: 'image/svg+xml', png: 'image/png', gif: 'image/gif', txt: 'text/plain', vsixmanifest: 'text/xml' }
+  const types = { glb:'model/gltf-binary', exe:'application/octet-stream', dll:'application/octet-stream', cjs: 'application/octet-stream', js: 'application/javascript', mjs: 'application/javascript', json: 'application/json', md: 'text/markdown', svg: 'image/svg+xml', png: 'image/png', gif: 'image/gif', txt: 'text/plain', vsixmanifest: 'text/xml' }
   entries['[Content_Types].xml'] = strToU8(`<?xml version="1.0" encoding="utf-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${Object.entries(types).map(([extension, type]) => `<Default Extension=".${extension}" ContentType="${type}"/>`).join('')}</Types>`)
   const dist = await realpath(join(root, 'dist'))
   const distRelative = relative(root, dist)

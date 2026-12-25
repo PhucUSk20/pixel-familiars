@@ -49,7 +49,6 @@ test('the 3D pets know every skill of the 2D list',()=>{
   let checked=0
   for(const part of text){
     const title=part.match(/^(.*) \(\d+\)/)![1],slot=other[title]??title as Slot
-    if(title==='Terapagos Stellar')continue // There is no model of it.
     assert.ok(slots.includes(slot),title)
     const skills=part.split('\n')[2].split(' · ').map(s=>s.split(' [')[0].trim().replace("'",'’'))
     assert.deepEqual([...LEARNED[slot]].map(s=>s.replace("'",'’')).sort(),skills.sort(),title)

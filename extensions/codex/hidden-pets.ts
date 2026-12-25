@@ -61,6 +61,12 @@ export function readHiddenPets(value:unknown):HiddenPetId[]{
   if(!Array.isArray(value))return []
   return [...new Set(value.filter((id):id is string=>typeof id==='string'&&BY_ID.has(id)))]
 }
+/** How many may live on the 3D island for good. There is always room left for visitors. */
+export const RESIDENTS=6
+/** Pets of the `pixelPet.residentPets` setting: they never leave. A hidden pet cannot be one of them. */
+export function readResidents(value:unknown,hidden:readonly HiddenPetId[]=[]):HiddenPetId[]{
+  return readHiddenPets(value).filter(id=>!hidden.includes(id)).slice(0,RESIDENTS)
+}
 export function hiddenForms(ids:readonly HiddenPetId[]):ReadonlySet<string>{return new Set(ids.flatMap(id=>BY_ID.get(id)?.forms??[]))}
 export function isHiddenForm(form:string,forms:ReadonlySet<string>):boolean{return forms.has(form)}
 export function blockedEncounters(ids:readonly HiddenPetId[]):ReadonlySet<BlockableEncounter>{return new Set(ids.flatMap(id=>ENCOUNTER[id]??[]))}

@@ -74,7 +74,7 @@ test('pets meet in the valley, stay on their ground, and nobody is thrown to and
       before.set(c.id,{at:[...c.origin],v,free})
     }
   })
-  assert.ok(most>=CROWD&&most<=8,'crowd '+most);assert.ok(seen.size>=18,'guests '+seen.size)
+  assert.ok(most>=CROWD&&most<=CROWD+2,'crowd '+most);assert.ok(seen.size>=18,'guests '+seen.size)
   assert.ok(duels>=8,'duels '+duels);assert.ok(shapes<VFX_LIMIT,'shapes '+shapes)
   assert.ok([...far.values()].filter(d=>d>8).length>=seen.size*.7,'most pets use the room: '+[...far].map(([a,b])=>a+' '+b.toFixed(0)))
   assert.ok(steps<ground*.002,'off the ground '+steps+' of '+ground)

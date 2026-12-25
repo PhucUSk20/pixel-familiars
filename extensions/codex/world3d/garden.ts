@@ -379,3 +379,25 @@ export function cottage(b:Builder,x:number,y:number,z:number,yaw:number,k:number
   gable(b,at,k,yaw,floors>1?4.6:5.6,floors>1?3.6:4.6,base,floors>1?1.5:2.15,STRAW,hex('#6b5444'),.3)
   for(let i=-2;i<=2;i++)b.tube(at(i*.8,base+(floors>1?1.5:2.15)+.1,-.35),at(i*.8+.1,base+(floors>1?1.5:2.15)+.32,.35),.07*k,.07*k,hex('#5d4a34'),4)
 }
+/** The temple tower: two storeys under deep eaves, and an open belfry on top. The bell itself moves, so `fauna.ts` draws it. */
+export function pagoda(b:Builder,x:number,y:number,z:number,yaw:number,k:number,random:Random,roof=RUST){
+  const at=frame(x,y,z,yaw,k),wall=hex('#8a3a2c'),gold=hex('#e0b050')
+  block(b,at,yaw,k,0,-.35,0,3.7,1.1,3.7,GREY[3]);block(b,at,yaw,k,0,.28,0,3.3,.22,3.3,GREY[1])
+  room(b,at,yaw,k,2.2,2.2,.38,1.6,wall,[0,1,2,3],random,hex('#5c2f28'));skirt(b,at,1.9,1.9,1.15,1.86,.72,roof,k)
+  room(b,at,yaw,k,1.7,1.7,2.4,1.05,wall,[0,1,2,3],random,hex('#5c2f28'));skirt(b,at,1.5,1.5,1.02,3.3,.6,roof,k)
+  // The belfry: a floor with a rail, four posts, and a roof like a tent.
+  block(b,at,yaw,k,0,3.86,0,1.95,.16,1.95,hex('#6d4030'))
+  for(const u of [-1,1]){
+    for(const w of [-1,1]){b.tube(at(u*.76,3.9,w*.76),at(u*.76,6.62,w*.76),.095*k,.085*k,VERMILION,7);b.ellipsoid(at(u*.93,4.36,w*.93),[.06*k,.08*k,.06*k],gold,0,.3)}
+    for(const h of [4.08,4.3]){block(b,at,yaw,k,u*.93,h,0,.05,.05,1.9,BRIGHT);block(b,at,yaw,k,0,h,u*.93,1.9,.05,.05,BRIGHT)}
+    block(b,at,yaw,k,u*.76,6.4,0,.14,.18,1.75,TIMBER);block(b,at,yaw,k,0,6.4,u*.76,1.75,.18,.14,TIMBER)
+  }
+  block(b,at,yaw,k,0,6.4,0,1.6,.12,.14,TIMBER)
+  skirt(b,at,.24,.24,1.24,6.46,1.05,roof,k)
+  // A mast of golden rings.
+  b.tube(at(0,7.45,0),at(0,8.7,0),.05*k,.03*k,gold,6,.2);for(let i=0;i<5;i++)b.tube(at(0,7.7+i*.17,0),at(0,7.76+i*.17,0),(.2-.025*i)*k,(.2-.025*i)*k,gold,8,.25)
+  b.ellipsoid(at(0,8.73,0),[.08*k,.12*k,.08*k],gold,0,.4);b.ellipsoid(at(0,7.51,0),[.19*k,.12*k,.19*k],gold,1,.2)
+  // Small paper lamps under the eaves.
+  for(const u of [-1,1])for(const w of [-1,1])b.ellipsoid(at(u*1.72,1.66,w*1.72),[.11*k,.15*k,.11*k],hex('#ffcf74'),0,.95)
+  steps(b,at(0,-.1,2.5),at(0,.42,1.5),1*k,random)
+}

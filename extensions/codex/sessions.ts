@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { SessionReducer, codexUsage, object, type Snapshot } from './protocol'
 import type { ArenaLimits } from './arena-hud'
 
-export type Session = { path: string; id: string; cwd: string; modified: number; kind?: 'codex' | 'claude' }
+export type Session = { path: string; id: string; cwd: string; modified: number; kind?: 'codex' | 'claude'; /** It runs in a terminal, not in an editor. */ cli?: true }
 /** Turns transcript records into a Snapshot. SessionReducer reads Codex; ClaudeReducer reads Claude Code. */
 export type TranscriptReducer = { apply(record: unknown): void; current(): Snapshot }
 const normalize = (path: string) => {
@@ -67,7 +67,7 @@ export async function discoverSessions(home: string, roots: string[], includeCli
       const parent = object(object(object(source).subagent).thread_spawn).parent_thread_id
       if (parentId ? parent !== parentId : !vscode && !(includeCli && source === 'cli')) continue
       if (typeof meta.cwd !== 'string' || !matchesWorkspace(meta.cwd, roots)) continue
-      sessions.push({ ...candidate, id: String(meta.id ?? meta.session_id ?? ''), cwd: meta.cwd })
+      sessions.push({ ...candidate, id: String(meta.id ?? meta.session_id ?? ''), cwd: meta.cwd, ...(!parentId && !vscode && { cli: true as const }) })
     } catch (error) {
       if (object(error).code === 'ENOENT' || error instanceof SyntaxError) continue
       throw error

@@ -1,11 +1,14 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
-import {build,transform} from 'esbuild'
+import {createRequire} from 'node:module'
+import {build} from 'esbuild'
 export async function startArenaFixture(){
- const root=resolve('.'),source=await readFile('extensions/codex/arena.ts','utf8')
- const htmlModule=await transform(source.slice(source.indexOf('export function arenaHtml'),source.indexOf('export class Arena')),{loader:'ts',format:'esm'})
- const {arenaHtml}=await import('data:text/javascript;base64,'+Buffer.from(htmlModule.code).toString('base64'))
+ const root=resolve('.'),require=createRequire(import.meta.url),page={exports:{}}
+ // The whole module as the extension bundles it, so what the page takes from other files is there too.
+ const code=await build({entryPoints:['extensions/codex/arena.ts'],bundle:true,write:false,platform:'node',format:'cjs',external:['vscode']})
+ new Function('require','module',code.outputFiles[0].text)(name=>name==='vscode'?{}:require(name),page)
+ const {arenaHtml}=page.exports
  const probe=`globalThis.touchProbe=()=>touch.bodies.map(b=>{const data=b.image.getContext('2d').getImageData(0,0,b.image.width,b.image.height).data;let point;for(let y=0;y<b.image.height&&!point;y++)for(let x=0;x<b.image.width;x++)if(data[(y*b.image.width+x)*4+3]>200){point=new DOMPoint(x+.5,y+.5).matrixTransform(b.matrix);break}const r=canvas.getBoundingClientRect();return{id:b.id,name:b.name,width:Math.hypot(b.matrix.a,b.matrix.b)*b.image.width,centerX:b.cx,centerY:b.cy,x:r.left+point.x,y:r.top+point.y}});globalThis.touchEffects=()=>touch.reactions.map(r=>r.kind);globalThis.sparkBuffer=()=>[randomWorld.valley.frame.width,randomWorld.valley.frame.height];`
  const bundle=await build({stdin:{contents:await readFile('extensions/codex/arena-webview.ts','utf8')+'\n'+probe,resolveDir:join(root,'extensions/codex'),loader:'ts'},bundle:true,write:false,platform:'browser',target:'es2022'})
  let origin

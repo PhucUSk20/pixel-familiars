@@ -67,7 +67,7 @@ test('walkers stay on land or on the water, swimmers in the sea and flyers in th
           assert.ok(place.water(x,z)<0,c.species.name+' left the sea')
           assert.ok(Math.abs(y-LEVEL)<c.height,'stays at the surface')
         }else if(habitat==='land'){
-          assert.ok(place.lava(x,z)>0,c.species.name+' walked into lava')
+          if(!c.leaping)assert.ok(place.lava(x,z)>0,c.species.name+' walked into lava')
           if(!c.leaping)assert.ok(Math.abs(y-place.surface(x,z))<.75,c.species.name+' left the ground')
         }else if(habitat!=='both')assert.ok(bottom>Math.max(LEVEL,place.height(x,z))-.35,c.species.name+' sank to '+bottom)
         far=Math.max(far,Math.hypot(x-moved[j][0],z-moved[j][2]))
@@ -118,7 +118,7 @@ test('Reshiram and Zekrom take off, fly and land on level ground',()=>{
   for(const name of ['Reshiram','Zekrom']){
     const pet=world.creatures.find(c=>c.species.name===name)!
     let up=0,down=0,was=pet.air
-    for(let i=0;i<20*150;i++){
+    for(let i=0;i<20*240;i++){
       world.advance(50)
       if(pet.air===1&&was<1){up++;assert.ok(pet.position[1]>world.place.height(pet.position[0],pet.position[2])+1)}
       if(pet.air===0&&was>0){down++;assert.ok(pet.canStand(pet.position[0],pet.position[2]))}

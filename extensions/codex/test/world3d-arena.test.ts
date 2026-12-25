@@ -61,7 +61,7 @@ test('pets come and go in the arena, everybody has a turn and nobody stays suspe
     // Two Mewtwo need a model each.
     const pair=w.creatures.filter(c=>c.species.name==='Mewtwo');assert.equal(new Set(pair.map(c=>c.model)).size,pair.length)
   })
-  assert.ok(most>=CROWD&&most<=8,'crowd '+most);assert.ok(seen.size>=18,'guests '+seen.size);assert.ok(left>5,'left '+left)
+  assert.ok(most>=CROWD&&most<=CROWD+2,'crowd '+most);assert.ok(seen.size>=18,'guests '+seen.size);assert.ok(left>5,'left '+left)
 })
 
 test('duels meet beam against beam, always end, and helpers join both sides',()=>{
@@ -85,7 +85,9 @@ test('duels meet beam against beam, always end, and helpers join both sides',()=
       }
     }
   })
-  assert.ok(count>=8,'duels '+count);assert.ok(longest<9,'longest '+longest);assert.ok(helped>0,'helped '+helped);assert.ok(decided>4);assert.ok(most<VFX_LIMIT,'shapes '+most)
+  assert.ok(count>=8,'duels '+count);
+  // 7.8 s, and up to 2.6 s before the first shot while the two still turn to each other.
+  assert.ok(longest<10.5,'longest '+longest);assert.ok(helped>0,'helped '+helped);assert.ok(decided>4);assert.ok(most<VFX_LIMIT,'shapes '+most)
 })
 
 test('a duel can be called, and the ordinary maps know none',()=>{

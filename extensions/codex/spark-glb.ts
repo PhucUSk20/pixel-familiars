@@ -38,6 +38,11 @@ export const extraPets=[
   {name:'Eternamax Eternatus',flies:true},
   {name:'Koraidon',flies:false},
   {name:'Miraidon',flies:false},
+  {name:'Koraidon Apex Build',flies:false},
+  {name:'Miraidon Ultimate Mode',flies:true},
+  {name:'Terapagos',flies:false},
+  {name:'Terapagos Terastal',flies:false},
+  {name:'Terapagos Stellar',flies:true},
 ] as const
 
 // Fixed slot names also determine the storage keys. Never accept a file path
@@ -45,6 +50,11 @@ export const extraPets=[
 export const slots=['Dialga','Palkia','Giratina','Giratina Origin','Primal Groudon','Primal Kyogre',
   'Mega Rayquaza','Mewtwo','Lugia','Zygarde Complete','White Kyurem','Black Kyurem',...extraPets.map(p=>p.name)] as const
 export type Slot=typeof slots[number]
+/** Sculpted for Spark, so it may travel with the extension. */
+export const OWN_MODELS:Partial<Record<Slot,string>>={'Terapagos Stellar':'terapagos-stellar.glb'}
+/** Forms that no longer appear. They keep their places, because files are stored by slot number. */
+export const RETIRED:readonly Slot[]=['Terapagos','Terapagos Terastal']
+export const active=slots.filter(name=>!RETIRED.includes(name))
 export const maxModelBytes=20*1024*1024
 /** Throws unless Spark can use the file. Returns its description and where its binary data starts. */
 export function checkGLB(bytes:Uint8Array){

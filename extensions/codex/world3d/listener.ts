@@ -4,18 +4,19 @@ import type {Slot} from '../spark-glb'
 import {typesOf} from './lore'
 import {SIM_SCALE,moveOf} from './effects'
 import type {World} from './world'
+import {BREAK} from './terastal'
 
 /** The voice of a pet: a beast growls, a mind sings, a machine hums. */
 export type Voice='beast'|'mind'|'machine'
 export type Cue={pan:number;loud:number}&(
-  {kind:'roar';voice:Voice;size:number;seed:number}|{kind:'cast'|'hit';of:Kind;size:number}|{kind:'step';wet:boolean;size:number}|
-  {kind:'change';seconds:number}|{kind:'gate'|'thunder'|'duel'|'blast'|'passed'|'failed'})
+  {kind:'roar';form?:Slot;voice:Voice;size:number;seed:number}|{kind:'cast'|'hit';of:Kind;size:number}|{kind:'step';wet:boolean;size:number}|
+  {kind:'change';seconds:number}|{kind:'tera';seconds:number}|{kind:'gate'|'thunder'|'duel'|'blast'|'passed'|'failed'|'bell'|'crystal'})
 /** What sounds all the time, each 0..1. */
 export type Air={wind:number;rain:number;water:number;beam:number;storm:number}
 /** Where something is on screen, 0..1 from the top left. */
 export type Ear=(at:Vec3)=>{x:number;y:number}
 
-const MACHINES=new Set(['Miraidon','Necrozma','Necrozma Dusk Mane','Necrozma Dawn Wings','Regigigas','Eternatus','Eternamax Eternatus'])
+const MACHINES=new Set(['Miraidon','Miraidon Ultimate Mode','Necrozma','Necrozma Dusk Mane','Necrozma Dawn Wings','Regigigas','Eternatus','Eternamax Eternatus'])
 export function voiceOf(form:Slot):Voice{
   const types=typesOf(form)
   return MACHINES.has(form)?'machine':types.includes('psychic')&&!types.includes('dragon')||types.includes('fairy')?'mind':'beast'
@@ -34,6 +35,9 @@ export class Listener {
   private passed=false
   private failing=false
   private bolts=0
+  private strokes=0
+  private stones=0
+  private arrivals=0
   private world?:World
   hear(world:World,ear:Ear):Cue[]{
     const cues:Cue[]=[],fresh=(thing:object|undefined)=>!!thing&&!this.known.has(thing)&&!!this.known.add(thing)
@@ -43,13 +47,13 @@ export class Listener {
     }
     // Whatever is already going on in a new world is not news.
     const quiet=this.world!==world
-    if(quiet){this.world=world;this.roaring.clear();this.spells.clear();this.bolts=world.skies.bolts;this.failing=world.vigil.work.failing;this.passed=world.vigil.celebrating}
+    if(quiet){this.world=world;this.roaring.clear();this.spells.clear();this.bolts=world.skies.bolts;this.strokes=world.bell.strokes;this.stones=world.terastal.broken;this.arrivals=world.terastal.arrivals;this.failing=world.vigil.work.failing;this.passed=world.vigil.celebrating}
     const sizeOf=(id:string|undefined)=>{const c=world.find(id);return c?max(c.height,c.length*.8):3}
     for(const c of world.creatures){
-      if(c.roar>.3){if(!this.roaring.has(c.id)){this.roaring.add(c.id);const form=c.species.name as Slot;cues.push({kind:'roar',voice:voiceOf(form),size:max(c.height,c.length*.8),seed:seedOf(form),...place(c.center)})}}
+      if(c.roar>.3){if(!this.roaring.has(c.id)){this.roaring.add(c.id);const form=c.species.name as Slot;cues.push({kind:'roar',form,voice:voiceOf(form),size:max(c.height,c.length*.8),seed:seedOf(form),...place(c.center)})}}
       else if(c.roar<.1)this.roaring.delete(c.id)
       if(c.hop==='down'){const [x,,z]=c.position;cues.push({kind:'step',wet:world.place.wet(x,z),size:c.height,...place(c.position,.6)})}
-      if(fresh(c.passage))cues.push({kind:'gate',...place(c.center,.8)})
+      if(fresh(c.passage)&&!c.passage!.grand)cues.push({kind:'gate',...place(c.center,.8)})
     }
     const alive=new Set<number>()
     for(const s of world.social.spells){
@@ -58,6 +62,7 @@ export class Listener {
       this.spells.add(s.id)
       const of=MOVES[moveOf(s)??'']?.kind,pet=world.find(s.owner)
       if(of&&pet)cues.push({kind:'cast',of,size:sizeOf(s.owner),...place(pet.center)})
+      if(pet&&moveOf(s)==='Tera Starstorm')cues.push({kind:'crystal',...place(pet.center)})
     }
     for(const id of this.spells)if(!alive.has(id))this.spells.delete(id)
     for(const b of world.social.bursts){
@@ -66,11 +71,19 @@ export class Listener {
       const of=b.moveIndex===undefined?undefined:MOVES[moveOf(b)??'']?.kind
       if(of)cues.push({kind:'hit',of,size:sizeOf(b.owner),...place([b.x/SIM_SCALE,b.z/SIM_SCALE,b.y/SIM_SCALE])})
     }
+    // Glass that grows, and glass that breaks.
+    const {terastal}=world
+    if(terastal.arrivals>this.arrivals&&terastal.rising)cues.push({kind:'tera',seconds:BREAK,...place(terastal.rising.center)})
+    if(terastal.broken>this.stones){const pet=world.creatures.find(c=>terastal.of(c.id));if(pet)cues.push({kind:'crystal',...place(pet.center,.9)})}
+    this.arrivals=terastal.arrivals;this.stones=terastal.broken
     if(fresh(world.morph))cues.push({kind:'change',seconds:(world.morph!.back?2600:world.morph!.change.ms)/1000,...place(world.morph!.pet.center)})
     for(const c of world.creatures)if(fresh(c.aura))cues.push({kind:'change',seconds:2.4,...place(c.center,.7)})
     if(fresh(world.clash))cues.push({kind:'duel',...place(world.find(world.clash!.sides[0][0].id)?.center??[0,0,0])})
     const {end}=world.clash??{}
     if(end?.landed&&fresh(end))cues.push({kind:'blast',...place(world.clash!.at)})
+    // The bell is heard everywhere on the island.
+    if(world.bell.strokes>this.strokes&&world.place.temple){const {x,y,z}=world.place.temple,{pan}=place([x,y,z]);cues.push({kind:'bell',pan:pan*.5,loud:1})}
+    this.strokes=world.bell.strokes
     const {celebrating,work}=world.vigil,{now,bolts}=world.skies
     if(celebrating&&!this.passed)cues.push({kind:'passed',pan:0,loud:1})
     if(work.failing&&!this.failing)cues.push({kind:'failed',pan:0,loud:1})

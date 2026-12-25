@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {slots} from '../spark-glb'
+import {active,RETIRED,slots} from '../spark-glb'
 import {visitors} from '../world3d/creatures'
 import {LINEUPS} from '../world3d/evolution'
 import {seeded} from '../world3d/geometry'
@@ -10,9 +10,10 @@ import {World} from '../world3d/world'
 test('local slot numbers stay stable and every form has a place in a line-up',()=>{
   assert.deepEqual(slots.slice(0,12),['Dialga','Palkia','Giratina','Giratina Origin','Primal Groudon',
     'Primal Kyogre','Mega Rayquaza','Mewtwo','Lugia','Zygarde Complete','White Kyurem','Black Kyurem'])
-  assert.equal(new Set(slots).size,50)
+  assert.equal(new Set(slots).size,55)
   assert.equal(new Set(visitors.map(v=>v.id)).size,visitors.length)
-  assert.deepEqual([...new Set(LINEUPS.flatMap(p=>p.members.flatMap(m=>m.forms)))].sort(),[...slots].sort())
+  assert.deepEqual([...new Set(LINEUPS.flatMap(p=>p.members.flatMap(m=>m.spare?[...m.forms,m.spare]:m.forms)))].sort(),[...active].sort())
+  assert.deepEqual(RETIRED.map(name=>slots.indexOf(name)>=0),[true,true])
   for(const {members} of LINEUPS)assert.equal(new Set(members.map(m=>m.id)).size,members.length)
 })
 
@@ -39,5 +40,5 @@ test('all forms stay with their original species across nine generations',()=>{
   }
   const sizes=Array(9).fill(0)
   for(const {gen,members} of LINEUPS)sizes[gen-1]+=members.length
-  assert.deepEqual(sizes,[2,2,6,6,3,4,3,5,2])
+  assert.deepEqual(sizes,[2,2,6,6,3,4,3,5,3])
 })

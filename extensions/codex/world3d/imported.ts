@@ -1,3 +1,4 @@
+import {lean,wingbeat} from './wingbeat'
 import {visitorMotion} from './visitor-motion'
 import {rigMotion,type Layer} from './rig-motion'
 import {originRig} from './origin-rig'
@@ -54,7 +55,7 @@ const cutout=`
 in vec3 world,facing;in vec2 tex;in vec4 dye;
 uniform sampler2D albedo;
 uniform vec4 factor;
-uniform float cutoff,flash,pulse;uniform vec4 glow;
+uniform float cutoff,flash,pulse,crystal;uniform vec4 glow,aura,tera;uniform vec3 eye;
 out vec4 result;
 void main(){
   vec4 c=texture(albedo,tex)*dye*factor;
@@ -63,6 +64,28 @@ void main(){
 const fragment=cutout+`
   vec3 n=normalize(facing);
   vec3 base=mix(lit(c.rgb,world,n,true),c.rgb,.29);
+  if(crystal>.5){
+    // Our own cut stones: \`tex.x\` says how much of one this is and, above 1, how much it shines by itself. A hue below zero is plain light, as in fur. Every other facet breaks it
+    // into another colour, which wanders as the pet turns.
+    float own=max(tex.x-1.,0.),k=min(tex.x,1.)*step(-.5,tex.y),face=dot(n,eye);
+    vec3 fire=.5+.5*cos(6.2832*(tex.y+dot(n,vec3(.9,1.7,.6))*.55+face*.4+vec3(0.,.33,.67)));
+    float glint=pow(max(dot(normalize(normalize(vec3(-.52,.74,.43))+eye),n),0.),26.);
+    base=mix(base,c.rgb,.3*k);
+    base=mix(base,base*.72+fire*(c.rgb*.75+.1),.5*k*(1.-own));
+    base+=k*(1.-own*.7)*(glint*.8+pow(1.-abs(face),2.6)*vec3(.42,.5,.6));
+    base=mix(base,c.rgb*1.1,own);
+  }
+  if(tera.a>.003){
+    // Terastallized: the body is one cut stone. Its shape is split into flat facets, each with a light of its own, and their edges shine.
+    vec3 cut=n*2.6+.5,q=normalize(floor(cut)+.013),e=abs(fract(cut)-.5),ray=normalize(vec3(-.52,.74,.43));
+    float own=fract(sin(dot(q,vec3(12.99,78.23,37.72)))*4375.85),edge=smoothstep(.455,.5,max(e.x,max(e.y,e.z))),grey=dot(base,vec3(.3,.55,.15)),face=dot(n,eye);
+    vec3 fire=.5+.5*cos(6.2832*(own+dot(q,eye)*.7+vec3(0.,.33,.67)));
+    vec3 gem=mix(base,tera.rgb*(.3+grey*1.15),.42)*(.72+.42*own+.3*max(dot(q,ray),0.));
+    gem+=fire*(.1+.1*own)+tera.rgb*edge*.34+pow(max(dot(normalize(ray+eye),q),0.),18.)*.55+pow(1.-abs(face),2.2)*(tera.rgb*.6+.25);
+    base=mix(base,gem,tera.a);
+  }
+  // The light of its aura runs along the outline, so the body stands out from the land.
+  base+=aura.rgb*aura.a*pow(1.-abs(clamp(dot(n,eye),-1.,1.)),2.);
   vec3 shine=mix(base*(1.+.25*pulse),vec3(1.),flash);
   result=vec4(mix(shine,glow.rgb,glow.a),1.);
 }`
@@ -149,7 +172,7 @@ function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture){
       }
       gl.activeTexture(gl.TEXTURE0)
       shader.int('albedo',1).int('bones',2).int('skinned',skin?1:0).mat4('model',mat(node.matrixWorld))
-        .vec4('factor',factor).float('cutoff',m.alphaTest||.08)
+        .vec4('factor',factor).float('cutoff',m.alphaTest||.08).float('crystal',m.name==='crystal'?1:0)
       mesh.draw()
     }}
 }
@@ -237,8 +260,8 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
   await breathe()
   if(failed)throw Error('Could not decode the embedded textures')
   const root=files.scene
-  // These three files look towards -X. Turn them, or the pets would slide sideways.
-  if(slot==='Koraidon'||slot==='Miraidon'||slot==='Eternamax Eternatus'){
+  // These files look towards -X. Turn them, or the pets would slide sideways.
+  if(slot.includes('raidon')||slot==='Eternamax Eternatus'){
     const turned=new Group()
     turned.add(...root.children);turned.rotation.y=Math.PI/2;root.add(turned)
   }
@@ -301,6 +324,8 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
     reset(){extra.reset();partial.reset()},
     apply(m,scale){partial.apply(m);extra.apply(m,scale)}
   }:extra??partial)
+  // Taken from the pose at rest, before any layer has moved a joint.
+  const beat=wingbeat(slot,root),tip=lean(slot)
   const nodes:ObjectMesh[]=[]
   // Keep the bind rotation and layer small local rotations only on bones
   // whose names tell us their role. Never guess a rig from joint numbers.
@@ -374,9 +399,11 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
     lit,depth,dispose,triangles:count/3,clips:total,
     update(c:Creature,time:number){
       const m=c.motion(time)
+      beat?.reset()
       pose?.(m)
       const dt=Math.max(0,Math.min(.12,time-last))
-      walking=m.pace>(walking?.06:.14)
+      // Nobody walks on air.
+      walking=m.pace*(1-(m.air??0))>(walking?.06:.14)
       const clip=(m.release>.02?acts.attack:m.charge>.1?acts.charge:m.hurt>.1?acts.hurt:m.roar>.1?acts.roar:walking?acts.walk:undefined)??idle
       // An attack or a roar is seen through before the pet stands easy again.
       const acting=current&&current.loop===LoopOnce&&time-began<Math.min(1.1,current.getClip().duration-.25)
@@ -409,10 +436,12 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
       }
       const s=scale*c.shown
       layer?.apply(m,scale)
+      beat?.apply(time,c.air,c.effort)
       const breath=.012*Math.sin(time*3)+(rig?0:.045*m.charge)
       group.scale.set(s,s*(1+(clip?0:breath)),s)
       group.position.set(...c.origin)
-      group.rotation.set(pose||rig&&!flying?0:.09*m.charge-.16*m.release,c.yaw,.053*m.pace*Math.sin(m.stride*5)+.12*m.bank,'YXZ')
+      if(beat)group.position.y+=beat.heave*.045*c.height
+      group.rotation.set((pose||rig&&!flying?0:.09*m.charge-.16*m.release)-c.look+tip*(m.air??0)*(.45+.55*m.pace),c.yaw,.053*m.pace*Math.sin(m.stride*5)+.12*m.bank,'YXZ')
       if(snake&&c.serpent){
         // The spine carries position and heading itself.
         group.scale.setScalar(s);group.rotation.set(0,0,0)

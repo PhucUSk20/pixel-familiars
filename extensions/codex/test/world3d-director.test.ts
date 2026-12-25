@@ -4,7 +4,7 @@ import {seeded} from '../world3d/geometry'
 import {ARENA,shuffled} from '../world3d/gathering'
 import {VALLEY} from '../world3d/regions'
 import {World} from '../world3d/world'
-import {Director,hidden,type Shot} from '../world3d/director'
+import {Director,type Shot} from '../world3d/director'
 import {Listener,voiceOf,type Cue} from '../world3d/listener'
 import {LINEUPS} from '../world3d/evolution'
 import type {Slot} from '../spark-glb'
@@ -17,51 +17,63 @@ const island=(seed:number,gen=VALLEY)=>{
   return {world,random}
 }
 
-test('the film glides without a jerk and keeps its subject in the picture',()=>{
-  for(const [seed,gen,aspect] of [[1,VALLEY,.75],[2,0,1.8],[3,3,1],[4,7,.6]]){
-    const {world,random}=island(seed,gen),director=new Director(start,random)
-    let old:number[]|undefined,speed:number[]|undefined,inside=0,all=0,covered=0,takes=0,cast=''
-    for(let t=0;t<75;t+=DT){
-      world.advance(1000*DT)
-      const {at,half,yaw,pitch}=director.update(world,DT,aspect)
-      const now=[...at,Math.log(half),yaw,pitch]
-      assert.ok(now.every(Number.isFinite))
-      assert.ok(half>=3&&half<120&&pitch>.2&&pitch<1.3,`${half} ${pitch}`)
+test('the tour glides over the whole island at a constant size, without a jerk',()=>{
+  for(const [seed,gen,aspect,half] of [[1,VALLEY,.75,11],[2,0,1.8,16],[3,3,1,20],[4,7,.6,9]]){
+    const {world,random}=island(seed,gen),{radius}=world.place,director=new Director({...start,half},random),visited=new Set<string>()
+    let old:number[]|undefined,speed:number[]|undefined,turned=0,fastest=0
+    for(let t=0;t<420;t+=DT){
+      const {at,half:now,yaw,pitch}=director.update(world,DT,aspect),here=[...at,yaw,pitch]
+      assert.ok(here.every(Number.isFinite))
+      assert.ok(Math.abs(now-half)<1e-6,'nobody touched the zoom')
       if(old){
-        const v=now.map((n,i)=>(n-old![i])/DT/(i<3?half:1))
+        const v=here.map((n,i)=>(n-old![i])/DT/(i<3?half:1))
         // Speeds are in half pictures per second; they may only change little from one frame to the next.
-        if(speed)for(const [i,s] of v.entries())assert.ok(Math.abs(s-speed[i])<.2,`map ${gen}, ${t.toFixed(2)} s: value ${i} jumps by ${s-speed[i]}`)
-        speed=v
+        for(const [i,s] of v.entries())assert.ok(Math.abs(s-(speed?.[i]??0))<.004,`map ${gen}, ${t.toFixed(2)} s: value ${i} jumps by ${s-(speed?.[i]??0)}`)
+        speed=v;turned+=Math.abs(v[3])*DT;fastest=Math.max(fastest,Math.hypot(v[0],v[2]))
       }
-      old=now
-      const key=director.cast.join();if(key!==cast){cast=key;takes++}
-      for(const pet of director.cast.map(id=>world.find(id)))if(pet){
-        const d=pet.center.map((v,i)=>v-at[i]),x=d[0]*Math.cos(yaw)-d[2]*Math.sin(yaw),y=-d[0]*Math.sin(yaw)*Math.sin(pitch)+d[1]*Math.cos(pitch)-d[2]*Math.cos(yaw)*Math.sin(pitch)
-        all++;if(Math.abs(x)<half&&Math.abs(y)<half/aspect)inside++
-        if(hidden(world.place,pet,yaw,pitch)>.9)covered++
+      old=here
+      // Which parts of the island, in squares, have been well inside the picture.
+      if(Math.round(t/DT)%30===0)for(let x=-radius;x<=radius;x+=radius/4)for(let z=-radius;z<=radius;z+=radius/4){
+        const dx=x-at[0],dz=z-at[2],u=dx*Math.cos(yaw)-dz*Math.sin(yaw),w=(dx*Math.sin(yaw)+dz*Math.cos(yaw))*Math.sin(pitch)
+        if(Math.hypot(x,z)<radius*.9&&Math.abs(u)<half&&Math.abs(w)<half/aspect)visited.add(x+','+z)
       }
     }
-    assert.ok(takes>5,'it finds new things to see: '+takes)
-    assert.ok(inside/all>.72,`map ${gen}: in the picture ${(inside/all).toFixed(2)} of the time`)
-    assert.ok(covered/all<.32,`map ${gen}: behind scenery ${(covered/all).toFixed(2)} of the time`)
+    let squares=0;for(let x=-radius;x<=radius;x+=radius/4)for(let z=-radius;z<=radius;z+=radius/4)if(Math.hypot(x,z)<radius*.9)squares++
+    assert.ok(visited.size/squares>.85,`map ${gen}: it showed ${visited.size} of ${squares}`)
+    assert.ok(turned>Math.PI*2,'it looked from every side: '+turned.toFixed(1))
+    assert.ok(fastest<.16,`map ${gen}: slow all the way: ${fastest.toFixed(3)}`)
   }
 })
 
-test('after the film the camera returns to exactly where it was',()=>{
+test('the zoom of the viewer goes on with the tour, and the tour ends at rest',()=>{
+  const {world,random}=island(5),director=new Director({...start,half:12},random)
+  for(let t=0;t<20;t+=DT)director.update(world,DT,1)
+  director.half=7
+  let last=director.shot.half
+  for(let t=0;t<3;t+=DT){const {half}=director.update(world,DT,1);assert.ok(half<=last+1e-9);last=half}
+  assert.ok(Math.abs(last-7)<.01)
+  director.rest();assert.ok(!director.done)
+  let step=0
+  for(let t=0;t<3&&!director.done;t+=DT){const [x,,z]=director.shot.at;director.update(world,DT,1);step=Math.hypot(director.shot.at[0]-x,director.shot.at[2]-z)}
+  assert.ok(director.done&&step<.002,String(step))
+})
+
+test('the camera glides home to exactly where it was',()=>{
   const {world,random}=island(5),director=new Director(start,random)
   for(let t=0;t<31;t+=DT){world.advance(1000*DT);director.update(world,DT,1)}
   const home:Shot={at:[4,1,-3],half:12,yaw:.72,pitch:.6};director.release(home)
   assert.ok(!director.done)
-  for(let t=0;t<2;t+=DT)director.update(world,DT,1)
+  for(let t=0;t<6;t+=DT)director.update(world,DT,1)
   assert.ok(director.done)
   const {at,half,yaw,pitch}=director.shot
   for(const [a,b] of [[at[0],4],[at[1],1],[at[2],-3],[half,12],[Math.cos(yaw),Math.cos(.72)],[Math.sin(yaw),Math.sin(.72)],[pitch,.6]])assert.ok(Math.abs(a-b)<1e-6,a+' '+b)
 })
 
-test('less motion: the camera changes places at once and never circles',()=>{
-  const {world,random}=island(6),director=new Director(start,random,true),turns=new Set<string>()
-  for(let t=0;t<40;t+=DT){world.advance(1000*DT);turns.add(director.update(world,DT,1).yaw.toFixed(6))}
-  assert.ok(turns.size<24,String(turns.size))
+test('less motion: the camera does not travel or turn by itself',()=>{
+  const {world,random}=island(6),director=new Director(start,random,true)
+  for(let t=0;t<40;t+=DT)director.update(world,DT,1)
+  const {at,yaw,half}=director.shot
+  assert.deepEqual([...at,yaw,half].map(v=>+v.toFixed(6)),[...start.at,start.yaw,start.half])
 })
 
 test('every event is heard once, and a new map starts in silence',()=>{

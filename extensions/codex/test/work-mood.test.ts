@@ -4,16 +4,16 @@ import { FRESH_MS, GRUDGE_MS, WorkMoods } from '../work-mood'
 import { ProjectResults } from '../project-state'
 import { ClaudeReducer } from '../claude'
 
-test('checks become moments, and nothing but five facts leaves the host', () => {
+test('checks become moments, and nothing but plain facts leaves the host', () => {
   const results = new ProjectResults(), moods = new WorkMoods(); results.configure(['build', 'test'])
   const share = (at: number) => { moods.project(results.state(), at); return moods.current(at) }
-  assert.deepEqual(share(1000), { busy: false, running: false, failing: false, passed: 0, fresh: false })
+  assert.deepEqual(share(1000), { busy: false, running: false, failing: false, passed: 0, fresh: false, finished: 0, rung: false, asked: 0, sent: false })
   results.start('a', 'build'); results.start('b', 'test')
   assert.equal(share(2000).running, true)
   results.finish('a', 0)
   assert.equal(share(3000).passed, 0, 'waits for the other check')
   results.finish('b', 0)
-  assert.deepEqual(share(4000), { busy: false, running: false, failing: false, passed: 1, fresh: true })
+  assert.deepEqual(share(4000), { busy: false, running: false, failing: false, passed: 1, fresh: true, finished: 0, rung: false, asked: 0, sent: false })
   assert.equal(moods.current(4000 + FRESH_MS).fresh, false)
   // An edit makes the results old, which is no event.
   results.edit(); assert.equal(share(5000).passed, 1)
@@ -27,7 +27,7 @@ test('checks become moments, and nothing but five facts leaves the host', () => 
   // A stopped check says nothing.
   results.start('e', 'test'); share(11_000); results.finish('e'); assert.equal(share(12_000).passed, 2)
   moods.assistant(true); assert.equal(moods.current().busy, true)
-  moods.clear(); assert.deepEqual({ ...moods.current(), passed: 0 }, { busy: false, running: false, failing: false, passed: 0, fresh: false })
+  moods.clear(); assert.deepEqual({ ...moods.current(), passed: 0 }, { busy: false, running: false, failing: false, passed: 0, fresh: false, finished: 0, rung: false, asked: 0, sent: false })
 })
 
 test('checks run by Claude are recognised without keeping the command', () => {

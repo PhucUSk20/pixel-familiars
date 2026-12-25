@@ -16,7 +16,7 @@ const DEFAULT_WINDOW = 200_000
 const LARGE_WINDOW = 1_000_000
 const MAX_CANDIDATES = 100
 const HEAD_BYTES = 256 * 1024
-const TURN_END = new Set(['end_turn', 'stop_sequence', 'max_tokens', 'refusal'])
+export const TURN_END = new Set(['end_turn', 'stop_sequence', 'max_tokens', 'refusal'])
 
 /** Claude Code names a project folder after its cwd with every non-alphanumeric character replaced by `-`. */
 export const encodeProjectPath = (path: string): string => path.replace(/[^a-zA-Z0-9]/g, '-')
@@ -84,7 +84,7 @@ export async function discoverClaudeSessions(home: string, roots: string[], incl
       const meta = await head(candidate.path)
       if (!meta || !matchesWorkspace(meta.cwd, roots)) continue
       if (!includeCli && meta.entrypoint && !ideEntrypoint(meta.entrypoint)) continue
-      sessions.push({ ...candidate, id: meta.id, cwd: meta.cwd, kind: 'claude' })
+      sessions.push({ ...candidate, id: meta.id, cwd: meta.cwd, kind: 'claude', ...(meta.entrypoint && !ideEntrypoint(meta.entrypoint) && { cli: true as const }) })
     } catch (error) {
       if (object(error).code === 'ENOENT') continue
       throw error

@@ -10,7 +10,7 @@
 
 The extension stores a copy under its global storage directory on the extension host. Models persist across reloads and are never packaged in the VSIX. Embedded PNG, JPEG and WebP base color textures, vertex colors, alpha cutouts, Draco geometry and skeletal animations are supported. Orient assets with +Y up and +Z forward. Walking and flying clips may carry their own travel: `holdInPlace` removes the steady part, because the map moves the pet, and plays the steps at the speed of the ground. Limits include 300,000 triangles, 128 primitives after batching, 512 joints per skin and 4096 pixels per texture axis. Morph targets, full PBR materials and external resources are not supported.
 
-The player matches clip names such as Idle, Walk, Attack, Charge and Roar, and blends between them. Greeting and dancing clips are never used. It also plays Damage or Hurt when a pet is hit. Every visitor without clips that has a recognizable rig gets its own motion for rest, walking or flight, charge, attack, roar and hurt. Steps follow the distance walked, diagonal legs move together, and the lowest foot stays on the ground. Seven files with a single resting clip get steps and actions on top of it: Deoxys (Normal, Defense, Speed), Zekrom, Calyrex Shadow Rider, Koraidon and Miraidon. Giratina Origin ships without bones, so Spark builds joints for its body and six wings in memory. Hoopa's arms are lifted off the floor and float around it. These motions run in Spark and leave the original GLB unchanged. A different file in the same slot falls back to breathing, body tilt and gestures on recognizable bone names. Eternamax Eternatus has one clip and no joints, so its actions only move the whole body. A pet whose file cannot be read is skipped. Import a corrected file to bring it back.
+The player matches clip names such as Idle, Walk, Attack, Charge and Roar, and blends between them. Greeting and dancing clips are never used. It also plays Damage or Hurt when a pet is hit. Every visitor without clips that has a recognizable rig gets its own motion for rest, walking or flight, charge, attack, roar and hurt. Steps follow the distance walked, diagonal legs move together, and the lowest foot stays on the ground. Seven files with a single resting clip get steps and actions on top of it: Deoxys (Normal, Defense, Speed), Zekrom, Calyrex Shadow Rider, Koraidon and Miraidon. The pets of Paldea look around, move their feelers and tails while they rest (`glance` in `rig-motion.ts`), so the head never stays stiff. Giratina Origin ships without bones, so Spark builds joints for its body and six wings in memory. Hoopa's arms are lifted off the floor and float around it. These motions run in Spark and leave the original GLB unchanged. A different file in the same slot falls back to breathing, body tilt and gestures on recognizable bone names. Eternamax Eternatus has one clip and no joints, so its actions only move the whole body. A pet whose file cannot be read is skipped. Import a corrected file to bring it back.
 
 Run `node tools/codex/spark3d-smoke.mjs` after building to generate an original test owl (`dist/spark-owl.glb`) with 31 joints, four clips and a WebP texture. This test also exercises import, replacement, reset and the WebGL fallback in Chromium.
 
@@ -27,21 +27,39 @@ Run `node tools/codex/spark3d-smoke.mjs` after building to generate an original 
 | `garden.ts` | Trees, gates, lanterns, bridges and houses of the valley |
 | `curtain.ts` | The loading screen |
 | `lore.ts`, `card.ts` | What is known about each pet, and the card that shows it |
-| `director.ts` | The film camera: what to show, from where, and how to get there |
+| `director.ts` | The camera of the slow tour, and its way home |
+| `bell.ts` | The temple tower of every map, its bell, and the light that runs over the island |
 | `listener.ts`, `sound.ts` | What can be heard in the world, and the synthesizer that plays it |
 | `grand.ts` | The Grand Arena, assembled from slices of the nine maps |
 | `gathering.ts` | Who comes to the arena and who leaves |
 | `clash.ts` | Duels: two beams that push against each other |
+| `rift.ts` | The hole that opens in the land where two legends of space, time or creation collide |
+| `seasons.ts`, `choices.ts` | The four seasons on leaves, ground, roofs and water; what the viewer can choose |
 | `scenery.ts` | Trees, crystals, columns, towers and other props |
 | `stature.ts` | Official size, proportions and habitat of each pet |
 | `creatures.ts` | Species: speed, colour, moves and built-in mesh |
 | `moves.ts` | Choreography of every move, and which form knows which |
+| `brush.ts` | The strokes that moves are painted with: beams, orbs, blasts, blades, gales |
+| `legend.ts` | What the story adds to a move, on top of its choreography |
+| `scars.ts` | Marks that moves leave on land and water, and plants that bend |
+| `presence.ts` | The light, prints and motes around each pet |
+| `aura.ts` | The aura of every form: scenes from its story that take turns, and the light along its outline |
+| `trades.ts`, `ferry.ts` | What spirits do with the things of the map, by season; the cloud boats between islands |
+| `souls.ts`, `bodies.ts` | The six looks of the spirits and the light that shines through them; how small bodies are built |
+| `wilds.ts`, `fauna.ts` | Spirits and fireflies; koi, frogs and birds, and the mesh of all small bodies |
+| `haunts.ts` | Places where pets find something to do, how each place answers, butterflies and boats |
+| `terastal.ts` | Terapagos: its arrival, Teraform Zero and the jewels it gives |
+| `feasts.ts` | Festivals, meteor showers and the aurora |
+| `homage.ts` | How spirits greet legends and keep them company |
+| `company.ts` | Brings the pets to the part of the map that is on screen |
+| `watch.ts` | The camera that stays with one pet |
 | `evolution.ts` | Who lives on each map, transformations and awakenings |
 | `vfx.ts` | Large shapes for both: orbs, beams, blades, portals, symbols and crystals |
 | `models.ts`, `cosmic.ts` | Articulated geometry built with the terrain mesh builder |
 | `rig.ts`, `motion.ts` | Joint transforms shared by the shadow and color passes |
 | `rig-motion.ts` | Joint names, body types and motion for imported pets without clips |
 | `origin-rig.ts` | Joints and skin weights built for the rigid Giratina Origin file |
+| `wingbeat.ts` | Wing beats and the pose in flight |
 | `serpent.ts`, `serpent-motion.ts` | The flying body of both Rayquaza: links follow the head, whiskers stream behind |
 | `effects.ts` | Runs the moves; bounded particles and moving light |
 | `world.ts` | Steering and `SocialWorld`; it draws nothing, so tests run it in Node |
@@ -60,7 +78,7 @@ Spark 3D opens in the valley of the 2D island. The outlines, terraces, waters, s
 
 Day turns to dusk and back every 150 seconds, and the lanterns light the ground around them. The falls, the water wheel, petals and ripples move. `bake` stores the light of the lamps in the vertices, so their number costs nothing per frame. The map has about 465,000 triangles and takes one to two seconds to build behind the loading screen.
 
-Pets come and go as in the Grand Arena below. Walking pets use the whole island: every terrace, the stairs, and the surface of the lake and the ponds. Only the lake is deep enough for Kyogre to swim in, and nobody walks on the floating isles.
+Pets come and go as in the Grand Arena below. Walking pets use the whole island: every terrace, the stairs, and the surface of the lake and the ponds. Only the lake is deep enough for Kyogre to swim in, and the two floating isles are ground of their own (`Isle` in `place.ts`): flyers climb to them, and walkers arrive and leave in light, because no path leads there. Places that nobody has visited for a while call the loudest, so the isles and the maple grove get their guests too.
 
 ## Maps
 
@@ -84,13 +102,13 @@ The scenery is original and procedural. It follows the setting of each story and
 
 Choose **Arena** in the menu. The map is 88 units across. `SECTORS` in `grand.ts` cuts one 40° slice from each map: `Place.graft` copies its scenery and the terrain uses the same height, water and colour functions, moved by one shift, so moats and cliffs still fit their landmarks. A few landmarks have a place of their own. The middle is a level battleground with one emblem for each region. Kyogre has a bay. Snow, leaves, petals, embers and mist fall only over their own slice.
 
-Three pets open the arena and up to six share it. `Gathering` draws the next guest from a shuffled bag of everybody in the collection, so all of them have a turn; one time in three it prefers a companion or rival of a pet that is present. A guest stays about 45 to 100 seconds. Flyers come through a gate in the sky, swimmers rise from the deep, and walkers step out of a column of light. The page loads the model of the next guest in the background and releases the models of those who left, so memory stays bounded. The pet in the close-up is never sent home.
+Three pets open the arena and up to eight share it. `Gathering` draws the next guest from a shuffled bag of everybody in the collection, so all of them have a turn; one time in three it prefers a companion or rival of a pet that is present. A guest stays about 45 to 100 seconds. Flyers come through a gate in the sky, swimmers rise from the deep, and walkers step out of a column of light. The page loads the model of the next guest in the background and releases the models of those who left, so memory stays bounded. The pet in the close-up is never sent home.
 
 About every 20 seconds two pets settle things beam against beam. **Duel** or D calls one now. Both use a beam they know (`BEAMS`); Zekrom and Mega Mewtwo X, who know none, send lightning or aura as a stream. The meeting point is pushed to and fro for three to five seconds. Up to two friends join each side. The losing side is thrown back and the winner roars; sometimes both are thrown back. Rivals of the stories meet more often (`RIVALS`). Duels, transformations, arrivals and farewells never overlap.
 
 ## Conduct
 
-These pets are legends, so they do not play. `SocialWorld.solemn` leaves out every playful action of the 2D island. When tapped, after a victory, and now and then between fights, a pet raises its head and roars in one steady pose. Nothing hops, wags or sways to a beat.
+These pets are legends, so they do not play. Only the small spirits do. `SocialWorld.solemn` leaves out every playful action of the 2D island. When tapped, after a victory, and now and then between fights, a pet raises its head and roars in one steady pose. Nothing hops, wags or sways to a beat.
 
 Positions, poses and heights follow springs or limited rates. A pet picks the spot it steps back to once per move. `world3d-arena.test.ts` fails when a walking, flying or flinching body changes its speed too much within one frame.
 
@@ -104,16 +122,64 @@ Positions, poses and heights follow springs or limited rates. A pet picks the sp
 | `air` | Flies anywhere over the map, above trees and around towers |
 | `hover` | Floats close to the ground |
 | `sea` | Swims at the surface (Kyogre, Primal Kyogre) |
-| `both` | Walks, takes off and lands (Reshiram, Zekrom) |
+| `both` | Walks, takes off and lands. Reshiram, Zekrom and Giratina are in the air most of the time (`soars`). Kyurem walks, as in its film; White and Black Kyurem, Dialga, Palkia, Arceus, Mewtwo, Koraidon and Miraidon rise now and then |
 | `sky` | Stays high above the map (Eternamax Eternatus) |
 
 `trails.ts` lays a net of standing points over each map, one per body size, and finds a way through it. A pet walks up a step that it can climb and leaps where a terrace is higher. Lava, buildings and the void stay out of bounds. The net is filled a few points per frame, so a new map does not stop the picture.
+
+`wingbeat.ts` beats the wings of a model on top of its own animation, on the joints that carry them: full strokes while it climbs or turns, long glides in between. In flight the legs trail behind, and upright pets lean forward. The files are not changed.
 
 Steps on water leave ripples, a leap into it splashes, swimmers draw a wake, and low flyers leave faint rings.
 
 ## Weather
 
-`skies.ts` lets legends bring the weather of their stories (`BRINGERS`): Kyogre rain, Groudon harsh sun, Lugia and Zekrom storms, Kyurem and Calyrex on Glastrier snow, Ho-Oh a rainbow, Necrozma and Eternatus a darkened day. The one that came or changed form last decides. Rayquaza calms the sky, so Hoenn is clear until a Primal Reversion. All values ease over a few seconds, and a map without such a legend keeps its own colours exactly. Lightning is a far bolt and one soft glow, at most every ten seconds or so; `prefers-reduced-motion` leaves out the glow.
+`skies.ts` lets legends bring the weather of their stories (`BRINGERS`): Kyogre rain, Groudon harsh sun, Lugia and Zekrom storms, Kyurem and Calyrex on Glastrier snow, Ho-Oh a rainbow, Necrozma and Eternatus a darkened day. The one that came or changed form last decides. Rayquaza calms the sky, so Hoenn is clear until a Primal Reversion. All values ease over a few seconds, and a map without such a legend keeps its own colours exactly. Everything stays gentle: a drizzle, a light veil of cloud. Rain hangs in the world and not on the glass, so it keeps its place when you zoom or turn and covers a panel of any shape. Lightning is a far bolt and one soft glow, at most every ten seconds or so; `prefers-reduced-motion` leaves out the glow.
+
+## Presence
+
+An aura lifts each pet off the land (`AURAS` in `aura.ts`). Every one of the 55 forms has three or four scenes from its own story: a clock and a sky of stars for Dialga, windows and pearls for Palkia, the seal and the light of creation for Arceus, a moon for Lunala, wings of silver for Lugia. `Auras` shows one scene for 15 to 28 seconds and lets it melt into another over 4.5 seconds, never one of the last two. Two slow tides of different lengths make it swell and sink, now and then it lights up for a moment, and at night it is a little stronger. A soft light behind the body and a line of light along its outline (`aura` in the shaders of the pets) keep small pets visible from afar. **Pet aura (3D)** in **Spark · Pets** (`pixelPet.spark3dAura`, 0–150 %) sets its strength.
+
+Every form has a light, a trace on the ground and motes of its own (`NATURES` in `presence.ts`), after its story. Flowers open where Xerneas stands and wither around Yveltal. Frost follows Kyurem, embers follow Heatran, the seventeen plates circle Arceus, clock hands turn under Dialga and bubbles of space float by Palkia. On water the prints stay away and only light and motes remain.
+
+## Haunts
+
+`survey` lists the places of a map where something can be done: hearths, banks, waterfalls, rice fields, flower beds, trees, shrines, crystals, a frozen pond, lava and ruins. A map names some itself (`Place.haunt`, `NAMED`); the others are found by looking around, the same every time.
+
+`Haunts` gives every pet one of them for a while. It prefers a place far from the other pets, one that suits its type (`LIKES`), and one it has not just been to. Walkers stand there and lean down to drink or greet, flyers and swimmers circle over it, and the line at the bottom says so. The place answers in the colour of the visitor: a fire flares up, water ripples, petals rise, a shrine opens a seal of light. A tap on a place calls the closest free pet. Butterflies keep to the flower beds, and spirits row small boats on level water.
+
+## In the picture
+
+`Company` keeps the pets where the viewer looks. The scene passes on what it shows as `World.frame`; in a close-up it is not set, and while one pet is watched only spirits and boats follow it. Pets choose haunts, goals and new arrivals inside that frame. When the camera moves on, those left behind follow once it has been still for half a second: out of sight they are put just beyond the edge of the picture and walk or fly in from there, and nobody fights on the way. If the picture is empty, or no way leads in, one steps out of light at once. A close view cannot hold eight giants at their true size, so `wanted` admits as many as fit, and always at least two.
+
+Spirits do not follow the camera. `Wilds.explore` gives every map a fixed list of homes, each as far as possible from all before it, isles included. Who lives at a home depends only on the map, so they are at the same places every time it opens. A troop stays within reach of its home except for a visit to the other side of a bridge or a ferry, and returns there when it gets stuck. **Spirits (3D)** (`pixelPet.spark3dSpirits`, 0–200 %) uses more or fewer homes of that list and leaves everybody else in place; **Spirit size (3D)** (`pixelPet.spark3dSpiritSize`, 60–200 %) scales their bodies. **Spirit style (3D)** (`pixelPet.spark3dSpiritStyle`) gives all of them one look, or a different one to each troop (`mixed`). All three are in **Spark · Pets** and work at once.
+
+## When moves collide
+
+Both moves of a clash leave their marks below the place where the beams met, and steam rises where fire meets water or ice. Some legends do more (`rift.ts`): as in the film in which Dialga and Palkia fight, the land itself gives way. Squares of ground, trees and houses come off one by one, and stars show below, with pieces of land floating over them. It grows slowly while the beams push against each other, stays open for six seconds after the clash, and then the land comes back as it was. Dialga against Palkia opens the widest hole; Giratina, Arceus, Necrozma, Hoopa, Eternatus, Solgaleo and Lunala, Rayquaza and Deoxys, the two Mewtwo, Reshiram and Zekrom, and Koraidon and Miraidon have their own colours and sizes (`PAIRS`, `LONE`). The spirits run out of it. Nothing flashes.
+
+## Life on the island
+
+Each visit draws its own small world, so no two are alike:
+
+- **Spirits** are half real: light shines through their bodies, their edges glow, and the lower part fades into the air. There are six looks (`souls.ts`): flame wisps, children of the grove, moonlit foxes, star rabbits, sky bells and ghost pilgrims, each in five colours. About 45 to 140 of them live on a map, by its size, spread evenly over it. They blink, and a small light floats over many. They walk in troops, and each troop works at a haunt of its own. What they do there is in `trades.ts` (`ACTS`, `JOB`): warm themselves or roast skewers at a fire; fish, feed the koi or skip stones at the water; sit in the spray of a waterfall; hoe, plant, water and harvest rice that really grows (`crops`, ripe after 70 seconds); pick flowers or chase butterflies with a net; sweep under a tree or shake its fruit down; pray or offer incense at gates and shrines while a ring of light opens on the ground; skate; listen to crystals; and in the open have a picnic, gather wood for a campfire, stack stones, fly a kite, make music or look at the stars. Tap a spirit to read what it is doing. They notice legends (`homage.ts`): when one passes, those nearby stop, look up and bow, and now and then let a lantern go in welcome. When one rests, a few tiptoe up and sit beside it until it leaves. Then they go on to the next place near their home. Where a map offers nothing, `invent` finds something: a bank to fish from, a tree to sweep under, flowers, or a picnic around a lamp. They cross the bridges, with a stop in the middle to look at the water. **Cloud boats** (`ferry.ts`), slender hulls with a small shrine, strings of lanterns and long silk, are carried by a cloud and led by two koi of light. They link the floating isles with the main island and cross the land on the other maps; a troop waits at the landing, gets on, works on the other side for a minute or two and goes home again. In between they stroll, play tag, dance in a ring, rest, look at a pet from a distance and flee from a blow. They prefer open places. From afar they are drawn a little larger, and with fewer sides in two steps.
+- **Lanterns**: after dark, and now and then by day, a troop stops, lights paper lanterns, lifts them over the hats and lets them go. They rise and sway with the wind. At a bank they are set on the water and drift along, and boats leave some behind too. At most 26 are on their way at once, and up to 54 after the bell has rung (`LANTERNS` in `wilds.ts`).
+- **Fireflies** gather in swarms that drift about. Some places have them and some do not, and a swarm goes out and lights up elsewhere.
+- **Koi** swim in rivers, ponds and lakes and scatter when something lands in the water. **Frogs** sit on banks and lily pads and jump. **Birds** perch on trees, gates and roofs, hop, and fly off to another perch.
+
+None of them can be hit, and pets do not run into them.
+
+## Seasons
+
+**Season (3D)** in **Spark · Pets** (`pixelPet.spark3dSeason`) follows the calendar at first. It can also stay in one season, let the year pass on the island with four minutes for each season, or show the maps as they were painted (`off`). A new choice comes softly, within about ten seconds.
+
+| Season | Island | Spirits |
+| --- | --- | --- |
+| Spring | Blossoms on some of the trees, fresh grass with small flowers, petals in the wind | Picnic under the blossoms, fly kites |
+| Summer | Deep green, seeds on the wind, more fireflies | Sparklers, nets for butterflies |
+| Autumn | Every tree has its own red, orange or gold; fallen leaves lie below it | Sweep the leaves into heaps, watch the moon with rice cakes, harvest |
+| Winter | Snow falls and settles on ground, trees and roofs; parts of the ponds and falls freeze, and the rest stays open | Build snowmen, throw snowballs, skate on the frozen ponds, sit at the great fires that burn at every fifth home |
+
+`Ground` keeps a picture of the map from above with 256 × 256 cells: where snow is trodden down, where water freezes, where snow stays and where leaves lie. Pets leave tracks and break the ice, fires and scorched ground melt it, and new snow fills the tracks. Near falling water, whirlpools and lava nothing freezes. Frogs sleep in winter, butterflies stay away, and koi swim dimly below the ice. The drought of Groudon thins the snow of the whole map a little and melts it around itself.
 
 ## Reactions to the work
 
@@ -124,33 +190,64 @@ With **React to my work (3D)** (`pixelPet.spark3dReactions`, on by default) the 
 | Codex or Claude is working | Motes of light gather over the middle of the map |
 | Checks are running | A blue seal turns on the ground |
 | Everything that ran has passed | A pillar of light; every pet that is free roars once |
+| You send a prompt to Codex or Claude | The temple bell answers with one soft stroke and blue light |
+| Codex or Claude has finished a task | The temple bell rings in gold |
 | A check failed | Clouds cover the sky until the checks pass, at most ten minutes |
 
-`ProjectMonitor` sees VS Code build and test tasks and the checks that Codex or Claude run (`checks.ts` lists the commands). A command with a pipe or `;`, or one that Claude runs in the background, does not prove its result and is ignored. `work-mood.ts` turns this into five values, and only those reach the page: no names, commands or output. Nothing is watched while Spark is hidden, and Spark never starts a task.
+`ProjectMonitor` sees VS Code build and test tasks and the checks that Codex or Claude run (`checks.ts` lists the commands). A command with a pipe or `;`, or one that Claude runs in the background, does not prove its result and is ignored. `work-mood.ts` turns this into a few flags and three counters, and only those reach the page: no names, commands or output. Nothing is watched while Spark is hidden, and Spark never starts a task.
+
+### The temple bell
+
+Every map has a tower with a bell under its roof; in the valley it stands on the hill behind the great hall, elsewhere `site` finds a free spot near the middle that hides no landmark. When a turn of Codex or Claude ends, the bell sounds once, softly. A ring of gold runs over land, water and houses to the far shore. The spirits bow and then let their lanterns go. Another task that ends meanwhile adds one more stroke. A tap on the bell rings it as well.
+
+When you send a prompt, the bell answers with one stroke, too: its light is blue and a little fainter, and the spirits listen but keep their lanterns for the end of the task. **Bell answers my prompts (3D)** (`pixelPet.spark3dBellPrompt`, on by default) turns this off.
+
+`turns.ts` reads what is added to the session logs of this workspace every two seconds, for up to twelve sessions at once and also for those in a terminal, not only for the one the pet follows. It looks only at the kind of each record: what a person sent, not results of tools, notes of the program or tasks of subagents. No text is kept. A turn that was interrupted, failed or belongs to a subagent does not count, nor does one that ended more than 90 seconds ago. Nothing is read while Spark is hidden, so the bell rings only while the island can be seen.
+
+**Sound of the temple bell (3D)** (`pixelPet.spark3dBell`, on by default) lets it be heard even when other sound is off. It needs one click on the island first, because browsers keep a page silent until then.
 
 ## Choosing pets
 
+The house beside a pet in **Spark · Pets**, or **Keep here** on its card, makes it a resident (`pixelPet.residentPets`, up to six). Residents arrive before any visitor in the valley and the arena, never travel home, and do not merge into another pet by themselves or on request. Their own changes of form go on.
+
 The picker in **Spark · Pets** (`pixelPet.hiddenPets`) applies to both islands. `catalogId` in `lore.ts` maps the pets of the 3D maps to its entries; both Mewtwo and both Calyrex riders share one. In the valley and the arena a pet that is switched off walks away when it is free, and the others stay. A generation opens anew without it. A map without pets leaves the menu; the valley and the arena need at least three.
+
+## Terapagos
+
+Terapagos comes only in its strongest shape, the Stellar Form, and with a model of our own (`tools/codex/terapagos-model.mjs` builds `models/terapagos-stellar.glb`). A model that you import for its slot goes first. It joins once you have at least one model.
+
+- **Arrival** (`Terastal.rise`): the ground lights up in the colours of eighteen types, jewels circle and close to a shell of crystal, and the shell breaks. Teraform Zero then runs outward and clears the weather.
+- **Gifts**: up to four pets nearby Terastallize. Each takes one of its own types, wears the jewel of that type as a crown and has a faceted body for about half a minute, until the crystal breaks. Later it gives one more now and then. **Evolve** repeats Teraform Zero.
+- **Tera Starstorm**: eighteen jewels feed one star, which comes down as a rain of light.
+- **Spirits** stop to look, and some carry small shining stones for a while.
+
+## Festivals and rare moments
+
+`calendar` in `feasts.ts` reads the date of your computer. On New Year's Eve lanterns rise in waves and the bell rings at midnight. Over Lunar New Year the trees bloom pink and gold. Mid-Autumn night has lanterns for the full moon. Meteors fall on the nights of the Quadrantids, Perseids and Geminids. On other island nights a meteor shower (2 in 100) or, in winter, an aurora (3.5 in 100) may come. The lunar dates follow the Chinese calendar, which in rare years is a day off the Vietnamese one.
+
+**Festivals and rare nights (3D)** in **Spark · Pets** (`pixelPet.spark3dFestivals`, on by default) turns them off. **Pixel Familiars: Preview a Spark 3D Festival** shows one now for two and a half minutes.
 
 ## Pet card
 
 Double-click a pet, press its number, or press **I** (the ⓘ button) for a close-up with its card: types, official size, habitat, weather, power, moves, other forms and a short story in our own words. The arrows step to the next pet. The camera centres the pet in the part that the card leaves free. **I** hides the card, and the choice is remembered.
 
-## Film
+## Tour
 
-**C** or the film button lets `Director` move the camera. It is off whenever Spark opens. Duels and transformations come first, then arrivals, moves and awakenings; in between it shows one legend after the other and now and then the whole map. It picks a side that trees and buildings do not block, and looks for another when a pet walks behind them. In dense woods a pet can still be covered for a while.
+**C** or the camera button starts a slow tour (`Director`). The camera glides on a wide rosette over the whole island and turns as it goes, once around in about five minutes. It never zooms by itself: the size stays as you left it, and pinching or **+** and **-** change it on the way without ending the tour. From afar, with the whole island in the picture, it mostly turns. The pets and spirits come along as they do anywhere.
 
-Each move starts with the speed of the last and ends at rest, the pull towards a moving pet is limited, and dashes and teleports do not carry the camera along. `world3d-director.test.ts` fails when the speed changes by more than 0.2 pictures per second within one frame. C again glides back to the view from before. Touching the camera ends the film and leaves the picture where it is. With reduced motion the camera cuts instead of gliding.
+It starts from rest where the camera is and joins its path over some seconds. **C** again lets it come to rest where it is; dragging or moving the camera ends it at once. `world3d-director.test.ts` fails when the size changes, when the speed changes by more than 0.004 half pictures per second within one frame, or when it leaves a part of the island out. With reduced motion the camera stays where it is.
 
 ## Sound
 
-**Sound (3D)** in **Spark · Pets**, **M** or the speaker button (`pixelPet.spark3dSound`, off by default; `pixelPet.spark3dVolume`) turns on roars, moves, hits, steps, transformations, duels, thunder, wind, rain and water. `Listener` names each event once and says where on screen it happens; `Orchestra` builds the sound from oscillators and noise. There are no recordings and no cries from the games. A larger body has a deeper voice. At most 14 sounds play at once, behind a limiter.
+**Sound (3D)** in **Spark · Pets**, **M** or the speaker button (`pixelPet.spark3dSound`, off by default; `pixelPet.spark3dVolume`) turns on roars, moves, hits, steps, transformations, duels, thunder, wind, rain and water. `Listener` names each event once and says where on screen it happens; `Orchestra` plays procedural effects, a bell and a looped brook. Cries of the pets are not part of Spark. Choose your own recording for a pet or form with **Pixel Familiars: Import Spark 3D Cry**; the copy stays in the storage folder of the extension, beside your models, and is never packaged. A pet without a recording keeps silent, because nothing is made up for it. The two bundled assets in `world3d/audio` are mono PCM16 WAVs. Playback needs no network connection. At most 14 sounds play at once, behind a limiter.
 
 Browsers allow sound only after a click or a key, so after opening Spark it starts with the first one on the island. It pauses while Spark is hidden. `node tools/codex/spark3d-sound.mjs` measures every sound offline and writes `dist/spark3d-sound.wav` to listen to.
 
 ## Camera
 
-The camera stands still, as in 2D: the map fills the height of the panel, and neither pets nor duels move it. Only you do, unless you start the film.
+The camera has a block of buttons of its own. The camera button or **K** folds and unfolds it, and the page remembers which. It holds turn, forward and back, zoom, tilt, slow turn, tour, watch and home. Turn, travel, zoom and tilt go on while you hold the button. **T** hides the other tools and leaves this block alone.
+
+The pets come to the camera instead; see [In the picture](#in-the-picture). The camera stands still, as in 2D: the map fills the height of the panel, and neither pets nor duels move it. Only you do, unless you start the tour.
 
 | Input | Effect |
 | --- | --- |
@@ -159,11 +256,17 @@ The camera stands still, as in 2D: the map fills the height of the panel, and ne
 | Pinch, Ctrl or Cmd and wheel, mouse wheel, **+** and **-** | Fingers together zoom out, apart zoom in, towards the pointer |
 | Hold **W** / **S** or **▲** / **▼**; Option (Alt) and two fingers up or down | Travel forward or back |
 | **R** or **⟳** | Turn slowly around the spot in the middle, or stop |
-| **C** or the film button | Film the island, or stop |
+| **V** or the eye button | Watch one pet, or stop |
+| **T** or the button in the top right corner | Show or hide the map picker and all other buttons. They start hidden, and the choice is remembered. Every key works either way |
+| **C** or the camera button | Tour the island slowly, or stop |
 | **0**, Escape, Home | Back to the opening view |
 | Number key | Close-up of a pet; leaving it restores the view from before |
 
-Travelling forward first brings the middle of the picture closer, then carries the camera on over the map in the direction it looks (`approach` in `scene.ts`). The slow turn is off by default. It keeps the tilt, the zoom and the spot, takes about 90 seconds for a circle, and waits while you drag. The page remembers the choice (`spark-3d-spin`).
+Travelling forward first brings the middle of the picture closer, then carries the camera on over the map in the direction it looks (`approach` in `scene.ts`). The slow turn is off by default. It keeps the tilt, the zoom and the spot, takes about two minutes for a circle, and waits while you drag. The page remembers the choice (`spark-3d-spin`).
+
+### Watching a pet
+
+**V** or the eye button lets the camera float along with one pet, as in an aquarium. The bar at the bottom names it: **‹** and **›** (or **B** and **N**) go to the previous and next pet, and a tap on any other pet goes over to that one. Drag to look around it and zoom as usual. When a tree or a building covers the pet for a while, the camera floats slowly round to an open side, unless you turned it yourself in the last ten seconds. When the pet leaves the island or is absorbed, the camera drifts on to another one. **V**, Escape or **×** glides back to the view from before; moving the camera away with two fingers ends it and leaves the picture where it is.
 
 Each map remembers its own view in the storage of the page (`spark-3d-views`).
 
@@ -182,13 +285,19 @@ Each map remembers its own view in the storage of the page (`spark-3d-views`).
 | 6 | Xerneas, Yveltal, Zygarde Complete, Hoopa | Mega Zygarde |
 | 7 | Solgaleo, Lunala, Necrozma | Dusk Mane or Dawn Wings with a partner, then Ultra Necrozma |
 | 8 | Zacian, Zamazenta, Eternatus, both Calyrex riders | Eternamax Eternatus |
-| 9 | Koraidon, Miraidon | – |
+| 9 | Koraidon and Miraidon, always ready for battle (Apex Build, Ultimate Mode); Terapagos in its Stellar Form | Tera Jewels, given by Terapagos |
 
-One pet transforms every 15 to 30 seconds, and only one at a time. **Evolve** or G starts one now, for the pet in the close-up if there is one. Each kind of change has its own ceremony (`Rite`): the rainbow shell and sign of Mega Evolution, magma and Ω, a waterspout and α, meteorites and Δ, clockwork for Dialga, torn space for Palkia, shadow for Giratina, and so on. After about half a minute the pet returns, and an absorbed partner steps out of the light. Deoxys keeps moving between its formes. A pet without a second model in the collection has an awakening instead (`AWAKENINGS`): a ceremony and an aura for 15 seconds, on the same body.
+Koraidon and Miraidon use their other form (`spare`) only when the model of the battle form is missing.
+
+One pet transforms every 15 to 30 seconds, and only one at a time. **Evolve** or G starts one now, for the pet in the close-up if there is one. The button glows while the change or the duel you asked for is on its way, and the line at the bottom says why when none is possible. Each kind of change has its own ceremony (`Rite`): the rainbow shell and sign of Mega Evolution, magma and Ω, a waterspout and α, meteorites and Δ, clockwork for Dialga, torn space for Palkia, shadow for Giratina, and so on. After about half a minute the pet returns, and an absorbed partner steps out of the light. Deoxys keeps moving between its formes. A pet without a second model in the collection has an awakening instead (`AWAKENINGS`): a ceremony and an aura for 15 seconds, on the same body.
 
 Files reach the page as buffers (as text only in the native miniplayer). To keep the picture moving, `imported.ts` reads only the clips that a pet uses, sends textures to the GPU in strips, and shares one pair of shaders between all models. Models load one at a time. The map opens when the ordinary forms are ready, and the other forms follow in the background; a form can be taken only after its model has loaded. Both Mewtwo share one file and get a model each, because a model holds one pose. Leaving a map releases its GPU resources. A form without a file is not offered, and a pet without any is skipped.
 
 ## Moves
+
+A pet first turns until it faces its target, keeps facing it while the move lasts, and the target looks back. It picks only a target in its line of sight that nobody else is busy with, and only a move that can reach it: blades of rock do not chase a pet high in the air. A target may step aside. The move then flies on past it, strikes the ground behind, and leaves the target alone. `world3d-calm.test.ts` fails when a move starts off its line or a dodged one hurts.
+
+Moves touch the island. Fire scorches, ice freezes ground and water, blows crack the earth and throw stones, beams draw dust or spray along their way, wind bends grass, and some moves let plants bloom or wither. The marks (`Scars`, at most six) fade after a while and answer each other: water puts out embers, fire melts frost, lightning runs through wet ground, and Roar of Time turns them back.
 
 Each form knows the same moves as in 2D ([list](SPARK-SKILLS.md)); a test compares the two. The first move is the signature and comes up most often. A move is a function of its progress, so it looks the same at any frame rate: `fly` draws it on the way and `hit` after it lands. `touch` moves the user: it rushes, leaps, dives, vanishes and comes back behind the target, or steps back to make room for a beam. The camera comes closer for signature moves and transformations unless you have zoomed.
 

@@ -77,7 +77,7 @@ test('each action moves a clear distance and an overlay leaves the resting clip 
     assert.ok(at(get(root,'Head')).distanceTo(head)>.12,action)
   }
   const root=deer(),hand=at(get(root,'LHand')),head=at(get(root,'Head'))
-  const overlay=rigMotion('Koraidon',root,true)!
+  const overlay=rigMotion('Calyrex Shadow Rider',root,true)!
   overlay.apply({...rest,time:3})
   root.updateMatrixWorld(true)
   assert.ok(at(get(root,'Head')).distanceTo(head)<1e-9&&at(get(root,'LHand')).distanceTo(hand)<1e-9)

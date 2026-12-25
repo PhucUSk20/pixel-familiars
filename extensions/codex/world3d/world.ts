@@ -1,17 +1,30 @@
+import {catalogId} from './lore'
 import {Rig} from './rig'
 import type {Vec3} from './gl'
 import {SocialWorld,type SocialActor} from '../social-world'
 import {COSMIC,SPECIES,speciesOf,type ActorSpecies as Species} from './creatures'
 import {AWAKENINGS,CHANGES,SWAP,awaken,glowAt,perform,ramp,type Awakening,type Change,type Member} from './evolution'
-import {MOVES,TINT,type Touch} from './moves'
+import {EARTHBOUND,MOVES,TINT,UNFAILING,type Touch} from './moves'
+import {Scars} from './scars'
+import {Wilds} from './wilds'
+import {Seasons} from './seasons'
+import {Fauna} from './fauna'
+import {Bell} from './bell'
+import {Rift} from './rift'
+import {Haunts} from './haunts'
+import {Company,type Frame} from './company'
 import type {Slot} from '../spark-glb'
 import {LEVEL,type Place} from './place'
 import {placeOf} from './regions'
-import {floats,serpentine,statureOf,type Stature} from './stature'
+import {floats,serpentine,statureOf,type Stature,soars} from './stature'
 import {Serpent} from './serpent'
 import {Effects,SIM_SCALE,moveOf,scaleOf} from './effects'
 import {Skies,Vigil} from './skies'
-import {Clash,RIVALS,duelMove} from './clash'
+import {Presence} from './presence'
+import {Auras} from './aura'
+import {Feasts} from './feasts'
+import {BREAK,ENTRANCE,Terastal} from './terastal'
+import {BEAMS,Clash,RIVALS,duelMove} from './clash'
 import {Gathering,carries} from './gathering'
 import {tread,type Step} from './trails'
 import {BALL,CARD,PIPE,add} from './vfx'
@@ -36,6 +49,11 @@ const spring=(at:Vec3,speed:Vec3,goal:Vec3,k:number,dt:number)=>{
   }
 }
 
+/** What a strike aims at: a pet, or the place where one has just stood. */
+export type Mark=Pick<Creature,'center'|'position'|'radius'|'centered'|'air'>
+/** A move on its way: who it is meant for, and what it flies at when that one steps aside. */
+export type Shot={user:string;foe:string;ghost?:Mark;way?:[number,number,number];begin:number;seen:boolean}
+
 export class Creature {
   /** Who it is. It stays the same through every form. */
   id:string
@@ -57,7 +75,7 @@ export class Creature {
   glow=0
   glowColor:Vec3=[1,1,1]
   /** On its way into the arena or out of it. */
-  passage?:{t:number;out:boolean}
+  passage?:{t:number;out:boolean;/** It goes to another part of the map, not home. */to?:[number,number];/** The great entrance of Terapagos. */grand?:boolean}
   /** Holding a beam in a duel. */
   firing=false
   /** Facing somebody in a duel, which needs a wider gap than an ordinary shot. */
@@ -65,7 +83,16 @@ export class Creature {
   /** How far a strike has carried it away from its place. */
   lunge:Vec3=[0,0,0]
   private lungeSpeed:Vec3=[0,0,0]
-  private strike?:{touch:Touch;over:number;step?:[number,number]}
+  private strike?:{touch:Touch|'aside';over:number;step?:[number,number]}
+  /** What it keeps its eyes on: the target of its move, or whoever aims at it. */
+  focus?:Vec3
+  private lookOut=0
+  private lastSeen?:Vec3
+  /** How far it looks up or down at that, in radians. */
+  look=0
+  private swing=0
+  /** Held by a beam. */
+  pressed=false
   aura?:{of:Awakening;t:number}
   readonly rig:Rig
   readonly stature:Stature
@@ -88,6 +115,12 @@ export class Creature {
   private jump?:{from:Vec3;to:Vec3;t:number;time:number;arc:number}
   /** Set for one frame when a jump starts or ends. */
   hop?:'off'|'down'
+  /** Where it wants to go and stay for a while. Flyers circle there. */
+  private errand?:{x:number;z:number;orbit?:number;tries:number}
+  /** How it stands at its goal: which way it looks, and how far it leans. */
+  pose?:{yaw:number;tilt:number}
+  /** Where it may choose to go on its own: the part of the map that is in the picture. */
+  fence?:(x:number,z:number)=>boolean
   private wait=0
   private haste=1
   private stride=0
@@ -105,6 +138,8 @@ export class Creature {
     const {stride,pace,bank,charge,release,roar,hurt}=this
     return {time,stride:stride/this.size,pace,bank,charge,release,roar,hurt,air:this.stature.habitat==='both'?this.air:0}
   }
+  /** 0..1: full strokes of the wings while it climbs, turns or calls, and long glides in between. */
+  effort=.5
   /** 0..1, how brightly a hit lights up the body. */
   flash=0
   constructor(readonly species:Species,x:number,z:number,private random:()=>number,readonly place:Place,private scale=1){
@@ -114,7 +149,8 @@ export class Creature {
     this.centered=floats(this.stature.habitat)
     this.aloft=this.centered&&this.stature.habitat!=='sea'
     this.air=this.aloft?1:0
-    this.turn=9+random()*12
+    // Winged pets take off soon.
+    this.turn=soars(species.name)?1.5+random()*5:12+random()*22
     this.size=this.stature.factor*scale
     this.position=[x,0,z]
     this.position[1]=this.level=this.rest()
@@ -156,11 +192,34 @@ export class Creature {
     return [x+u,y+v+(this.centered?0:.52*this.height),z+w]}
   // The feet climb a small step smoothly instead of within one frame.
   /** Follow a strike of its own: rush in, jump, dive or vanish. `p` is how far the move is. */
-  lungeAt(touch:Touch,p:number,foe:Creature,dt:number){
+  /** Step out of the way of a shot. */
+  sidestep([u,rise,w]:[number,number,number],dt:number){
+    const [x,y,z]=this.position,low=this.centered||this.air?rise:this.place.surface(x+this.lunge[0],z+this.lunge[2])-y
+    if(this.strike?.touch!=='aside')this.strike={touch:'aside',over:0}
+    this.strike.over=0
+    spring(this.lunge,this.lungeSpeed,[u,low,w],5.6,dt)
+  }
+  /** The line from its own body to a point: how far it has to turn, and how far away that is. */
+  private toward(p:Vec3):[number,number]{
+    const u=p[0]-this.position[0]-this.lunge[0],w=p[2]-this.position[2]-this.lunge[2]
+    return [atan2(u,w),hypot(u,w)]
+  }
+  /** Whether it looks at a point well enough to hit it. */
+  /** `slack`: how far it may look past the point, in radians. */
+  faces(p:Vec3,slack=.16){
+    if(this.serpent){
+      const a=this.serpent.at(0),b=this.serpent.at(.05),u=[a[0]-b[0],a[2]-b[2]],v=[p[0]-a[0],p[2]-a[2]]
+      return (u[0]*v[0]+u[1]*v[1])/((hypot(...u)||1)*(hypot(...v)||1))>.8
+    }
+    const [yaw,far]=this.toward(p)
+    return far<.6||abs(turnTo(this.yaw,yaw,9)-this.yaw)<slack
+  }
+  lungeAt(touch:Touch,p:number,foe:Mark,dt:number){
     const step=this.strike?.touch==='back'?this.strike.step:undefined
     this.strike={touch,over:0,step}
     const [x,y,z]=this.position,[a,b,c]=foe.center,floor=(u:number,w:number)=>this.place.surface(u,w)
-    const flat=hypot(a-x,c-z)||1,stop=max(0,flat-(this.radius+foe.radius)*.75),end=touch==='vanish'?flat+(this.radius+foe.radius)*.9:stop
+    // A foe that runs far away meanwhile does not draw the strike across the whole map.
+    const flat=hypot(a-x,c-z)||1,stop=min(30,max(0,flat-(this.radius+foe.radius)*.75)),end=touch==='vanish'?min(34,flat+(this.radius+foe.radius)*.9):stop
     const half=this.centered?0:.5*this.height,far=(d:number):Vec3=>{const u=x+(a-x)/flat*d,w=z+(c-z)/flat*d;return [u-x,max(floor(u,w)+(this.centered?.35*this.height:0),foe.centered||foe.air>.5?b-half:-9)-y,w-z]}
     let goal:Vec3
     if(touch==='back'){
@@ -208,7 +267,7 @@ export class Creature {
       this.veil=t<.45?0:t<.8?ramp(t,.45,.75):1-ramp(t,.85,1.2)
       if(t>.8)this.lunge=[0,0,0]
       if(t>1.2){this.veil=0;this.strike=undefined}
-    }else if(t>.3||strike.touch==='back'){
+    }else if(t>.3||strike.touch==='back'||strike.touch==='aside'&&t>.18){
       spring(this.lunge,this.lungeSpeed,[0,0,0],4.5,dt)
       if(!this.centered&&!this.air){const [x,y,z]=this.position;this.lunge[1]+=max(0,this.place.surface(x+this.lunge[0],z+this.lunge[2])-y-this.lunge[1])*min(1,dt*9)}
       if(hypot(...this.lunge)<.03){this.lunge=[0,0,0];this.strike=undefined}
@@ -220,7 +279,7 @@ export class Creature {
     if(this.species.id==='palkia')return this.rig.point(2,0,3.8,2.56)
     if(this.species.id==='giratina')return this.centered?this.rig.point(2,0,.4,2.4):this.rig.point(2,0,3.8,1.73)
     if(this.species.build)return this.centered?this.rig.point(1,0,-.15,2.38):this.rig.point(1,0,2.57,2.8)
-    const out=.38*this.length,up=(this.centered?.12:.78)*this.height
+    const out=.38*this.length*cos(this.look),up=(this.centered?.12:.78)*this.height+sin(this.look)*.38*this.length
     return [this.origin[0]+sin(this.yaw)*out,this.origin[1]+up,this.origin[2]+cos(this.yaw)*out]
   }
 
@@ -247,18 +306,46 @@ export class Creature {
   /** Moves it at once to another place. */
   put(x:number,z:number){
     this.position[0]=x;this.position[2]=z;this.position[1]=this.level=this.rest()
-    this.goal=undefined;this.way=[]
+    this.goal=undefined;this.way=[];this.errand=this.pose=undefined
     this.serpent?.lay(this.position,this.yaw)
+  }
+  /** Be in full flight at once, for so many seconds. */
+  /** Come down as soon as there is ground to stand on. */
+  alight(){if(this.aloft)this.turn=min(this.turn,.8)}
+  wing(seconds:number){this.aloft=true;this.air=1;this.turn=seconds}
+  /** Send it to a place on the map, or let it roam again. */
+  visit(to?:{x:number;z:number;orbit?:number}){this.errand=to&&{...to,tries:0};this.pose=undefined;this.goal=undefined;if(to)this.wait=0;if(!this.jump)this.way=[]}
+  /** No way leads to where it was sent. */
+  get lost(){return (this.errand?.tries??0)>7}
+  /** The next stretch towards its errand. */
+  private follow(e:{x:number;z:number;orbit?:number;tries:number}){
+    const [x,,z]=this.position,walks=!this.centered&&this.air<.5
+    if(walks){
+      const way=this.trails.route(x,z,e.x,e.z)
+      if(way?.length){this.way=way;this.goal=way[0];return true}
+    }else if(e.orbit&&hypot(e.x-x,e.z-z)<e.orbit+6){
+      // Round and round, on a circle that is free.
+      const a=atan2(z-e.z,x-e.x)
+      for(const r of [1,1.35,1.8,.7])for(const step of [.75,1.2]){const u=e.x+cos(a+step)*e.orbit*r,v=e.z+sin(a+step)*e.orbit*r;if(this.canStand(u,v)&&this.clear(u,v)){this.goal={x:u,z:v};return true}}
+    }else if(!e.orbit&&this.canStand(e.x,e.z)&&this.clear(e.x,e.z)){this.goal={x:e.x,z:e.z};return true}
+    else{
+      // As straight as it can, and round whatever stands in between.
+      const a=atan2(e.x-x,e.z-z),d=min(9,hypot(e.x-x,e.z-z)),side=this.random()<.5?1:-1
+      for(const step of [0,.35,-.35,.7,-.7,1.1,-1.1,1.6,-1.6]){const u=x+sin(a+step*side)*d,v=z+cos(a+step*side)*d;if(this.canStand(u,v)&&this.clear(u,v)){this.goal={x:u,z:v};return true}}
+    }
+    e.tries++
+    return false
   }
   /** Choose where to go next. The whole map is theirs; now and then they look for company. */
   private pickGoal(neighbors:Creature[],avoid?:Creature){
+    if(this.errand&&!avoid&&this.follow(this.errand))return
     const others=neighbors.filter(c=>c!==this),friend=this.random()<.25?others[Math.floor(this.random()*others.length)]:undefined
     const [x,,z]=this.position,walks=!this.centered&&this.air<.5,near=friend&&this.radius+friend.radius+3
     this.way=[]
     for(let i=0,tries=0;i<60;i++){
-      const a=this.random()*PI*2,r=near?near*(.7+.6*this.random())+i*.3:3+(walks?26:30)*sqrt(this.random())*(1-i/75)
+      const a=this.random()*PI*2,r=near?near*(.7+.6*this.random())+i*.3:3+(walks?26:30)*sqrt(this.random())*(1-i/75)**(this.fence?2:1)
       const u=(near?friend.position[0]:x)+cos(a)*r,v=(near?friend.position[2]:z)+sin(a)*r
-      if(hypot(u-x,v-z)<(i<45?2:.4)||!this.canStand(u,v)||avoid&&!this.leaves({x:u,z:v},avoid))continue
+      if(hypot(u-x,v-z)<(i<45?2:.4)||i<48&&this.fence&&!this.fence(u,v)||!this.canStand(u,v)||avoid&&!this.leaves({x:u,z:v},avoid))continue
       if(!walks){if(this.clear(u,v)){this.goal={x:u,z:v};return}continue}
       if(++tries>4)break
       const way=this.trails.route(x,z,u,v)
@@ -267,6 +354,17 @@ export class Creature {
     }
     // Nothing found: look around again in a moment.
     if(walks)this.wait=.5+this.random()*.7
+  }
+  /** One step right towards the goal, or along the edge that is in between. False when even that leads nowhere. */
+  private straight(move:number){
+    const [x,,z]=this.position,dx=this.goal!.x-x,dz=this.goal!.z-z,step=min(hypot(dx,dz),max(move,.004)),a=atan2(dx,dz)
+    for(const aside of [0,.3,-.3,.6,-.6,.9,-.9,1.2,-1.2]){
+      const u=x+sin(a+aside)*step,v=z+cos(a+aside)*step
+      if(!this.canStand(u,v))continue
+      this.position[0]=u;this.position[2]=v;this.stride+=step
+      return true
+    }
+    return false
   }
   private leap(to:Step){
     const [x,y,z]=this.position,high=this.place.surface(to.x,to.z),far=hypot(to.x-x,to.z-z),rise=high-y,arc=.55+.1*far+.22*abs(rise)
@@ -278,12 +376,12 @@ export class Creature {
     this.scale=scale
     this.size=this.stature.factor*scale
     const [x,,z]=this.position,// Once the pain is over it may walk on.
-      busy=!this.hold&&actor.state!=='roam'&&!(actor.state==='recover'&&actor.reaction<.3&&!this.strike),{habitat}=this.stature
+      busy=!this.hold&&(!!this.focus||actor.state!=='roam'&&!(actor.state==='recover'&&actor.reaction<.3&&!this.strike)),{habitat}=this.stature
     if(habitat==='both'){
       if(!this.hold)this.turn-=dt
       if(this.turn<0&&!busy){
-        // Fold the wings only over level ground with a way out.
-        if(!this.aloft||this.place.footing(x,z,tread(this.radius))&&this.trails.roomy(x,z)){this.way=[];this.aloft=!this.aloft;this.goal=undefined;this.turn=(this.aloft?13:10)+this.random()*12}
+        // Fold the wings only over level ground with a way out, and rise only where a flyer has room.
+        if(this.aloft?this.place.footing(x,z,tread(this.radius))&&this.trails.roomy(x,z):this.place.open(x,z,this.radius)){this.way=[];this.aloft=!this.aloft;this.goal=undefined;this.turn=soars(this.species.name)?this.aloft?40+this.random()*30:9+this.random()*7:this.aloft?15+this.random()*12:22+this.random()*20}
       }
       this.air=max(0,min(1,this.air+(this.aloft?dt:-dt)/1.7))
     }
@@ -291,10 +389,20 @@ export class Creature {
     // Bigger pets take longer strides.
     const cruise=this.species.speed*sqrt(max(.2,this.size))*(this.serpent?1.6:1)*(habitat==='both'&&this.air>.5?1.5:1)*this.haste
     let speed=0,heading=this.yaw
-    if(busy&&target)heading=atan2(target.position[0]-x,target.position[2]-z)
+    // Whoever attacked last is watched for another moment.
+    if(this.focus){this.lookOut=.9;this.lastSeen=[...this.focus]}
+    else if((this.lookOut-=dt)<=0)this.lastSeen=undefined
+    const eyes=busy?this.lastSeen??target?.center:undefined
+    if(eyes){
+      const [yaw,far]=this.toward(eyes)
+      if(far>.6)heading=yaw
+      // Out of sight it may turn at once: it comes out of the shadow behind its target.
+      if(this.veil>.9)this.yaw=heading
+    }
     // Kyogre keeps gliding; a walker stops to act.
     if(!changing&&!this.hold&&!this.jump&&(!busy||gliding)){
-      if(this.wait>0&&!gliding)this.wait-=dt
+      if(this.pose&&!busy){heading=this.pose.yaw;this.goal=undefined;this.way=[]}
+      else if(this.wait>0&&!gliding)this.wait-=dt
       else{
         if(!this.goal)this.pickGoal(neighbors)
         if(this.goal){
@@ -321,7 +429,13 @@ export class Creature {
     const far=!busy&&(this.way.length>2||!!this.goal&&hypot(this.goal.x-x,this.goal.z-z)>(gliding?8:5))
     this.haste=approach(this.haste,far?gliding?1.5:1.9:1.15,dt*1.4)
     const before=this.yaw,nimble=min(1.25,1/sqrt(sqrt(max(.2,this.size))))
-    this.yaw=turnTo(this.yaw,this.jump?this.yaw:heading,dt*(busy?4:gliding?1.25:2.2)*nimble)
+    // A turn towards somebody starts and ends softly.
+    this.swing=approach(this.swing,busy?1:0,dt*6)
+    const turn=busy?.35+4.4*this.swing*min(1,.12+1.5*abs(turnTo(this.yaw,heading,9)-this.yaw)):gliding?1.25:2.2
+    this.yaw=turnTo(this.yaw,this.jump?this.yaw:heading,dt*turn*nimble)
+    let tilt=this.pose&&!busy?this.pose.tilt:0
+    if(this.focus&&!this.serpent){const [,far]=this.toward(this.focus),max=this.centered?.6:.16;tilt=Math.max(-max,min(max,atan2(this.focus[1]-this.center[1],Math.max(1,far))))}
+    this.look=approach(this.look,tilt,dt*(this.pose&&!busy?1.6:3.6))
     // Slow down in a bend and turn on the spot for a sharp one, so feet do not slide sideways.
     const off=abs(turnTo(this.yaw,heading,9)-this.yaw)
     if(!gliding)speed*=off>.8?0:max(.12,1-off*1.15)
@@ -348,6 +462,7 @@ export class Creature {
       if(!this.goal||!this.leaves(this.goal,blocker)){this.goal=undefined;this.pickGoal(neighbors,blocker)}
       this.pace*=.5
     }else if(this.canStand(nx,nz)){this.position[0]=nx;this.position[2]=nz;this.stride+=move}
+    else if(!gliding&&off<=.1&&this.goal&&this.straight(move)){/* At an edge a degree makes the difference: it takes the way that was found, not the one it faces. */}
     else if(!gliding&&off>.1){
       // Cutting the corner of a bend does not work here. Finish the turn first.
       this.pace*=.4
@@ -365,6 +480,8 @@ export class Creature {
     if(!this.jump&&!this.hop)this.position[1]=approach(this.position[1],this.level+glide,dt*(habitat==='both'?this.air?6:9:this.centered?2.4:9))
     this.bank=approach(this.bank,gliding&&dt?max(-.6,min(.6,-(this.yaw-before)/dt*.45)):0,dt*3)
 
+    const climbing=max(0,this.level-this.position[1]),taking=habitat==='both'&&this.aloft&&this.air<.98
+    this.effort=approach(this.effort,taking||busy?1:min(1,max(0,.45+.6*sin(time*.42+this.radius*7)+climbing*.6+(this.pace<.2?.35:0))),dt*1.6)
     if((actor.casts??0)!==this.casts){this.casts=actor.casts??0;this.kick=1}
     if(this.firing)this.kick=max(this.kick,.85)
     this.charge=approach(this.charge,actor.state==='charge'?1:0,dt*(actor.state==='charge'?4:7))
@@ -373,7 +490,7 @@ export class Creature {
     this.release=min(this.kick,this.release+dt*9)
     const calling=actor.state==='greet'
     this.roar=approach(this.roar,calling?1:0,dt*5)
-    const pain=!calling&&actor.state==='recover'&&actor.reaction>.35?(actor.reaction-.35)/.65:0
+    const pain=max(this.pressed?.55+.1*sin(time*23):0,!calling&&actor.state==='recover'&&actor.reaction>.35?(actor.reaction-.35)/.65:0)
     const hurt=this.hurt+=max(-dt*5,min(dt*9,pain-this.hurt))
     this.flash=max(0,(hurt-.72)/.28)
     const recoil=(hurt*.3+this.release*.14)*this.size
@@ -383,8 +500,8 @@ export class Creature {
     this.rig.solve(this.origin,this.yaw,this.shown,this.centered,this.motion(time))
     if(this.serpent){
       let aim:Vec3|undefined
-      if(busy&&target){
-        const [a,b,c]=target.center,[u,v,w]=this.serpent.at(0),l=hypot(a-u,b-v,c-w)||1
+      if(eyes){
+        const [a,b,c]=eyes,[u,v,w]=this.serpent.at(0),l=hypot(a-u,b-v,c-w)||1
         aim=[(a-u)/l,(b-v)/l,(c-w)/l]
       }
       this.serpent.step(dt,[this.position[0]+u,this.position[1]+v,this.position[2]+w],this.yaw,this.length*this.swell,this,aim,(px,pz)=>this.place.surface(px,pz),hypot(u,v,w)>.4)
@@ -392,6 +509,13 @@ export class Creature {
   }
 }
 
+/** Whether a move makes sense against this target: nothing on the ground against a flyer, and no charge on foot at somebody far above. */
+const suits=(pet:Creature,name:string,foe:Creature)=>{
+  const move=MOVES[name],[x,y,z]=foe.center,high=y-foe.height*.5-foe.place.surface(x,z)
+  if(move.self)return true
+  if(EARTHBOUND.has(name)&&high>1.6)return false
+  return !move.touch||move.touch==='back'||pet.centered||pet.air>.5||high<3.5
+}
 type Entry=Species|Member
 /** A transformation in progress. */
 export type Morph={pet:Creature;change:Change;to:Slot;t:number;back:boolean;swapped:boolean;host?:Creature;grow:number;seed:number
@@ -404,6 +528,25 @@ export class World {
   readonly effects:Effects
   readonly skies:Skies
   readonly vigil=new Vigil()
+  readonly bell:Bell
+  /** Where two legends have torn the land. */
+  readonly rift:Rift
+  readonly presence:Presence
+  readonly auras:Auras
+  readonly terastal:Terastal
+  readonly feasts:Feasts
+  readonly scars:Scars
+  readonly wilds:Wilds
+  readonly seasons=new Seasons()
+  readonly fauna:Fauna
+  readonly haunts:Haunts
+  readonly company:Company
+  /** What the viewer sees now. Not set while a film runs or one pet is watched. */
+  frame?:Frame
+  /** The moves in the air, by the number of their spell. */
+  readonly shots=new Map<number,Shot>()
+  /** Since when each pet takes aim. */
+  private aims=new Map<string,number>()
   readonly creatures:Creature[]=[]
   readonly place:Place
   size=1
@@ -419,8 +562,13 @@ export class World {
   gathering?:Gathering
   private nextDuel=6
   private duelWish=0
+  /** The called rivals are on their way to each other. */
+  private summoned=false
   private lastDuel=''
   private away=new Map<string,Creature>()
+  /** Pets that never go away, by their id in the pet picker: they do not travel home, nor merge into another one. */
+  residents:ReadonlySet<string>=new Set()
+  stays(id:string){return this.residents.has(catalogId(id))}
   private nextRite:number
   private lastRite=''
   /** Whether the next one should be a change of form. */
@@ -441,6 +589,13 @@ export class World {
     }
     this.effects=new Effects(this.place,random)
     this.skies=new Skies(random)
+    this.bell=new Bell(random);this.rift=new Rift(random)
+    this.presence=new Presence(random);this.auras=new Auras(random);this.terastal=new Terastal(random);this.feasts=new Feasts(random);this.place.eve=0
+    this.scars=new Scars(random)
+    this.wilds=new Wilds(random)
+    this.fauna=new Fauna(random)
+    this.haunts=new Haunts(this.place,random)
+    this.company=new Company(random)
     const members=party??(cosmic?COSMIC:SPECIES),[hx,hz]=this.place.region.home
     const seen=new Map<string,number>()
     members.forEach((entry,i)=>{
@@ -466,16 +621,122 @@ export class World {
   }
 
   /** The move a pet will use next. Its signature comes up most often, and no move twice in a row. */
-  private plan(pet:Creature){
+  private plan(pet:Creature,foe?:Creature){
     let index=this.plans.get(pet.id)
     const {moves}=pet.species
     if(index===undefined||index>=moves.length){
-      const last=this.lastMove.get(pet.id)
-      index=last!==0&&this.random()<.4?0:floor(this.random()*moves.length)
-      if(index===last&&moves.length>1)index=(index+1)%moves.length
+      const last=this.lastMove.get(pet.id),all=moves.map((_,i)=>i),able=foe?all.filter(i=>suits(pet,moves[i],foe)):all
+      const list=able.length?able:all,fresh=list.length>1?list.filter(i=>i!==last):list
+      index=fresh.includes(0)&&this.random()<.4?0:fresh[floor(this.random()*fresh.length)]
       this.plans.set(pet.id,index)
     }
     return index
+  }
+
+  // ---- Aiming, and stepping aside ----
+  /** Whoever charges a move picks somebody it can reach, looks at them, and only then lets go. */
+  private takeAim(ms:number){
+    const {social,aims}=this
+    for(const [id,actor] of social.actors){
+      const pet=this.find(id)
+      if(!pet||social.suspended.has(id)||actor.state!=='charge'){aims.delete(id);continue}
+      if(!aims.has(id)){
+        // While the island celebrates, nobody starts a fight.
+        const foe=this.vigil.celebrating?undefined:this.chooseFoe(pet,actor.target)
+        if(!foe){this.giveUp(actor);continue}
+        actor.target=foe.id;aims.set(id,social.clock);this.plans.delete(id);this.plan(pet,foe)
+      }
+      const foe=this.find(actor.target)
+      if(!foe||foe.hold||foe.passage){aims.delete(id);this.giveUp(actor);continue}
+      // It may have risen out of reach in the meantime. Then another move is called for.
+      if(!suits(pet,pet.species.moves[this.plan(pet)],foe)){this.plans.delete(id);this.plan(pet,foe)}
+      const own=MOVES[pet.species.moves[this.plan(pet)]].self
+      if(!own&&!pet.faces(foe.center)&&social.clock-aims.get(id)!<3200)actor.until=max(actor.until,social.clock+ms+90)
+    }
+  }
+  private giveUp(actor:SocialActor){actor.state='roam';actor.target=undefined;actor.next=this.social.clock+900+this.random()*1800}
+  /** On the way to where the viewer looks or points. It does not stop for a fight, and nobody starts one with it. */
+  private bound(id:string){return this.company.late(id)||this.haunts.called(id)}
+  private chooseFoe(pet:Creature,first?:string){
+    const taken=new Set([...this.shots.values()].flatMap(s=>[s.user,s.foe]))
+    for(const [id,a] of this.social.actors)if(id!==pet.id&&a.state==='charge'){taken.add(id);if(a.target&&this.aims.has(id))taken.add(a.target)}
+    let best:Creature|undefined,least=1/0
+    for(const c of this.creatures){
+      if(c===pet||this.bound(c.id)||c.hold||c.passage||c.veil>.02||taken.has(c.id)||this.social.suspended.has(c.id)||!this.sight(pet,c))continue
+      const d=hypot(c.center[0]-pet.center[0],c.center[2]-pet.center[2]),turn=abs(turnTo(pet.yaw,atan2(c.center[0]-pet.center[0],c.center[2]-pet.center[2]),9)-pet.yaw)
+      const cost=(c.id===first?0:.9)+turn*.35+max(0,d-22)*.12+(c.leaping?1:0)+this.random()*.6
+      if(d<27&&cost<least){least=cost;best=c}
+    }
+    return best
+  }
+  /** Whether no hill and no large building stands between two pets. */
+  private sight(a:Creature,b:Creature){
+    const [x,y,z]=a.muzzle,[u,v,w]=b.center,n=Math.ceil(hypot(u-x,w-z)/1.2),{place}=this,big=place.obstacles.filter(o=>!o.aloft&&o.r>1.3&&o.top>3)
+    for(let i=1;i<n;i++){
+      const t=i/n,px=x+(u-x)*t,py=y+(v-y)*t,pz=z+(w-z)*t
+      if(place.surface(px,pz)>py-.1||big.some(o=>hypot(o.x-px,o.z-pz)<o.r&&place.height(o.x,o.z)+o.top>py))return false
+    }
+    return true
+  }
+  /** Follow every move in the air. When one starts it is decided whether its target gets out of the way. */
+  private followShots(dt:number){
+    const {social,shots}=this
+    for(const s of shots.values())s.seen=false
+    for(const spell of social.spells){
+      let shot=shots.get(spell.id)
+      if(!shot){
+        const user=this.find(spell.owner),foe=this.find(spell.aim),name=moveOf(spell)
+        if(!user||!foe||!name)continue
+        shots.set(spell.id,shot={user:user.id,foe:foe.id,begin:BEAMS.has(name)?.16:MOVES[name].touch?.46:.42,seen:true})
+        const way=UNFAILING.has(name)||this.random()>(foe.species.name==='Deoxys Speed'?.5:.24)?undefined:this.wayOut(user,foe)
+        if(way){
+          // From now on the move flies at the place, not at the pet. It hits what is behind it.
+          shot.way=way;shot.ghost={center:foe.center,position:[...foe.position],radius:foe.radius,centered:foe.centered,air:foe.air}
+          const at=this.beyond(user,shot.ghost,!!MOVES[name].touch);spell.aim=undefined
+          Object.assign(spell.to,{x:at[0]*SIM_SCALE,y:at[2]*SIM_SCALE,z:at[1]*SIM_SCALE})
+        }
+      }
+      shot.seen=true
+      const left=spell.duration-spell.age,user=social.actors.get(shot.user),foe=social.actors.get(shot.foe)
+      // Nobody walks away from a move of its own, not even when it is hit in the meantime.
+      if(user){if(user.state!=='recover')user.state='recover';user.until=max(user.until,social.clock+left+60)}
+      if(foe){foe.next=max(foe.next,social.clock+left+1100)}
+    }
+    for(const [id,s] of shots)if(!s.seen)shots.delete(id)
+    for(const s of shots.values())if(s.way){
+      const spell=social.spells.find(p=>shots.get(p.id)===s),pet=this.find(s.foe)
+      if(spell&&pet&&!pet.hold&&spell.age/spell.duration>=s.begin)pet.sidestep(s.way,dt)
+    }
+  }
+  /** Where a pet can step to so that a shot goes past it. Long serpents and giants stay and take it. */
+  private wayOut(user:Creature,foe:Creature):[number,number,number]|undefined{
+    const actor=this.social.actors.get(foe.id),far=foe.width*.5+foe.radius*.3+.75*scaleOf(user)+.5
+    if(foe.serpent||far>5.2||foe.leaping||foe.dueling||actor?.state==='charge')return
+    const [x,y,z]=foe.position,u=x-user.center[0],w=z-user.center[2],l=hypot(u,w)||1,first=this.random()<.5?1:-1
+    for(const k of [first,-first]){
+      const nx=-w/l*k,nz=u/l*k
+      let free=true
+      for(let d=.5;free&&d<far+.5;d+=.5){
+        const s=min(d,far),px=x+nx*s,pz=z+nz*s
+        free=foe.canStand(px,pz)&&(foe.centered||abs(this.place.surface(px,pz)-y)<.9)&&this.creatures.every(c=>c===foe||hypot(c.position[0]-px,c.position[2]-pz)>c.radius+foe.radius*.8)
+      }
+      if(free)return [nx*far,foe.centered&&foe.stature.habitat!=='sea'?far*.22:0,nz*far]
+    }
+  }
+  /** What a shot hits when nobody is there any more: a tree, a slope, the water. */
+  private beyond(user:Creature,ghost:Mark,strikes:boolean):Vec3{
+    const {place}=this,[x,y,z]=ghost.center,[a,,c]=user.muzzle,l=hypot(x-a,z-c)||1,u=(x-a)/l,w=(z-c)/l
+    if(strikes)return [x,max(place.surface(x,z)+.1,ghost.centered?y:0),z]
+    const high=y-place.surface(x,z)>6
+    let far=ghost.radius+2.4+this.random()*2
+    if(high)return [x+u*(far+5),y,z+w*(far+5)]
+    for(const o of place.obstacles){
+      const along=(o.x-x)*u+(o.z-z)*w,side=abs((o.x-x)*w-(o.z-z)*u)
+      if(!o.aloft&&side<o.r&&along>ghost.radius+.4&&along<ghost.radius+8)far=min(far+9,max(.6,along-o.r*.7))
+    }
+    while(far>.6&&hypot(x+u*far,z+w*far)>place.radius*.95)far-=.5
+    const px=x+u*far,pz=z+w*far
+    return [px,place.surface(px,pz)+.12,pz]
   }
 
   // ---- Transformations ----
@@ -485,7 +746,7 @@ export class World {
     for(const change of CHANGES){
       if(change.from!==form||!pet.forms.includes(change.to)||!this.ready(change.to))continue
       const host=change.with?this.find(change.with):undefined
-      if(change.with&&(!host||!this.idle(host)))continue
+      if(change.with&&(!host||!this.idle(host)||this.stays(host.id)))continue
       if(this.fits(pet,change.to))list.push(()=>this.begin(pet,change,change.to,false,host))
     }
     // Deoxys moves freely between its forms; everyone else returns after a while.
@@ -497,9 +758,9 @@ export class World {
     if(of&&!pet.aura)list.push(()=>{pet.aura={of,t:0};this.greet(pet.id)})
     return list
   }
-  private idle(pet:Creature){
+  idle(pet:Creature){
     const actor=this.social.actors.get(pet.id)
-    return actor?.state==='roam'&&!pet.hold&&!pet.leaping&&hypot(...pet.lunge)<.05&&!pet.veil&&!this.social.spells.some(s=>s.owner===pet.id||s.aim===pet.id)&&![...this.social.actors.values()].some(a=>a.state==='charge'&&a.target===pet.id)
+    return actor?.state==='roam'&&!pet.hold&&!pet.leaping&&hypot(...pet.lunge)<.05&&!pet.veil&&![...this.shots.values()].some(s=>s.user===pet.id||s.foe===pet.id)&&!this.social.spells.some(s=>s.owner===pet.id||s.aim===pet.id)&&![...this.social.actors.values()].some(a=>a.state==='charge'&&a.target===pet.id)
   }
   /** Where the new body has room: here, or a short way off. */
   private fits(pet:Creature,form:Slot):[number,number]|undefined{
@@ -514,6 +775,8 @@ export class World {
     for(const c of [pet,host])if(c){c.hold=true;c.aura=undefined;c.glowColor=change.color;this.social.suspended.add(c.id)}
   }
   /** Ask for a transformation now, of one pet or of anyone. */
+  /** What the viewer has asked for and still waits for. */
+  get asked(){return {evolve:!!this.wish,duel:!this.clash&&this.duelWish>this.time}}
   evolve(id?:string){if(!this.morph)this.wish={id,until:this.time+9}}
   private rites(dt:number){
     if(this.morph)return this.advanceMorph(this.morph,dt)
@@ -543,6 +806,8 @@ export class World {
       const old=m.pet,next=new Creature(speciesOf(m.to),old.position[0],old.position[2],this.random,this.place,this.size)
       Object.assign(next,{id:old.id,forms:old.forms,label:old.label,yaw:old.yaw,since:this.time,hold:true,glowColor:change.color})
       next.copy=m.to===old.forms[0]?this.twin(old):0
+      // Whoever changes in the air stays there.
+      if(next.stature.habitat==='both'&&old.air>.5)next.wing(14+this.random()*14)
       // Start where the old body was and settle from there.
       next.position[1]=next.centered?old.center[1]:old.centered||old.air?old.center[1]-next.height*.5:next.position[1]
       if(!next.centered)next.position[1]=max(next.position[1],this.place.surface(next.position[0],next.position[2]))
@@ -590,6 +855,8 @@ export class World {
   /** Any place that suits this pet and is not taken. */
   private somewhere(pet:Creature):[number,number]{
     const walks=!pet.centered&&!pet.air,taken=(x:number,z:number)=>this.creatures.some(c=>c!==pet&&hypot(c.position[0]-x,c.position[2]-z)<c.radius+pet.radius+1.5)
+    const seen=this.frame&&this.company.clearing(this,pet)
+    if(seen)return seen
     for(let i=0;i<60;i++){
       const a=this.random()*PI*2,r=sqrt(this.random())*this.place.radius,x=cos(a)*r,z=sin(a)*r
       if(pet.canStand(x,z)&&!taken(x,z)&&(!walks||pet.trails.roomy(x,z)))return [x,z]
@@ -601,6 +868,16 @@ export class World {
   get busy(){return this.creatures.some(c=>c.passage)}
   /** Every form that has to stay loaded. */
   get needed(){return new Set<Slot>([...this.creatures,...this.away.values()].flatMap(c=>c.forms).concat(this.gathering?.wanted?.forms??[]))}
+  /** Let a pet that is out of sight step out of light, or come down, at another place. */
+  appear(pet:Creature,x:number,z:number){
+    pet.put(x,z);pet.hold=true;pet.passage={t:0,out:false};this.travel(pet,0)
+    pet.serpent?.lay([0,1,2].map(i=>pet.position[i]+pet.lunge[i]) as Vec3,pet.yaw)
+    this.sync();this.social.suspended.add(pet.id)
+  }
+  /** Step into light here, and out of it at a place where no way leads. */
+  shift(pet:Creature,x:number,z:number){pet.visit();pet.hold=true;pet.aura=undefined;pet.passage={t:0,out:true,to:[x,z]};this.social.suspended.add(pet.id)}
+  /** Let a pet that is here come in again, in the way that its story tells. */
+  enterGrand(pet:Creature){pet.hold=true;pet.aura=undefined;pet.glow=0;pet.passage={t:0,out:false,grand:true};this.travel(pet,0);this.social.suspended.add(pet.id)}
   summon(member:Member){
     if(this.knows(member.id))return
     const s=speciesOf(member.forms[0]),[hx,hz]=this.place.region.home,pet=this.enter(s,hx,hz)
@@ -616,13 +893,20 @@ export class World {
   /** Sends a pet home. It answers no when that would tear something apart. */
   dismiss(id:string){
     const pet=this.find(id)
-    if(!pet||!this.idle(pet)||this.creatures.length<3||carries(id,this.away))return false
+    if(!pet||!this.idle(pet)||this.creatures.length<3||carries(id,this.away)||this.stays(id)&&this.gathering?.invited(id))return false
     pet.passage={t:0,out:true};pet.hold=true;pet.aura=undefined;this.social.suspended.add(id)
     return true
   }
   /** Flyers come down from the sky, swimmers rise from the deep, and walkers step out of light. */
   private travel(pet:Creature,dt:number){
     const m=pet.passage!,p=min(1,(m.t+=dt)/(m.out?LEAVE:ENTER)),{habitat}=pet.stature,q=m.out?ramp(p,0,1):1-ramp(p,0,1),lead=m.out?1:-1
+    if(m.grand){
+      // It is inside the crystal, and there when that breaks.
+      const born=ramp(m.t,BREAK-1.5,BREAK);pet.lunge=[0,0,0];pet.swell=max(.03,born);pet.glow=1-ramp(m.t,BREAK,BREAK+.7);pet.glowColor=[.86,.97,1]
+      if(m.t<ENTRANCE)return
+      pet.passage=undefined;pet.hold=false;pet.glow=0;pet.swell=1;this.social.suspended.delete(pet.id);this.greet(pet.id)
+      return
+    }
     pet.glowColor=[.75,.88,1]
     if(habitat==='sea')pet.lunge=[0,-(pet.height+1.6)*q,0]
     else if(pet.centered){
@@ -631,6 +915,7 @@ export class World {
       pet.swell=max(.03,1-ramp(q,.72,1));pet.glow=ramp(q,.35,.8)
     }else{pet.swell=max(.03,1-ramp(q,.3,1));pet.glow=ramp(q,.05,.4)}
     if(p<1)return
+    if(m.to){pet.lunge=[0,0,0];this.appear(pet,...m.to);return}
     pet.passage=undefined;pet.hold=false;pet.lunge=[0,0,0];pet.glow=0;pet.swell=1
     this.social.suspended.delete(pet.id)
     if(m.out){this.creatures.splice(this.creatures.indexOf(pet),1);this.sync()}
@@ -639,7 +924,7 @@ export class World {
   /** Ask for a duel now. */
   duel(){
     if(this.clash)return false
-    this.duelWish=this.time+12
+    this.duelWish=this.time+12;this.summoned=false
     return true
   }
   private fights(dt:number){
@@ -648,7 +933,7 @@ export class World {
     if(clash)return this.struggle(clash,dt)
     const wish=this.duelWish>this.time
     if(this.morph||this.busy||!wish&&this.time<this.nextDuel)return
-    const free=this.creatures.filter(c=>this.idle(c)&&!c.aura),pairs:[Creature,Creature,number][]=[]
+    const free=this.creatures.filter(c=>this.idle(c)&&!c.aura&&!this.bound(c.id)),pairs:[Creature,Creature,number][]=[]
     free.forEach((a,i)=>free.slice(i+1).forEach(b=>{
       const d=hypot(a.center[0]-b.center[0],a.center[2]-b.center[2]),need=(a.radius+b.radius)*.9+3.5
       if(d<need||d>30)return
@@ -656,7 +941,15 @@ export class World {
     }))
     let roll=this.random()*pairs.reduce((n,p)=>n+p[2],0)
     const pair=pairs.find(p=>(roll-=p[2])<=0)
-    if(!pair){if(!wish)this.nextDuel=this.time+1;return}
+    if(!pair){
+      if(!wish)this.nextDuel=this.time+1
+      else if(!this.summoned){
+        // Everybody is too far apart: the two closest walk up to each other.
+        const apart=free.flatMap((a,i)=>free.slice(i+1).map(b=>({a,b,d:hypot(a.center[0]-b.center[0],a.center[2]-b.center[2])}))).filter(p=>p.d>30).sort((p,q)=>p.d-q.d)
+        if(apart.some(p=>this.haunts.bring(this,p.a,p.b))){this.summoned=true;this.duelWish=this.time+40}
+      }
+      return
+    }
     const [a,b]=pair,moves=[a,b].map(c=>duelMove(c.species.moves,this.random))
     if(!moves[0]||!moves[1]){this.nextDuel=this.time+1;return}
     this.clash=new Clash(a,b,moves as [string,string],this.random);this.duelWish=0;this.lastDuel=[a.id,b.id].sort().join()
@@ -669,7 +962,10 @@ export class World {
     Object.assign(actor,{state:'charge',target:foe,reaction:0,dueling:false})
   }
   private struggle(clash:Clash,dt:number){
-    const {social}=this,landed=clash.step(dt)
+    // Nobody fires before both sides look at each other.
+    const ready=clash.members.every(f=>{const pet=this.find(f.id),foe=this.find(this.social.actors.get(f.id)?.target);// Whoever swims or flies keeps gliding while it aims, so it is never quite still.
+      return !pet||!foe||pet.faces(foe.center,pet.centered?.24:.16)})
+    const {social}=this,landed=clash.step(ready?dt:clash.waits(dt))
     // Everybody else watches.
     for(const a of social.actors.values())if(!social.suspended.has(a.id))a.next=max(a.next,social.clock+900)
     if(clash.wantsHelp()){
@@ -688,6 +984,15 @@ export class World {
     }))
     if(!landed)return
     const {winner}=clash.end!
+    this.rift.land(this,clash)
+    // The ground below the loser, or between the two, keeps the marks of both.
+    for(const [i,s] of clash.sides.entries())if(winner===undefined||winner===i){
+      const user=this.find(s[0].id),foe=winner===undefined?undefined:this.find(clash.sides[1-i][0].id)
+      if(user)this.scars.land(this,{name:s[0].move,kind:MOVES[s[0].move].kind,at:foe?.center??clash.at,user:scaleOf(user),foe:foe?scaleOf(foe):1.4,self:false})
+    }
+    // Below the place where the beams met, both powers have worked on the land all the time.
+    const [mx,my,mz]=clash.at,low=this.place.surface(mx,mz)
+    if(winner!==undefined&&my-low<9)for(const s of clash.sides)this.scars.land(this,{name:s[0].move,kind:MOVES[s[0].move].kind,at:[mx,low,mz],user:1,foe:1.5,self:true})
     clash.sides.forEach((side,i)=>side.forEach(f=>{
       const pet=this.find(f.id),actor=social.actors.get(f.id)
       if(!pet||!actor)return
@@ -701,6 +1006,8 @@ export class World {
   /** Rings that spread on the water, left behind by feet, landings and fins. */
   private readonly rings:{at:Vec3;r:number;grow:number;t:number;life:number;light:number}[]=[]
   private scout=0
+  /** A ring on the water, for whatever touches it. */
+  ripple(at:Vec3,r:number,grow:number,light:number,life=1.5){if(!this.seasons.iced(at[0],at[2]))this.rings.push({at,r,grow,t:0,life,light})}
   private readonly fought=new Set<string>()
   private lastRing=new Map<string,number>()
   private wade(dt:number){
@@ -743,7 +1050,7 @@ export class World {
     for(const g of this.rings){const s=g.t/g.life;if(s<1)this.effects.stage.vfx.card(g.at,g.r+g.grow*(1-(1-s)**1.6),[.82,.97,1],(1-s)*g.light*min(1,g.t*8),CARD.ring,{flat:true})}
 
     const {vfx,ground,spark,random}=this.effects.stage
-    for(const c of this.creatures)if(c.passage){
+    for(const c of this.creatures)if(c.passage&&!c.passage.grand){
       const {t,out}=c.passage,p=min(1,t/(out?LEAVE:ENTER)),show=sin(p*PI),r=max(.9,c.radius),[x,,z]=c.position,foot:Vec3=[x,ground(x,z)+.07,z],color:Vec3=[.7,.86,1]
       if(c.stature.habitat==='sea'){
         for(let i=0;i<3;i++){const s=(t*1.1+i/3)%1;vfx.card(foot,r*(.6+1.8*s),[.75,.95,1],(1-s)*show,CARD.ring,{flat:true})}
@@ -799,11 +1106,14 @@ export class World {
       return team.join(' \u00d7 ')+' \u00b7 '+clash.sides.map(s=>s[0].move.replace(' (Anime)','')).join(' vs ')
     }
     const guest=this.creatures.find(c=>c.passage)
-    if(guest)return guest.name+(guest.passage!.out?' leaves':' arrives')
+    if(guest)return guest.name+(guest.passage!.to?' steps into the light':guest.passage!.out?' leaves':' arrives')
+    if(this.terastal.news)return this.terastal.news.text
     const spell=this.social.spells[0],caster=this.find(spell?.owner),move=spell&&moveOf(spell)
     if(caster&&move)return caster.name+' \u00b7 '+move.replace(' (Anime)','')
     const awake=this.creatures.find(c=>c.aura&&c.aura.t<3.4)
     if(awake)return awake.name+' \u00b7 '+awake.aura!.of.call
+    const news=this.haunts.news(this)
+    if(news)return news
     if(this.gathering)return this.place.region.name+' \u00b7 '+this.creatures.length+' legends'
     return 'Spark 3D \u00b7 '+this.creatures.map(c=>c.name).join(' & ')
   }
@@ -811,16 +1121,19 @@ export class World {
     const step=min(100,max(0,ms)),dt=step/1000
     this.time+=dt
     this.sync()
+    this.takeAim(step)
     // SocialWorld accepts at most 50 ms at a time.
     for(let left=step;left>0;left-=50){
       // Moves here are staged one by one, so nobody prepares a clash in mid-air.
       for(const a of this.social.actors.values())a.dueling=false
       this.social.advance(min(50,left))
     }
+    this.followShots(dt)
     // After a fight there is time to travel before the next one.
     for(const a of this.social.actors.values()){
       // Nobody starts a move in the middle of a jump.
       if(this.find(a.id)?.leaping)a.next=max(a.next,this.social.clock+300)
+      if(this.bound(a.id))a.next=max(a.next,this.social.clock+700)
       if(a.state!=='roam')this.fought.add(a.id)
       else if(this.fought.delete(a.id))a.next=max(a.next,this.social.clock+3000+this.random()*5500)
     }
@@ -832,7 +1145,12 @@ export class World {
       const actor=this.social.actors.get(c.id)
       if(!actor)continue
       if(c.aura&&(c.aura.t+=dt)>AURA)c.aura=undefined
-      const spell=this.social.spells.find(s=>s.owner===c.id),foe=this.find(spell?.aim??(actor.state==='charge'?actor.target:undefined))
+      const spell=this.social.spells.find(s=>s.owner===c.id),shot=spell&&this.shots.get(spell.id)
+      const foe:Mark|undefined=shot?.ghost??this.find(spell?.aim??(actor.state==='charge'?actor.target:undefined))
+      // Whoever is aimed at looks back at the one who aims.
+      const hunter=[...this.shots.values()].find(s=>s.foe===c.id)?.user??[...this.aims.keys()].find(id=>this.social.actors.get(id)?.target===c.id)
+      c.focus=c.hold?undefined:foe?.center??this.find(hunter)?.center
+      c.pressed=this.effects.pressed.has(c.id)
       const move=MOVES[spell?moveOf(spell)??'':actor.state==='charge'?c.species.moves[this.plan(c)]:'']
       if(foe&&move&&!move.self&&!c.hold&&(spell||!move.touch))c.lungeAt(move.touch??'back',spell?min(1,spell.age/spell.duration):0,foe,dt)
       c.update(dt,this.time,actor,this.find(actor.target),this.size,this.creatures)
@@ -846,10 +1164,19 @@ export class World {
     this.wade(dt)
     this.effects.update(dt,this.time,this.social.spells,this.social.bursts,id=>id?.startsWith('species:')?this.creatures.find(c=>c.species.name===id.slice(8)):this.find(id))
     this.ceremony()
-    this.skies.update(this,dt);this.vigil.update(this,dt)
+    this.feasts.update(this,dt);this.skies.update(this,dt);this.vigil.update(this,dt);this.seasons.update(this,dt)
+    this.bell.update(this,dt);this.rift.update(this,dt)
     this.effects.weathered=this.skies
+    this.presence.update(this,dt);this.auras.update(this,dt);this.terastal.update(this,dt)
+    this.scars.update(this,dt,this.effects.landed,this.effects.streams)
+    this.wilds.update(this,dt,this.effects.landed)
+    this.company.update(this,dt)
+    this.haunts.update(this,dt)
+    this.fauna.update(this,dt,this.effects.landed)
+    // Moves and rites have brighter lights, so they go first.
+    this.effects.light??=this.presence.light
   }
   /** A roar from someone who has nothing else to do. */
-  hail(id:string){const pet=this.find(id);if(pet&&this.idle(pet)&&!pet.passage)this.greet(id)}
+  hail(id:string){const pet=this.find(id),free=!!pet&&this.idle(pet)&&!pet.passage;if(free)this.greet(id);return free||!pet}
   greet(id:string){this.social.touch(id)}
 }

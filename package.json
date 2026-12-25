@@ -4,7 +4,7 @@
   "description": "Animated pixel companions, magical summons and legendary pets for your AI workspace.",
   "author": "PhucUSk20",
   "publisher": "pixel-pet-local",
-  "version": "0.42.33",
+  "version": "0.42.42",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -44,6 +44,14 @@
       {
         "command": "pixelPet.importSparkModel",
         "title": "Pixel Familiars: Import Spark 3D Model (GLB)"
+      },
+      {
+        "command": "pixelPet.importSparkCry",
+        "title": "Pixel Familiars: Import Spark 3D Cry (Sound)"
+      },
+      {
+        "command": "pixelPet.previewSparkFeast",
+        "title": "Pixel Familiars: Preview a Spark 3D Festival"
       },
       {
         "command": "pixelPet.resetSparkModel",
@@ -293,10 +301,60 @@
           "default": false,
           "description": "Spark 3D: open up trees and buildings in front of a pet in a circle, so it is never hidden."
         },
+        "pixelPet.spark3dAura": {
+          "type": "number",
+          "default": 100,
+          "minimum": 0,
+          "maximum": 150,
+          "description": "Spark 3D: strength of the light around the pets, in percent. Each pet has scenes from its own story, which take turns. 0 turns it off."
+        },
+        "pixelPet.spark3dSpirits": {
+          "type": "number",
+          "default": 100,
+          "minimum": 0,
+          "maximum": 200,
+          "description": "Spark 3D: how many small spirits live on the map, in percent. They have fixed homes spread over the whole map. 0 shows none."
+        },
+        "pixelPet.spark3dSpiritSize": {
+          "type": "number",
+          "default": 100,
+          "minimum": 60,
+          "maximum": 200,
+          "description": "Spark 3D: size of the small spirits, in percent."
+        },
+        "pixelPet.spark3dSpiritStyle": {
+          "type": "string",
+          "default": "mixed",
+          "enum": ["mixed", "flame", "grove", "fox", "moon", "bell", "pilgrim"],
+          "enumDescriptions": ["Every group has a look of its own.", "Small flames that float.", "Children of the forest with round heads.", "Pale foxes with glowing tails.", "Rabbits of starlight.", "Floating bells with long veils.", "Pilgrims in robes under wide hats."],
+          "description": "Spark 3D: how the small spirits look. All of them are half transparent and glow."
+        },
+        "pixelPet.spark3dSeason": {
+          "type": "string",
+          "default": "calendar",
+          "enum": ["calendar", "cycle", "spring", "summer", "autumn", "winter", "off"],
+          "enumDescriptions": ["The season of today's date, as in the north.", "Each season lasts four minutes.", "Blossoms and fresh grass.", "Deep green.", "Red and golden leaves.", "Snow on ground and roofs, and ice on parts of the ponds.", "The maps in their own colours."],
+          "description": "Spark 3D: season of the island. It changes the leaves, the ground, the water and what the small spirits do."
+        },
+        "pixelPet.spark3dFestivals": {
+          "type": "boolean",
+          "default": true,
+          "description": "Spark 3D: festivals and rare nights. Lanterns over the whole island on New Year's Eve and the eve of the Lunar New Year, peach blossoms in its first week, lanterns at Mid-Autumn, showers of meteors, and northern lights in winter."
+        },
         "pixelPet.spark3dReactions": {
           "type": "boolean",
           "default": true,
-          "description": "Spark 3D: gather light while Codex or Claude works, let pets roar when your checks pass, and cloud the sky when one fails. Spark only watches results; it never starts a task."
+          "description": "Spark 3D: gather light while Codex or Claude works, let pets roar when your checks pass, and cloud the sky when one fails, and ring the temple bell when Codex or Claude has finished a task. Spark only watches results; it never starts a task."
+        },
+        "pixelPet.spark3dBell": {
+          "type": "boolean",
+          "default": true,
+          "description": "Spark 3D: let the temple bell be heard when Codex or Claude has finished a task, even while other sound is off. It needs one click on the island first, and Spark has to be visible."
+        },
+        "pixelPet.spark3dBellPrompt": {
+          "type": "boolean",
+          "default": true,
+          "description": "Spark 3D: let the temple bell also ring once, with a blue light, when you send a prompt to Codex or Claude. Spark only notices that a prompt was sent and never keeps its text."
         },
         "pixelPet.spark3dSound": {
           "type": "boolean",
@@ -352,6 +410,50 @@
           "uniqueItems": true,
           "default": [],
           "markdownDescription": "Pets hidden in Spark. Open the paw button in **Spark** to manage visibility and skills."
+        },
+        "pixelPet.residentPets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "mewtwo",
+              "lugia",
+              "hooh",
+              "ray",
+              "kyogre",
+              "groudon",
+              "deoxys",
+              "latias",
+              "latios",
+              "arceus",
+              "dialga",
+              "palkia",
+              "giratina",
+              "regigigas",
+              "heatran",
+              "reshiram",
+              "zekrom",
+              "kyurem",
+              "xerneas",
+              "yveltal",
+              "zygarde",
+              "hoopa",
+              "solgaleo",
+              "lunala",
+              "necrozma",
+              "eternatus",
+              "zacian",
+              "zamazenta",
+              "calyrex",
+              "koraidon",
+              "miraidon",
+              "terapagos"
+            ]
+          },
+          "uniqueItems": true,
+          "default": [],
+          "markdownDescription": "Spark 3D: pets that live on the island for good. They never leave Lantern Valley or the Arena, while the others come and go. Up to six.",
+          "maxItems": 6
         }
       }
     }

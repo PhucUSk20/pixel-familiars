@@ -60,7 +60,9 @@ export class Mesh {
     }
     gl.bindVertexArray(null)
   }
-  update(index:number,data:Float32Array,length:number){
+  /** Draw only the first vertices, for a mesh that is filled anew. */
+  limit(count:number){this.count=count}
+  update(index:number,data:Float32Array|Int8Array|Uint8Array,length:number){
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER,this.buffers[index])
     this.gl.bufferSubData(this.gl.ARRAY_BUFFER,0,data,0,length)
   }

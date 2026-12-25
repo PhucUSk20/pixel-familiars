@@ -1,0 +1,21 @@
+// What the viewer can choose for the island. The settings and the island read the same lists, so nothing else is imported here.
+
+export const SEASONS=['spring','summer','autumn','winter'] as const
+export type Season=typeof SEASONS[number]
+/** `calendar` follows the date, `cycle` lets the year pass on the island, and `off` shows the maps as they were painted. */
+export type SeasonChoice='calendar'|'cycle'|'off'|Season
+export const SEASON_CHOICES:readonly SeasonChoice[]=['calendar','cycle',...SEASONS,'off']
+export const SEASON_NAMES:Record<SeasonChoice,string>={calendar:'By the calendar',cycle:'Let the year pass',spring:'Spring',summer:'Summer',autumn:'Autumn',winter:'Winter',off:'As painted'}
+
+/** How a spirit can look. */
+export const LOOKS=['flame','grove','fox','moon','bell','pilgrim'] as const
+export type Look=typeof LOOKS[number]
+/** `mixed` gives every troop a look of its own. */
+export type SoulStyle='mixed'|Look
+export const SOUL_STYLES:readonly SoulStyle[]=['mixed',...LOOKS]
+export const SOUL_NAMES:Record<SoulStyle,string>={mixed:'Mixed',flame:'Flame wisps',grove:'Grove children',fox:'Moonlit foxes',moon:'Star rabbits',bell:'Sky bells',pilgrim:'Ghost pilgrims'}
+
+/** Rare evenings of the island. */
+export const FEASTS=['newyear','tet','moon','meteors','aurora'] as const
+export type Feast=typeof FEASTS[number]
+export const FEAST_NAMES:Record<Feast,string>={newyear:"New Year's Eve",tet:'Lunar New Year',moon:'Mid-Autumn night',meteors:'Meteor shower',aurora:'Winter aurora'}

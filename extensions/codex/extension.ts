@@ -19,6 +19,7 @@ import { Groudon } from './groudon'
 import { Arena } from './arena'
 import { Kyogre } from './kyogre'
 import { Deoxys } from './deoxys'
+import { TurnWatch } from './turns'
 import { ClaudeReducer, describeAssistant, discoverClaudeSessions } from './claude'
 import { ClaudeLimits } from './claude-usage'
 import { arenaHudState, type ArenaUsage } from './arena-hud'
@@ -54,6 +55,8 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   }
 
   private moods = new WorkMoods()
+  private turns = new TurnWatch()
+  private everySession: Session[] = []
   private moodListeners = new Set<(mood: WorkMood) => void>()
   private lastMood = ''
   /** Tells Spark whether an assistant works, checks run, and how they ended. */
@@ -281,22 +284,27 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     const includeCli = config().get('includeCli', false)
     let codex: Session[] = []
     if (roots.length && (choice !== 'claude' || this.arenaVisible)) {
-      try { codex = (await discoverSessions(home(), roots, includeCli)).map(session => ({ ...session, kind: 'codex' as const })) }
+      try { codex = (await discoverSessions(home(), roots, includeCli || this.reacts)).map(session => ({ ...session, kind: 'codex' as const })) }
       // In auto mode a machine without Codex still follows Claude Code.
       catch (error) {
         if (choice !== 'claude' && (choice === 'codex' || object(error).code !== 'ENOENT')) throw error
         if (choice === 'claude' && object(error).code !== 'ENOENT') this.reportOnce('Spark could not find Codex usage logs.')
       }
     }
+    const all = codex
+    if (!includeCli) codex = codex.filter(session => !session.cli)
     if (this.arenaVisible) this.arenaCodex = codex
     let availableClaude: Session[]=[]
     if(roots.length&&(choice!=='codex'||this.arenaVisible)){
-      try{availableClaude=await discoverClaudeSessions(claudeHome(),roots,includeCli)}
+      try{availableClaude=await discoverClaudeSessions(claudeHome(),roots,includeCli||this.reacts)}
       catch(error){
         if(choice!=='codex')throw error
         if(object(error).code!=='ENOENT')this.reportOnce('Spark could not find Claude context logs.')
       }
     }
+    // The bell of the island rings for every session, also for those in a terminal.
+    this.everySession = [...all, ...availableClaude]
+    if (!includeCli) availableClaude = availableClaude.filter(session => !session.cli)
     if(this.arenaVisible)this.arenaClaude=availableClaude[0]
     const claude=choice==='codex'?[]:availableClaude
     this.sessions = [...(choice === 'claude' ? [] : codex), ...claude].sort((a, b) => b.modified - a.modified)
@@ -323,7 +331,14 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     this.busy = true
     let arenaActive: Usage = {}
     try {
-      if (Date.now() >= this.nextScan || force) { await this.scan(); this.nextScan = Date.now() + 2000 }
+      if (Date.now() >= this.nextScan || force) {
+        await this.scan(); this.nextScan = Date.now() + 2000
+        if (this.reacts) {
+          try { const news = await this.turns.poll(this.everySession); this.moods.finish(news.finished); this.moods.ask(news.asked) }
+          catch { this.reportOnce('Spark could not see when a turn of Claude or Codex starts or ends.') }
+          this.shareMood()
+        }
+      }
       const logged = this.tail ? await this.tail.poll() : emptySnapshot()
       this.project?.observe(logged)
       let snapshot = logged
@@ -490,6 +505,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('pixelPet.hideSpark',()=>spark.hide()),
     vscode.commands.registerCommand('pixelPet.pinSpark',()=>spark.pin()),
     vscode.commands.registerCommand('pixelPet.importSparkModel', () => spark.chooseModel()),
+    vscode.commands.registerCommand('pixelPet.importSparkCry', () => spark.chooseCry()),
+    vscode.commands.registerCommand('pixelPet.previewSparkFeast', () => spark.previewFeast()),
     vscode.commands.registerCommand('pixelPet.resetSparkModel', () => spark.chooseModel(true)),
     vscode.commands.registerCommand('pixelPet.openArena', () => spark.open()),
     vscode.commands.registerCommand('pixelPet.openGroudon', () => vscode.commands.executeCommand('pixelPet.groudon.focus')),

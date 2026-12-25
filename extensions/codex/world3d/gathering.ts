@@ -4,7 +4,7 @@ import type {World} from './world'
 /** Everybody who may turn up in the Grand Arena. */
 export const ARENA:Lineup={gen:0,label:'Arena',members:LINEUPS.flatMap(l=>l.members)}
 /** How many share the arena. */
-export const CROWD=6
+export const CROWD=8
 const lineOf=(id:string)=>LINEUPS.find(l=>l.members.some(m=>m.id===id))
 
 export function shuffled<T>(list:readonly T[],random:()=>number){
@@ -35,11 +35,15 @@ export class Gathering {
     // Leave at least one pet out when there are few, or nobody would ever come or go.
     this.crowd=Math.min(CROWD,Math.max(2,cast.length-1))
   }
+  invited(id:string){return this.cast.some(m=>m.id===id)}
   /** Forget a pet whose model cannot be shown. */
   drop(id:string){this.cast=this.cast.filter(m=>m.id!==id);this.bag=this.bag.filter(m=>m.id!==id);if(this.wanted?.id===id)this.wanted=undefined}
   private pick(){
     const here=(m:Member)=>this.world.knows(m.id),absent=this.cast.filter(m=>!here(m))
     if(!absent.length)return
+    // Those who live here come before any visitor.
+    const home=absent.find(m=>this.world.stays(m.id))
+    if(home)return home
     // Old rivals and companions like to follow each other.
     const kin=absent.filter(m=>this.world.creatures.some(c=>lineOf(c.id)===lineOf(m.id)))
     if(kin.length&&this.random()<.35)return kin[Math.floor(this.random()*kin.length)]
@@ -57,14 +61,16 @@ export class Gathering {
     if(uninvited.some(c=>world.dismiss(c.id))){this.next=Math.min(this.next,time+2);return}
     if(uninvited.length&&creatures.length>this.crowd)return
     if(!uninvited.length&&creatures.length>=this.crowd&&this.cast.length>creatures.length){
-      const tired=creatures.find(c=>this.leaves.get(c.id)!<time&&c.id!==this.keep&&world.dismiss(c.id))
+      const missing=this.cast.some(m=>world.stays(m.id)&&!world.knows(m.id))
+      const tired=creatures.find(c=>(missing||this.leaves.get(c.id)!<time)&&!world.stays(c.id)&&c.id!==this.keep&&world.dismiss(c.id))
       if(tired)this.next=time+3+this.random()*2
       return
     }
+    if(this.wanted&&!world.stays(this.wanted.id)&&this.cast.some(m=>world.stays(m.id)&&!world.knows(m.id)))this.wanted=undefined
     this.wanted??=this.pick()
     if(this.wanted&&time>this.next&&world.ready(this.wanted.forms[0])){
       world.summon(this.wanted)
-      this.wanted=undefined;this.next=time+4+this.random()*5
+      this.wanted=undefined;this.next=time+(creatures.length<5?1.5+this.random()*2:4+this.random()*5)
     }
   }
 }

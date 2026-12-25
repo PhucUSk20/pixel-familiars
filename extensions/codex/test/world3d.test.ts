@@ -53,7 +53,7 @@ test('walkers cannot stand in lava, off the edge, or in a building',()=>{
 
 test('thirty simulated minutes stay bounded, keep the walker on its feet and use every move',()=>{
   const world=new World(seeded(99)),[walker,flyer]=world.creatures,used=new Set<string>(),visited=new Set<string>()
-  let still=0,longest=0,last=[...walker.position]
+  let still=0,longest=0,idle=0,idlest=0,last=[...walker.position]
   for(let i=0;i<30*60*30;i++){
     world.advance(1000/30)
     const {effects,social}=world
@@ -62,12 +62,14 @@ test('thirty simulated minutes stay bounded, keep the walker on its feet and use
     if(!walker.leaping&&!walker.canStand(walker.position[0],walker.position[2]))assert.fail('walker left the ground at '+walker.position)
     if(!world.place.swimmable(flyer.position[0],flyer.position[2],flyer.radius))assert.fail('swimmer left the sea at '+flyer.position)
     still=Math.hypot(walker.position[0]-last[0],walker.position[2]-last[2])<1e-4?still+1:0
+    // It may stand and fight right after a rest. That is not the same as being stuck.
+    idle=still?idle+(walker.focus?0:1):0;idlest=Math.max(idlest,idle)
     longest=Math.max(longest,still);last=[...walker.position]
     visited.add(Math.round(walker.position[0]/2)+','+Math.round(walker.position[2]/2))
   }
   assert.ok([...walker.origin,...flyer.origin,...walker.muzzle,...flyer.muzzle].every(Number.isFinite))
   assert.deepEqual([...used].sort(),[...new Set([...LEARNED['Primal Groudon'],...LEARNED['Primal Kyogre']])].sort())
-  assert.ok(longest<30*25,'walker was stuck for '+(longest/30).toFixed(0)+' s')
+  assert.ok(idlest<30*25,'walker was idle for '+(idlest/30).toFixed(0)+' s');assert.ok(longest<30*35,'walker was stuck for '+(longest/30).toFixed(0)+' s')
   assert.ok(visited.size>=8,'walker should explore, saw '+visited.size)
 })
 

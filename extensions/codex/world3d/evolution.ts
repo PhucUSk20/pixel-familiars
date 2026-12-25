@@ -10,7 +10,11 @@ const UP:Vec3=[0,1,0],WHITE:Vec3=[1,1,1]
 const hue=(h:number):Vec3=>[0,.33,.67].map(o=>.55+.45*cos(PI*2*(h+o))) as Vec3
 
 /** One pet of a map: its first available form is how it enters. */
-export type Member={id:string;name?:string;forms:Slot[]}
+export type Member={id:string;name?:string;forms:Slot[];
+  /** Shown only by a collection that has none of the forms. */
+  spare?:Slot}
+/** The forms of a pet that a collection can show. */
+export const formsOf=({forms,spare}:Member,has:(name:Slot)=>boolean):Slot[]=>{const own=forms.filter(has);return own.length||!spare||!has(spare)?own:[spare]}
 export type Lineup={gen:number;label:string;members:Member[]}
 const pet=(id:string,...forms:Slot[]):Member=>({id,forms})
 /** Everybody of a generation shares its map. Only Sinnoh has a second party, kept apart from the creation legend. */
@@ -26,10 +30,12 @@ export const LINEUPS:Lineup[]=[
   {gen:6,label:'Order',members:[pet('xerneas','Xerneas'),pet('yveltal','Yveltal'),pet('zygarde','Zygarde Complete','Mega Zygarde'),pet('hoopa','Hoopa')]},
   {gen:7,label:'Light',members:[pet('solgaleo','Solgaleo'),pet('lunala','Lunala'),pet('necrozma','Necrozma','Necrozma Dusk Mane','Necrozma Dawn Wings','Ultra Necrozma')]},
   {gen:8,label:'Galar',members:[pet('zacian','Zacian'),pet('zamazenta','Zamazenta'),pet('eternatus','Eternatus','Eternamax Eternatus'),pet('calyrex-ice','Calyrex Ice Rider'),pet('calyrex-shadow','Calyrex Shadow Rider')]},
-  {gen:9,label:'Paradox',members:[pet('koraidon','Koraidon'),pet('miraidon','Miraidon')]},
+  {gen:9,label:'Paradox',members:[
+    // They are here in the shape they fight in, and stay in it. Terapagos has only its strongest one.
+    {id:'koraidon',name:'Koraidon',forms:['Koraidon Apex Build'],spare:'Koraidon'},{id:'miraidon',name:'Miraidon',forms:['Miraidon Ultimate Mode'],spare:'Miraidon'},{id:'terapagos',name:'Terapagos',forms:['Terapagos Stellar']}]},
 ]
 
-export type Rite='mega'|'magma'|'tide'|'delta'|'time'|'space'|'shadow'|'gene'|'cells'|'splice'|'eclipse'|'burst'|'galar'
+export type Rite='mega'|'magma'|'tide'|'delta'|'time'|'space'|'shadow'|'gene'|'cells'|'splice'|'eclipse'|'burst'|'galar'|'ancient'|'future'
 export type Change={from:Slot;to:Slot;rite:Rite;color:Vec3;ms:number;
   /** The one that is absorbed: it joins this pet and comes back when the fusion ends. */
   with?:string
@@ -81,6 +87,10 @@ export const AWAKENINGS:Partial<Record<Slot,Awakening>>={
   'Calyrex Shadow Rider':awake('steed',[.6,.3,1],[.85,.65,1],'As One with Spectrier'),
   'Koraidon':awake('pulse',[1,.4,.2],gold,'Orichalcum Pulse'),
   'Miraidon':awake('pulse',[.6,.4,1],[1,.9,.4],'Hadron Engine'),
+  'Koraidon Apex Build':awake('pulse',[1,.4,.2],gold,'Orichalcum Pulse'),
+  'Terapagos Terastal':awake('mega',[.6,.95,1],WHITE,'Tera Shell'),
+  'Terapagos Stellar':awake('plates',[.7,.95,1],gold,'Teraform Zero'),
+  'Miraidon Ultimate Mode':awake('pulse',[.6,.4,1],[1,.9,.4],'Hadron Engine'),
 }
 export const SWAP=.52
 /** How strongly the body turns into light: full while the new form takes the place of the old one. */
@@ -185,6 +195,20 @@ export function perform(s:Scene,change:Change){
       for(let i=0;i<8;i++){const a=i*.785+age;vfx.gem(orbit(at,(2+out)*size,a,.4*sin(i*2)*size),UP,.6*size,.16*size,hue(i/8),.8,ramp(p,.62,.72)*(1-ramp(p,.85,1)))}
       break
     }
+    case 'ancient':
+      // The sun of an ancient age beats in the ground, and feathers of light gather into a crest.
+      for(let i=0;i<4;i++){const q=(age*.6+i/4)%1;vfx.card(add(foot,UP,.05),(.5+2.9*q)*size,i&1?gold:color,max(build,wrap)*(1-q),CARD.ring,{flat:true})}
+      quake(s,color,build*.7,2.1);vfx.card(at,(1.7+1.1*wrap)*size,gold,max(build,wrap)*.8,CARD.star,{spin:age*.4})
+      for(let i=0;i<14;i++){const t=(age*.5+i/14)%1,o=orbit(at,((1-t)*2.6+.5)*size,i*2.4+t*2.4,(t*1.6-1)*size);vfx.card(o,.3*size,i%3?color:[.5,.45,1],max(build,wrap)*sin(t*PI),CARD.feather,{spin:i+age})}
+      vfx.pipe(foot,add(foot,UP,4.6*size*wrap+.05),1.2*size,gold,wrap*.8,PIPE.column);vfx.ball(at,1.45*size,color,wrap,BALL.shell,1,s.seed)
+      shatter(s,i=>i%3?color:gold,out,18);break
+    case 'future':
+      // A machine of the future starts: a net of light closes around it, line by line, and current runs through.
+      vfx.card(foot,2.4*size,color,max(build,wrap),CARD.hex,{flat:true,spin:age*.3})
+      for(let i=0;i<16;i++){const t=(age*.55+i/16)%1,o=orbit(at,(1.9-.5*wrap)*size,i*2.4+age*.5,(t*3-1.5)*size);vfx.card(o,.16*size,i%4?color:[1,.92,.4],max(build,wrap)*sin(t*PI),i&1?CARD.plate:CARD.hex)}
+      vfx.ball(at,1.5*size,color,wrap,BALL.cells,1,.35);vfx.ball(at,1.62*size,[.75,.85,1],wrap*.8,BALL.dome)
+      for(let i=0;i<3;i++)if(floor(age*7+i)%3===0)vfx.bolt(at,orbit(at,2.2*size,i*2.1+age,.8*sin(i*3)*size),.05*size,i&1?[1,.92,.45]:[.7,.6,1],i,max(build,wrap))
+      shatter(s,i=>i%3?color:[1,.92,.45],out,18,.8);break
     case 'galar':{
       // Galar particles from the whole region feed the core; the storm carries it into the sky.
       quake(s,color,max(build,wrap),2.2);inflow(s,i=>i&1?color:[.7,.2,1],18,max(build,wrap),4)

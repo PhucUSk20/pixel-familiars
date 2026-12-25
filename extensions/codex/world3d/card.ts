@@ -2,7 +2,7 @@ import type {Card} from './lore'
 import {TYPE_COLOR} from './lore'
 
 export type CardPanel={
-  show(card:Card,actions:{roar():void;change?:()=>void;step(way:number):void;close():void}):void
+  show(card:Card,actions:{roar():void;change?:()=>void;/** Whether it lives here for good, and the switch for it. */stays?:{on:boolean;set(on:boolean):void};step(way:number):void;close():void}):void
   hide():void
   remove():void
   /** The part of the picture it covers, from below and from the left. */
@@ -20,7 +20,7 @@ export function cardPanel(canvas:HTMLElement):CardPanel{
   let watcher:ResizeObserver|undefined
   return {
     show(card,actions){
-      const key=JSON.stringify([card,!!actions.change])
+      const key=JSON.stringify([card,!!actions.change,actions.stays?.on])
       if(!root.hidden&&key===shown)return
       const kept=root.hidden||!root.contains(document.activeElement)?undefined:(document.activeElement as HTMLElement).getAttribute('aria-label')
       shown=key;root.setAttribute('aria-label','About '+card.name)
@@ -36,6 +36,10 @@ export function cardPanel(canvas:HTMLElement):CardPanel{
       const row=make('div','','acts')
       row.append(button('Roar','Let it roar (Enter)',actions.roar))
       if(actions.change)row.append(button('Transform','Transform it now (G)',actions.change))
+      if(actions.stays){
+        const {on,set}=actions.stays,b=button(on?'Lives here':'Keep here',on?'It never leaves. Click to let it come and go':'Keep it on the island for good',()=>set(!on))
+        b.setAttribute('aria-pressed',String(on));row.append(b)
+      }
       root.replaceChildren(head,types,make('p',card.story),row,facts)
       if(kept)root.querySelector<HTMLElement>('[aria-label="'+kept+'"]')?.focus()
       root.hidden=false;root.scrollTop=0;size=undefined

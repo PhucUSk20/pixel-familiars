@@ -33,6 +33,8 @@ const TYPES:Record<Slot,readonly Type[]>={
   'Eternatus':['poison','dragon'],'Eternamax Eternatus':['poison','dragon'],
   'Calyrex Ice Rider':['psychic','ice'],'Calyrex Shadow Rider':['psychic','ghost'],
   'Koraidon':['fighting','dragon'],'Miraidon':['electric','dragon'],
+  'Koraidon Apex Build':['fighting','dragon'],'Miraidon Ultimate Mode':['electric','dragon'],
+  'Terapagos':['normal'],'Terapagos Terastal':['normal'],'Terapagos Stellar':['normal'],
 }
 export const typesOf=(form:Slot)=>TYPES[form]
 /** Colours of the type labels. White text stays readable on each. */
@@ -74,9 +76,14 @@ const STORY:Record<string,string>={
   'calyrex-shadow':'The king who once ruled Galar, reunited with Spectrier. They ride as one through the night.',
   koraidon:'It came from an ancient past and resembles the creature that old books call the Winged King.',
   miraidon:'It came from a distant future and resembles the creature that old books call the Iron Serpent.',
+  terapagos:'It slept in crystal below Area Zero. The light of Terastal energy is said to come from it.',
 }
 /** What is different in another form. */
 const FORM:Partial<Record<Slot,string>>={
+  'Terapagos Terastal':'It wrapped itself in Terastal energy, and its shell became a shield that no first blow can break.',
+  'Terapagos Stellar':'Its complete form: a world of crystal rests on its shell, with the light of every type around it.',
+  'Koraidon Apex Build':'Its full strength is back: it stands upright, the feathers of its crest open, and its throat holds the breath of an ancient sun.',
+  'Miraidon Ultimate Mode':'Its full strength is back: it floats on its own current, and feathers of light open around its head.',
   'Dialga Origin':'In its Origin Forme it looks more like its creator, and time runs as it wants.',
   'Palkia Origin':'In its Origin Forme it stands on four legs and shapes space without limits.',
   'Giratina Origin':'This is the shape it has in the Distortion World, where it needs no legs.',

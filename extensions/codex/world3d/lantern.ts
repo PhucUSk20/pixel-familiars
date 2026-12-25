@@ -1,10 +1,11 @@
 import type {Vec3} from './gl'
+import type {HauntKind} from './haunts'
 import {Builder,hex,seeded,type Color} from './geometry'
 import {Chart,cloud,inside,tint,type Cover,type Ground,type Point,type Zone} from './chart'
 import {LEVEL,type Place,type Region} from './place'
 import * as g from './garden'
 
-const {sin,cos,hypot,max,floor,round,PI}=Math
+const {sin,cos,hypot,min,max,floor,round,PI}=Math
 /**
  * Lantern Valley in 3D: the island of 2D Spark. Everything is placed in the coordinates of its painting,
  * which is 1586 x 992 pixels and seen at two to one. `up` is how many pixels something stands above the lake.
@@ -122,7 +123,7 @@ const COVERS:Cover[]=[
 type Wood=[px:number,py:number,up:number,tall:number,wide:number,leaf?:g.Leaf,bloom?:number]
 const TREES:Wood[]=[
   [62,524,30,96,42],[166,466,28,94,45],[208,604,22,92,42],[238,630,22,84,38],[270,654,22,104,46,'green'],
-  [602,166,136,150,62,'green',.34],[570,160,136,104,48,'green',.34],[656,192,136,96,44,'green',.4],[684,190,136,98,50,'green',.3],[522,258,136,142,54,'green',.34],[480,216,120,104,40],
+  [568,170,136,136,56,'green',.34],[536,176,136,104,46,'green',.34],[706,176,136,66,36,'green',.3],[522,258,136,142,54,'green',.34],[480,216,120,104,40],
   [456,326,106,100,46],[434,314,106,88,40],
   [902,264,102,146,48],[944,268,102,134,46,'green',.34],[998,276,102,82,34,'deep'],[936,358,102,100,44],[974,344,102,84,36],[1002,346,102,92,38],[1108,342,102,122,48],
   [526,626,24,112,48],[574,630,24,74,38],[660,682,24,112,52],[400,704,24,72,40],[440,732,24,120,48,'green',.42],[462,716,24,96,44],[516,752,24,122,54],
@@ -203,6 +204,15 @@ function furnish(s:Place,chart:Chart){
   for(const [px,py,up,size] of LAMPS){place(px,py,up,.3,1,(b,x,y,z)=>g.lamp(b,x,y,z,size??1));light(px,py,up)}
   for(const [px,py,up,tall] of TORCHES){place(px,py,up,.25,tall/RISE,(b,x,y,z)=>g.torch(b,x,y,z,tall/RISE));light(px,py,up,tall/RISE,5.4,.85)}
   for(const [px,py,up] of FLOATING){place(px,py,up,0,.5,(b,x,y,z,random)=>g.floating(b,x,y,z,random));light(px,py,up,.4,3.6,.95)}
+  // Where pets and spirits find something to do.
+  const haunt=(kind:HauntKind,px:number,py:number,up:number,r:number,top=1)=>{const [x,z]=ground(px,py,up);s.haunt(kind,x,z,r,top)}
+  for(const [px,py,up] of FIRES)haunt('hearth',px,py,up,.7,.55)
+  haunt('hearth',870,392,76,1.2,1.75);haunt('hearth',1000,424,57,1.1,2.1);haunt('hearth',651,726,38,1,1.7)
+  for(const [px,py,up] of [[652,268,112],[745,204,112],[876,280,102],...GATES] as [number,number,number][])haunt('shrine',px,py,up,.9)
+  // The maple grove at the back: its raked yard, the ploughed bed and the leaves under the trees.
+  haunt('shrine',314,318,106,1.2);haunt('garden',212,280,106,1.8);haunt('garden',424,272,106,2);haunt('garden',262,262,106,1.6)
+  for(const [px,py,up,r] of [[584,762,27,2.2],[664,826,8,2],[800,800,9,2.6],[896,848,7,2.4],[854,914,1,2.6]])haunt('field',px,py,up,r)
+  for(const [px,py,up,spread,n] of BEDS)if(n>=60)haunt('garden',px,py,up,min(2.8,spread/PX*.7))
   for(const [px,py,up,size,right,red] of GATES)place(px,py,up,.5,size/RISE,(b,x,y,z)=>g.torii(b,x,y,z,size/RISE,right?ALONG:ACROSS,red))
   for(const [px,py,up] of FIRES){place(px,py,up,.7,1,(b,x,y,z)=>g.campfire(b,x,y,z));light(px,py,up,.7,7,1.1)}
   for(const {from,to,width} of STAIRS)place(...from,0,1,(b,x,y,z,random)=>g.steps(b,[x,y,z],at(...to),width,random))
@@ -226,6 +236,7 @@ function furnish(s:Place,chart:Chart){
   // ---- Bridges. Swimmers keep clear of the piers ----
   const span=(a:[number,number,number],c:[number,number,number],width:number,arches:number,sea:number,hump=0)=>{
     const p=at(...a),q=at(...c),l=hypot(q[0]-p[0],q[2]-p[2])
+    s.bridges.push({from:p,to:q,hump})
     s.put((p[0]+q[0])/2,(p[2]+q[2])/2,0,0,(b,_x,_y,_z,random)=>g.bridge(b,p,q,width,arches,level(sea),random,hump))
     const n=round(l/2.2)
     for(let i=1;i<n;i++)s.put(p[0]+(q[0]-p[0])*i/n,p[2]+(q[2]-p[2])*i/n,1.4,(p[1]+q[1])/2-LEVEL+1.6,()=>{})
@@ -330,9 +341,12 @@ function islet(s:Place,spot:{px:number;py:number;up:number},zones:(at:(u:number,
     draw(b,chart,(u,v,h=0)=>{const [x,z]=local(u,v);return [x,h,z]},random)
     b.shift=old
   })
-  s.float(cx,cz,12)
+  const isle=s.float(cx,cz,y,10.8,chart)
   s.pours.push(b=>{if(water)b.append(water)})
-  return {at:(u:number,v:number,h=0):Vec3=>{const [x,z]=local(u,v);return [cx+x,y+h,cz+z]},chart}
+  /** Trunks, walls and stones that a body has to walk around, in the same pixels. */
+  const bar=(...list:[u:number,v:number,r:number,top:number][])=>{for(const [u,v,r,top] of list){const [x,z]=local(u,v);s.obstacles.push({x:cx+x,z:cz+z,r,top,isle})}}
+  const haunt=(kind:HauntKind,u:number,v:number,r:number,top=1)=>{const [x,z]=local(u,v);s.haunt(kind,cx+x,cz+z,r,top)}
+  return {bar,haunt,at:(u:number,v:number,h=0):Vec3=>{const [x,z]=local(u,v);return [cx+x,y+h,cz+z]},chart}
 }
 const round_=(rx:number,ry:number,wob:number,at:(u:number,v:number)=>Point,n=26)=>Array.from({length:n},(_,i)=>{const a=i/n*PI*2,k=1+wob*sin(a*3+1)+wob*.7*sin(a*5);return at(cos(a)*rx*k,sin(a)*ry*k)})
 
@@ -355,6 +369,8 @@ function floatingShrine(s:Place){
     pasture(b,chart,random,520,'#eef0d2')
   })
   for(const [u,v] of [[-34,56],[0,60],[42,66],[82,60],[104,44],[128,30],[-70,40]])s.glim(isle.at(u,v,1.2),4.4,.9)
+  isle.bar([4,2,3,5],[-84,14,.7,3],[104,14,.7,3],[74,44,.5,3],...[[-128,-20],[-96,-46],[-56,-66],[86,-52],[120,-34],[146,-14],[-146,2],[-22,-62],[20,-68],[122,-8]].map(([u,v])=>[u,v,.55,6] as [number,number,number,number]),...[[-34,56],[0,60],[42,66],[82,60],[104,44],[128,30],[-70,40]].map(([u,v])=>[u,v,.35,1.4] as [number,number,number,number]))
+  isle.haunt('shrine',40,38,.9);isle.haunt('garden',-60,20,2);isle.haunt('open',-104,8,.6);isle.haunt('open',118,16,.6)
   s.glim(isle.at(40,14,2),9,1.15);s.glim(isle.at(-14,-6,2),6,.8)
 }
 /** The garden island high above the north-east. Its pond pours into the lake below. */
@@ -381,6 +397,9 @@ function floatingGarden(s:Place){
     pasture(b,chart,random,420,'#f1d3da')
   })
   for(const [u,v,h,r,p] of [[-112,-10,1.6,5,1],[-74,-16,1.6,5,1],[92,0,1.6,8,1.15],[128,4,1.4,5,.8],[-98,-14,1.8,5,.8]])s.glim(isle.at(u,v,h),r,p)
+  isle.bar([-98,-30,1.2,3.4],[92,-18,2.3,4],[26,14,.5,3.6],[10,-28,.6,6],[98,46,.6,3],...[[-150,-4],[-136,-26],[-84,-62],[36,-72],[96,-56],[8,-78],[154,-12],[116,-40]].map(([u,v])=>[u,v,.55,6] as [number,number,number,number]),...[[-110,24],[-96,14],[-80,6],[-14,-14],[-6,0],[14,14],[26,30],[20,42]].map(([u,v])=>[u,v,.6,.8] as [number,number,number,number]))
+  isle.haunt('garden',60,32,2.4);isle.haunt('garden',126,18,1.8);isle.haunt('tree',10,-28,.7,6);isle.haunt('shrine',44,8,.8)
+  s.bridges.push({from:isle.at(-62,20,.17),to:isle.at(-14,4,.25),hump:.62})
   // The stream leaps from the rim into the pool behind the long bridge.
   const lip=isle.at(-134,62,-.3),[lx,lz]=ground(...GARDEN.land,0),out=hypot(lx-lip[0],lz-lip[2])||1,nx=(lx-lip[0])/out,nz=(lz-lip[2])/out
   s.pours.push(b=>{

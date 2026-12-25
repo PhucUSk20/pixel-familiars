@@ -1,4 +1,6 @@
 import {Trails,tread} from './trails'
+import type {HauntKind} from './haunts'
+import type {Temple} from './bell'
 import type {Vec3} from './gl'
 import {Builder,seeded,type Color} from './geometry'
 import type {Chart} from './chart'
@@ -22,7 +24,11 @@ export type Sky={
 }
 type Obstacle={x:number;z:number;r:number;top:number;
   /** Hangs in the air: it stops flyers only. */
-  aloft?:boolean}
+  aloft?:boolean
+  /** The floating island it stands on. */
+  isle?:Isle}
+/** Land that floats beside or above the map, `y` high. It is a small map of its own, whose middle is at `x`, `z`. */
+export type Isle={x:number;z:number;y:number;r:number;chart:Chart}
 type Draw=(b:Builder,x:number,y:number,z:number,random:()=>number)=>void
 /** Water that pours off a cliff inside the map. */
 export type Cascade={x:number;z:number;yaw:number;width:number;top:number;bottom:number}
@@ -71,14 +77,17 @@ const NEAR=4
 export class Place {
   readonly lamps:Lamp[]=[]
   readonly cascades:Cascade[]=[]
+  /** Decks that only light feet can use: spirits walk over them, pets go through the water. */
+  readonly bridges:{from:Vec3;to:Vec3;hump:number}[]=[]
   readonly mist:Vec3[]=[]
   readonly random:()=>number
   readonly obstacles:Obstacle[]=[]
   private readonly drawings:{x:number;z:number;lift:number;draw:Draw;r:number;top:number;from?:{place:Place;x:number;z:number;size:number}}[]=[]
+  readonly isles:Isle[]=[]
   constructor(readonly region:Region){
     this.random=seeded(region.seed)
     region.decorate(this)
-    for(const o of this.obstacles)if(o.top>5&&!o.aloft)this.peaks.push([o.x,this.height(o.x,o.z)+o.top,o.z])
+    for(const o of this.obstacles)if(o.top>5&&!o.aloft&&!o.isle)this.peaks.push([o.x,this.height(o.x,o.z)+o.top,o.z])
     if(!region.chart)for(let i=0;i<48;i++)for(const k of [.72,.98]){
       const a=i/48*PI*2,r=this.rim(a)*k,y=this.height(cos(a)*r,sin(a)*r)
       if(y>2.5)this.peaks.push([cos(a)*r,y,sin(a)*r])
@@ -86,12 +95,18 @@ export class Place {
   }
   get radius(){return this.region.radius}
   rim(angle:number){const r=this.radius;return r*(1+.045*sin(angle*3+1)+.03*sin(angle*7+this.region.gen)+.014*sin(angle*13+2))}
+  /** The floating island at this point, if there is one. What lies below it is out of reach. */
+  isleAt(x:number,z:number){for(const i of this.isles)if(hypot(x-i.x,z-i.z)<i.r&&i.chart.zoneAt(x-i.x,z-i.z))return i}
+  /** Whether a point is on the map at all: well inside its circle, or on a floating island. */
+  reaches(x:number,z:number,share=.92){return hypot(x,z)<this.radius*share||!!this.isles.length&&!!this.isleAt(x,z)}
   /** How far a point is from the outer edge. */
-  within(x:number,z:number){return this.region.chart?.within(x,z)??this.rim(Math.atan2(z,x))-hypot(x,z)}
-  water(x:number,z:number){return this.region.chart?this.region.chart.lake(x,z): this.region.water?.(x,z)??99}
+  within(x:number,z:number){const isle=this.isles.length?this.isleAt(x,z):undefined;return isle?isle.chart.within(x-isle.x,z-isle.z):this.region.chart?.within(x,z)??this.rim(Math.atan2(z,x))-hypot(x,z)}
+  water(x:number,z:number){return this.isles.length&&this.isleAt(x,z)?99:this.region.chart?this.region.chart.lake(x,z): this.region.water?.(x,z)??99}
   lava(x:number,z:number){return this.region.lava?.(x,z)??99}
   shore(x:number,z:number){return this.region.chart?.shore(x,z)??min(this.water(x,z),this.lava(x,z))}
   height(x:number,z:number){
+    const isle=this.isles.length?this.isleAt(x,z):undefined
+    if(isle)return isle.y+isle.chart.height(x-isle.x,z-isle.z)
     if(this.region.chart)return this.region.chart.height(x,z)
     const d=this.shore(x,z)
     if(d<=0)return LEVEL-1.1*smooth(0,-2.2,d)
@@ -99,7 +114,8 @@ export class Place {
     return beach+(this.region.base(x,z)-beach)*smooth(.25,this.region.shoreWidth??2.6,d)
   }
   private blocked(x:number,z:number,reach:number,above=0){
-    for(const o of reach>NEAR?this.obstacles:this.around(x,z)){const u=o.x-x,v=o.z-z,d=o.r+reach;if(u*u+v*v<d*d&&o.top>above&&(!o.aloft||above>5))return true}
+    const isle=this.isles.length?this.isleAt(x,z):undefined
+    for(const o of reach>NEAR?this.obstacles:this.around(x,z)){if(o.isle!==isle&&!o.aloft)continue;const u=o.x-x,v=o.z-z,d=o.r+reach;if(u*u+v*v<d*d&&o.top>above&&(!o.aloft||above>5))return true}
     return false
   }
   /** Obstacles near a point, kept in squares of four units, because walkers ask thousands of times. */
@@ -112,14 +128,14 @@ export class Place {
     return list
   }
   /** What a pet stands on: the ground, or the surface of the water. */
-  surface(x:number,z:number){return this.region.chart?.surface(x,z)??max(LEVEL,this.height(x,z))}
-  wet(x:number,z:number){return this.region.chart?this.region.chart.zoneAt(x,z)?.ground==='water':this.water(x,z)<0}
+  surface(x:number,z:number){const isle=this.isles.length?this.isleAt(x,z):undefined;return isle?isle.y+isle.chart.surface(x-isle.x,z-isle.z):this.region.chart?.surface(x,z)??max(LEVEL,this.height(x,z))}
+  wet(x:number,z:number){const isle=this.isles.length?this.isleAt(x,z):undefined;return isle?isle.chart.zoneAt(x-isle.x,z-isle.z)?.ground==='water':this.region.chart?this.region.chart.zoneAt(x,z)?.ground==='water':this.water(x,z)<0}
   /** Where a walker can stand. These pets walk on water too, but not on lava, over a ledge or through scenery. */
   footing(x:number,z:number,radius=.8){
     const {chart}=this.region
     if(!(chart?this.within(x,z)>radius*.7+.5:hypot(x,z)<this.radius*.9-radius)||this.lava(x,z)<radius*.55+.15)return false
     // Stairs are steep by nature, and narrower than a large body.
-    const stairs=chart?.zoneAt(x,z)?.ground==='stairs',r=stairs?.3:max(.6,radius*.5)
+    const stairs=chart?.zoneAt(x,z)?.ground==='stairs'&&!(this.isles.length&&this.isleAt(x,z)),r=stairs?.3:max(.6,radius*.5)
     if(hypot(this.surface(x+r,z)-this.surface(x-r,z),this.surface(x,z+r)-this.surface(x,z-r))/(2*r)>(stairs?1:.62))return false
     return !this.blocked(x,z,radius*.55)
   }
@@ -143,10 +159,12 @@ export class Place {
     return (this.region.chart?this.within(x,z)>radius+1:hypot(x,z)<this.radius*.93-radius)&&this.water(x,z)<-max(.8,radius*1.3)&&!this.blocked(x,z,radius*.7)
   }
   /** Pets fly over trees, and around anything taller. */
-  open(x:number,z:number,radius=1){return hypot(x,z)<this.radius*.86-radius*.4&&!this.blocked(x,z,radius*.8,7.5)}
+  open(x:number,z:number,radius=1){return (hypot(x,z)<this.radius*.86-radius*.4||this.isles.some(i=>hypot(x-i.x,z-i.z)<i.r+3))&&!this.blocked(x,z,radius*.8,7.5)}
   /** The highest thing a flyer has to clear here. */
   clearance(x:number,z:number,radius=1){
     let top=max(LEVEL,this.height(x,z))
+    // They begin to climb a good way before they reach a floating island.
+    for(const i of this.isles){const near=max(4,i.y*.95);top=max(top,(i.y+1)*(1-smooth(i.r,i.r+near,hypot(x-i.x,z-i.z))))}
     for(const o of this.obstacles)if(o.top<=7.5&&!o.aloft&&hypot(o.x-x,o.z-z)<o.r+radius)top=max(top,this.height(o.x,o.z)+o.top*.8)
     return top
   }
@@ -159,12 +177,14 @@ export class Place {
     return [x,z]
   }
   /** Add scenery. `r` blocks pets; zero is only decoration. */
+  /** A festival can bring the evening early, 0..1. */
+  eve=0
   /** 0 by day, 1 after dark. */
   dusk(time:number){
     const {cycle}=this.region
     if(!cycle)return 0
     const f=max(0,min(1,.42-.9*cos(time/cycle*PI*2)))
-    return f*f*(3-2*f)
+    return max(this.eve,f*f*(3-2*f))
   }
   /** The light and the sky at this time. */
   sky(time:number):Sky{
@@ -173,15 +193,18 @@ export class Place {
     const v=(k:'low'|'high'|'cloud'|'shade'|'air'|'sun')=>mix(sky[k] as Color,dusk[k] as Color,t)
     return {low:v('low'),high:v('high'),cloud:v('cloud'),shade:v('shade'),air:v('air'),sun:v('sun'),stars:sky.stars+(dusk.stars-sky.stars)*t,swirl:sky.swirl}
   }
-  /** Bars the way for flyers only, like an island that floats. */
-  float(x:number,z:number,r:number){this.obstacles.push({x,z,r,top:99,aloft:true})}
+  /** An island that floats. Pets that fly land on it, and spirits live there. */
+  float(x:number,z:number,y:number,r:number,chart:Chart){const isle:Isle={x,z,y,r,chart};this.isles.push(isle);return isle}
   put(x:number,z:number,r:number,top:number,draw:Draw,lift=0){
     if(r)this.obstacles.push({x,z,r,top})
     this.drawings.push({x,z,lift,draw,r,top})
   }
+  /** The tower with the bell. Every map has its own. */
+  temple?:Temple
   /** Copy scenery of another map. `move` answers where something goes and how large it is there, or nothing to leave it out. */
   graft(place:Place,move:(x:number,z:number,r:number,top:number)=>{x:number;z:number;size:number}|undefined){
     for(const d of place.drawings){
+      if(place.temple&&d.x===place.temple.x&&d.z===place.temple.z)continue
       const to=move(d.x,d.z,d.r,d.top)
       if(!to)continue
       if(d.r)this.obstacles.push({x:to.x,z:to.z,r:d.r*to.size,top:d.top*to.size})
@@ -220,6 +243,9 @@ export class Place {
     return {top,bottom,fit,all:max(this.radius*1.1,(far-(top+bottom)/2)*aspect*1.06)}
   }
   readonly glims:Glim[]=[]
+  /** Places of this map where pets and spirits find something to do. `haunts.ts` adds banks, falls and trees. */
+  readonly haunts:{kind:HauntKind;x:number;z:number;r:number;top:number}[]=[]
+  haunt(kind:HauntKind,x:number,z:number,r:number,top=1){this.haunts.push({kind,x,z,r,top})}
   glim(at:Vec3,radius=5,power=1){this.glims.push({at,radius,power})}
   lamp(x:number,z:number,lift:number,color:Vec3,radius=5){this.lamps.push({at:[x,this.height(x,z)+lift,z],color,radius})}
 

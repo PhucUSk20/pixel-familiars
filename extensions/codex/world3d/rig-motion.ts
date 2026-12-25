@@ -13,9 +13,11 @@ type Style={
   /** Legs that leave the body sideways swing around the vertical axis. */
   sprawl?:boolean
   rear?:number
-  feelers?:'whip'|'fan'
+  feelers?:'whip'|'fan'|'crest'
   /** How far the wings rise before a strike, and how far the neck follows it down. */
   raise?:number;nod?:number
+  /** The only clip of the file is a pose for a group picture. The body breathes, looks around and sways on top of it. */
+  alive?:boolean
 }
 const styles:Partial<Record<Slot,Style>>={
   'Mega Mewtwo X':{kind:'biped',drop:1.13,reach:'cast'},
@@ -49,8 +51,10 @@ const extras:Partial<Record<Slot,Style>>={
   'Deoxys Speed':{kind:'float'},
   Zekrom:{kind:'biped',reach:'claw',nod:.5},
   'Calyrex Shadow Rider':{kind:'quad',rear:.16},
-  Koraidon:{kind:'quad',rear:.18},
-  Miraidon:{kind:'quad',rear:.14},
+  Koraidon:{kind:'quad',rear:.18,feelers:'crest',alive:true},
+  Miraidon:{kind:'quad',rear:.14,feelers:'crest',alive:true},
+  'Koraidon Apex Build':{kind:'biped',reach:'claw',nod:.6,feelers:'crest',alive:true},
+  'Miraidon Ultimate Mode':{kind:'float',feelers:'crest',alive:true},
 }
 const words:Record<string,Role>={upperarm:'arm',arm:'arm',forearm:'forearm',hand:'hand',thigh:'thigh',calf:'shin',leg:'shin',
   foot:'foot',wing:'wing',tail:'tail',feeler:'feeler',hair:'cloth'}
@@ -87,6 +91,13 @@ const {sin,cos,max,PI}=Math
 export const swing=(v:number)=>{
   const k=v>.78?(1-v)/.22:max(0,v)/.78
   return k*k*(3-2*k)
+}
+
+/** Where an animal looks when nothing calls: to one side, held for a while, then to another. -1..1, without a jump. */
+export const glance=(t:number,seed=0)=>{
+  const spot=(k:number)=>{const v=sin(k*127.1+seed*311.7)*43758.5453;return (v-Math.floor(v))*2-1}
+  const u=t/3.4,k=Math.floor(u),go=Math.min(1,(u-k)/.42)
+  return spot(k-1)+(spot(k)-spot(k-1))*go*go*(3-2*go)
 }
 
 type Joint={node:Object3D;frame:Matrix4;flip:number;rest:Quaternion;role:Role;side:number;index:number;length:number}
@@ -139,7 +150,7 @@ export function rigMotion(slot:Slot,root:Object3D,overlay=false,custom?:Style):L
   const bend=(j:Joint,m:Motion,phase:number):[number,number,number]=>{
     const {time:t,bank,roar,charge:up}=m,air=m.air??0,pace=m.pace*(1-air)
     const {role,side:s,index:i,length:n}=j
-    const hit=swing(m.release),hurt=swing(m.hurt),live=overlay?0:1
+    const hit=swing(m.release),hurt=swing(m.hurt),live=overlay&&!style.alive?0:1,calm=style.alive?(1-up)*(1-hit)*(1-hurt)*(1-pace*.55):0
     const flap=style.flap??0,w=style.tempo??2
     const front=role==='arm'||role==='forearm'||role==='hand'
     // Diagonal pairs move together; two-legged pets swing the opposite arm.
@@ -159,11 +170,14 @@ export function rigMotion(slot:Slot,root:Object3D,overlay=false,custom?:Style):L
         break
       case 'neck':
         x=(.03*sin(t*1.9-.5)*live+.05*pace*sin(phase*2)-(quad||kind==='wing'?.34:.18)*up+(.42*hit+.26*hurt)*(style.nod??1)-.24*roar)/n
-        y=(.2*sin(t*.7)*(1-up)*live*(1-pace*.6)-.25*bank)/n
+        y=((style.alive?.62*glance(t):.2*sin(t*.7)*(1-up)*live*(1-pace*.6))*(style.alive?calm:1)-.25*bank)/n
+        if(style.alive){x+=(.2*glance(t,1)*calm+.05*sin(t*1.9)+.06*pace*sin(phase*2))/n;z=-.1*glance(t-.2)*calm/n}
         break
       case 'head':
         x=.03*sin(t*1.9-1)*live+.2*up-.2*hit+.18*hurt-.1*roar
         y=.1*sin(t*.7-.4)*(1-up)*live
+        // The head goes first, the neck follows, and it tilts a little when it is curious.
+        if(style.alive){y=.36*glance(t+.22)*calm;x+=.13*glance(t+.2,1)*calm;z=.16*glance(t*.7,2)*calm}
         break
       case 'jaw':x=.08*up+.42*hit+.36*roar+.14*hurt;break
       case 'upperjaw':x=-.05*up-.24*hit-.16*roar;break
@@ -234,7 +248,11 @@ export function rigMotion(slot:Slot,root:Object3D,overlay=false,custom?:Style):L
         if(kind==='glide')y=s*.3*hit
         break
       case 'feeler':
-        if(style.feelers==='fan'){if(i===0)z=-s*(.035*sin(t*1.5)*live+.16*up-.07*hit+.12*roar);x=i?0:-.1*up}
+        if(style.feelers==='crest'){
+          // Long feathers and antennae give way to the wind, a little more towards their tips.
+          const k=(.5+.5*i/n)/Math.sqrt(n)
+          x=k*(.17*sin(t*1.7-i*.62+s*.4)+.05*sin(t*3.9-i)+.2*pace+.3*air+.22*hurt-.2*up);z=s*k*(.13*sin(t*1.25-i*.55+1)+.14*roar);y=k*(.1*sin(t*1.45-i*.5+s)-.2*bank)
+        }else if(style.feelers==='fan'){if(i===0)z=-s*(.035*sin(t*1.5)*live+.16*up-.07*hit+.12*roar);x=i?0:-.1*up}
         else if(style.feelers==='whip'){
           if(i===0){
             z=-s*(.84-.95*up-.55*hit-.5*roar+.065*sin(t*2+s)*live)

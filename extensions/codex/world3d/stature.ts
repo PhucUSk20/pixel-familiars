@@ -19,19 +19,19 @@ type Row=[metres:number,w:number,h:number,l:number,habitat?:Habitat,axis?:'h'|'l
 // 0.57 for a rider whose lance rises far above the head, more than 1 for a body that curls. Held
 // weapons, raised wings and trailing feathers never count. Checked on every model with a metre grid.
 const rows:Record<string,Row>={
-  'Dialga':[5.4,.559,.81,1],
-  'Palkia':[4.2,.584,.773,1],
-  'Giratina':[4.5,1,.869,.984,'land','h',.9],
+  'Dialga':[5.4,.559,.81,1,'both'],
+  'Palkia':[4.2,.584,.773,1,'both'],
+  'Giratina':[4.5,1,.869,.984,'both','h',.9],
   'Giratina Origin':[6.9,.904,.839,1,'air','l',1.31],
   'Primal Groudon':[5,.496,.508,1],
   'Primal Kyogre':[9.8,1,.213,.891,'sea','l'],
   'Mega Rayquaza':[10.8,.12,.12,1,'air','l'],
-  'Mewtwo':[2,.661,.745,1],
+  'Mewtwo':[2,.661,.745,1,'both'],
   'Lugia':[5.2,1,.723,.746,'air','h',.825],
   'Zygarde Complete':[4.5,1,.666,.584],
-  'White Kyurem':[3.6,.711,.652,1],
-  'Black Kyurem':[3.3,.5,.734,1,'land','h',.76],
-  'Mega Mewtwo X':[2.3,.828,1,.612],
+  'White Kyurem':[3.6,.711,.652,1,'both'],
+  'Black Kyurem':[3.3,.5,.734,1,'both','h',.76],
+  'Mega Mewtwo X':[2.3,.828,1,.612,'both'],
   'Mega Mewtwo Y':[1.5,.886,1,.831,'hover'],
   'Ho-Oh':[3.8,1,.402,.849,'air','l',.71],
   'Mega Latias':[1.8,1,.303,.613,'air','long'],
@@ -43,14 +43,15 @@ const rows:Record<string,Row>={
   'Deoxys Attack':[1.7,1,.55,.139,'hover'],
   'Deoxys Defense':[1.7,1,.623,.176,'hover'],
   'Deoxys Speed':[1.7,1,.579,.228,'hover'],
-  'Arceus':[3.2,.585,.997,1],
-  'Dialga Origin':[7,.543,1,.715],
-  'Palkia Origin':[6.3,.371,.898,1,'land','h',.83],
+  'Arceus':[3.2,.585,.997,1,'both'],
+  'Dialga Origin':[7,.543,1,.715,'both'],
+  'Palkia Origin':[6.3,.371,.898,1,'both','h',.83],
   'Regigigas':[3.7,1,.642,.374],
   'Heatran':[1.7,1,.441,.657],
   'Hoopa':[6.5,.988,.923,1,'hover'],
   'Reshiram':[3.2,1,.556,.817,'both'],
   'Zekrom':[2.9,.837,.768,1,'both','h',.915],
+  // Its wings are frozen stumps. It walks, as in its film; only the one it takes in lends it flight.
   'Kyurem':[3,.736,.549,1],
   'Xerneas':[3,.902,1,.67],
   'Yveltal':[5.8,1,.486,.611,'air','long'],
@@ -68,8 +69,13 @@ const rows:Record<string,Row>={
   'Calyrex Shadow Rider':[2.4,.387,.887,1],
   // 100 m is wider than any map. This is the only pet that is drawn smaller than its real size.
   'Eternamax Eternatus':[40,.802,.375,1,'sky','l'],
-  'Koraidon':[2.5,.464,.477,1],
-  'Miraidon':[3.5,.524,.505,1],
+  'Koraidon':[2.5,.464,.477,1,'both'],
+  'Miraidon':[3.5,.524,.505,1,'both'],
+  'Koraidon Apex Build':[2.5,.86,.877,1,'both','h',.84],
+  'Miraidon Ultimate Mode':[3.5,.57,1,.63,'hover'],
+  'Terapagos':[.2,.58,.75,1],
+  'Terapagos Terastal':[.3,.64,.31,1],
+  'Terapagos Stellar':[1.7,.8,1,.79,'hover'],
 }
 const nominal:Record<string,number>={Dialga:4.86,Palkia:4.1,Giratina:4.35,'Giratina Origin':6.2,'Primal Groudon':3,'Primal Kyogre':5.5}
 
@@ -84,6 +90,9 @@ export function statureOf(name:string):Stature{
   }
   return found
 }
+/** Those with wings to carry them are in the air most of the time. The others that can rise do so now and then. */
+export const soars=(name:string)=>SOARS.has(name)
+const SOARS=new Set(['Reshiram','Zekrom','Giratina'])
 /** Long bodies whose every link follows the head. */
 export const serpentine=(name:string)=>name==='Rayquaza'||name==='Mega Rayquaza'
 /** These models hang from their middle instead of standing on their feet. */

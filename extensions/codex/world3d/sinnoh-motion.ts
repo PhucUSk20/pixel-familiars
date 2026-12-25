@@ -48,7 +48,7 @@ export function sinnohMotion(slot:Slot,root:Object3D){
   }
   const tailBend=[0,.09,.348,.74,1.29,1.99,2.43]
   function pose(m:Motion){
-    const {time:t,pace,charge,roar,release,hurt}=m
+    const {time:t,charge,roar,release,hurt}=m,pace=m.pace*(1-(m.air??0))
     const phase=m.stride*(palk?3.72:gira?4.54:3.27)
     const breath=Math.sin(t*(dial?1.99:gira?1.78:2.37))
     const bow=.13*charge-.21*release-.065*roar+.112*hurt

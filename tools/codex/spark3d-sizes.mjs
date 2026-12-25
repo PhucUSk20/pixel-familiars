@@ -56,7 +56,7 @@ try{
   })
   await page.goto('https://spark.test/')
   await page.evaluate(code)
-  const ids=list?list.split(',').map(Number):[...Array(50).keys()]
+  const ids=list?list.split(',').map(Number):[...Array(52).keys()]
   for(const line of await page.evaluate(([ids,yaw])=>window.sheet(ids,yaw),[ids,Number(yaw)]))console.log(line)
   await page.locator('canvas').screenshot({path:output})
 }finally{await browser.close()}

@@ -12,7 +12,7 @@ import {UNOVA_FORMS} from './unova-life'
 import {ORIGIN_PETS, loadOriginAtlases} from './origin-trio'
 import {arenaHudState, arenaUsageRows, arenaReset} from './arena-hud'
 import {DEOXYS_FORMS} from './deoxys-rig'
-import {catalogByGeneration, hiddenForms, PET_CATALOG, readHiddenPets} from './hidden-pets'
+import {catalogByGeneration, hiddenForms, PET_CATALOG, readHiddenPets,readResidents,RESIDENTS} from './hidden-pets'
 declare function acquireVsCodeApi():{postMessage(message:unknown):void}
 type WebViewBridge={postMessage:(text:string)=>void;addEventListener:(name:'message',receive:(e:MessageEvent)=>void)=>void}
 const bridge=document.body.dataset.native==='true'?(window as Window&{chrome?:{webview?:WebViewBridge}}).chrome?.webview:undefined
@@ -241,10 +241,36 @@ option3D.onchange=()=>api?.postMessage({type:'spark-3d-set',on:option3D.checked}
 const throughOption=document.querySelector<HTMLInputElement>('#spark-through-option')!
 throughOption.checked=document.body.dataset.sparkThrough==='true'
 throughOption.onchange=()=>{world3D?.seeThrough(throughOption.checked);api?.postMessage({type:'spark-through-set',on:throughOption.checked})}
+const spiritsOption=document.querySelector<HTMLInputElement>('#spark-spirits-option')!,spiritSizeOption=document.querySelector<HTMLInputElement>('#spark-spirit-size-option')!,auraOption=document.querySelector<HTMLInputElement>('#spark-aura-option')!
+/** Shows the three sliders, and lets the island follow while they move. */
+function showSpirits(){
+  for(const input of [spiritsOption,spiritSizeOption,auraOption])input.nextElementSibling!.textContent=input!==spiritSizeOption&&input.value==='0'?'None':input.value+'%'
+  world3D?.spirits(Number(spiritsOption.value)/100,Number(spiritSizeOption.value)/100);world3D?.aura(Number(auraOption.value)/100)
+}
+spiritsOption.value=document.body.dataset.sparkSpirits??'100';spiritSizeOption.value=document.body.dataset.sparkSpiritSize??'100';auraOption.value=document.body.dataset.sparkAura??'100';showSpirits()
+spiritsOption.oninput=spiritSizeOption.oninput=auraOption.oninput=showSpirits
+auraOption.onchange=()=>api?.postMessage({type:'spark-spirits-set',aura:Number(auraOption.value)})
+spiritsOption.onchange=()=>api?.postMessage({type:'spark-spirits-set',count:Number(spiritsOption.value)})
+spiritSizeOption.onchange=()=>api?.postMessage({type:'spark-spirits-set',size:Number(spiritSizeOption.value)})
+const seasonOption=document.querySelector<HTMLSelectElement>('#spark-season-option')!,styleOption=document.querySelector<HTMLSelectElement>('#spark-spirit-style-option')!
+seasonOption.value=document.body.dataset.sparkSeason??'calendar';styleOption.value=document.body.dataset.sparkSpiritStyle??'mixed'
+const festivalsOption=document.querySelector<HTMLInputElement>('#spark-festivals-option')!
+festivalsOption.checked=document.body.dataset.sparkFestivals!=='false'
+festivalsOption.onchange=()=>{world3D?.festivals(festivalsOption.checked);api?.postMessage({type:'spark-spirits-set',festivals:festivalsOption.checked})}
+/** The season and the look of the spirits change at once on the island. */
+function showLook(){world3D?.look(seasonOption.value,styleOption.value)}
+seasonOption.onchange=()=>{showLook();api?.postMessage({type:'spark-spirits-set',season:seasonOption.value})}
+styleOption.onchange=()=>{showLook();api?.postMessage({type:'spark-spirits-set',style:styleOption.value})}
 const reactionsOption=document.querySelector<HTMLInputElement>('#spark-reactions-option')!
 reactionsOption.checked=document.body.dataset.sparkReactions!=='false'
 reactionsOption.onchange=()=>api?.postMessage({type:'spark-reactions-set',on:reactionsOption.checked})
 const soundOption=document.querySelector<HTMLInputElement>('#spark-sound-option')!,volumeOption=document.querySelector<HTMLInputElement>('#spark-volume-option')!
+const bellOption=document.querySelector<HTMLInputElement>('#spark-bell-option')!
+bellOption.checked=document.body.dataset.sparkBell!=='false'
+bellOption.onchange=()=>api?.postMessage({type:'spark-sound-set',bell:bellOption.checked})
+const promptOption=document.querySelector<HTMLInputElement>('#spark-bell-prompt-option')!
+promptOption.checked=document.body.dataset.sparkBellPrompt!=='false'
+promptOption.onchange=()=>{world3D?.answerPrompts(promptOption.checked);api?.postMessage({type:'spark-sound-set',prompts:promptOption.checked})}
 function showSound(on:boolean,volume:number){
   soundOption.checked=on
   if(Number.isFinite(volume))volumeOption.value=String(volume)
@@ -255,7 +281,9 @@ soundOption.onchange=()=>api?.postMessage({type:'spark-sound-set',on:soundOption
 volumeOption.oninput=()=>showSound(soundOption.checked,Number(volumeOption.value))
 volumeOption.onchange=()=>api?.postMessage({type:'spark-sound-set',volume:Number(volumeOption.value)})
 window.addEventListener('message',({data})=>{
-  if(data?.type==='spark-sound'){showSound(data.on===true,Number(data.volume));world3D?.sound(data.on===true,Number(volumeOption.value)/100)}
+  if(data?.type==='spark-sound'){showSound(data.on===true,Number(data.volume));bellOption.checked=data.bell!==false;promptOption.checked=data.prompts!==false;world3D?.answerPrompts(promptOption.checked);world3D?.sound(data.on===true,Number(volumeOption.value)/100,bellOption.checked)}
+  if(data?.type==='spark-spirits'){spiritsOption.value=String(Number(data.count));spiritSizeOption.value=String(Number(data.size));auraOption.value=String(Number(data.aura));showSpirits();if(data.season)seasonOption.value=String(data.season);if(data.style)styleOption.value=String(data.style);if(typeof data.festivals==='boolean'){festivalsOption.checked=data.festivals;world3D?.festivals(data.festivals)}showLook()}
+  if(data?.type==='spark-feast')world3D?.celebrate(String(data.feast))
   if(data?.type==='spark-reactions')reactionsOption.checked=data.on===true
   if(data?.type==='spark-3d')show3D(data.on===true)
   if(data?.type==='spark-through'){throughOption.checked=data.on===true;world3D?.seeThrough(throughOption.checked)}
@@ -328,6 +356,7 @@ zoomIn.addEventListener('click',()=>setPetZoom(petZoom+Number(petSlider.step)))
 zoomReset.addEventListener('click',()=>setPetZoom(100))
 window.addEventListener('message',(event:MessageEvent<unknown>)=>{
  const m=event.data as {type?:unknown;ids?:unknown;message?:unknown}|null
+ if(m?.type==='resident-pets'){residents=readResidents(m.ids,hiddenPets);world3D?.settle(residents);if(settings)renderPetPicker()}
  if(m?.type==='hidden-pets'){hiddenPets=readHiddenPets(m.ids);applyHiddenPets();draw()}
 })
 function pointerAt(event:PointerEvent){const rect=canvas.getBoundingClientRect();return {x:event.clientX-rect.left,y:event.clientY-rect.top}}
@@ -378,17 +407,24 @@ function filterPets(){
     let visible=false
     for(const pet of Array.from(section.querySelectorAll<HTMLButtonElement>('[data-pet]'))){
       const match=pet.textContent!.toLowerCase().includes(term)
-      pet.style.display=match?'':'none'
+      pet.parentElement!.style.display=match?'':'none'
       visible ||= match
     }
     section.style.display=visible?'':'none'
   }
 }
 search.oninput=filterPets
+/** Pets that never leave the 3D island, from the `pixelPet.residentPets` setting. */
+let residents=readResidents((document.body.dataset.residentPets??'').split(',').filter(Boolean),hiddenPets)
+function settleHere(ids:readonly string[]){
+  const next=readResidents(ids,hiddenPets)
+  if(ids.length>RESIDENTS)return false
+  residents=next;api?.postMessage({type:'resident-pets-set',ids:residents});return true
+}
 function renderPetPicker():void{
   const hidden=new Set(hiddenPets),focused=(document.activeElement as HTMLElement|null)?.dataset?.pet
   const head=document.createElement('div');head.className='pets-head'
-  const count=document.createElement('output');count.textContent=`${PET_CATALOG.length-hidden.size}/${PET_CATALOG.length} shown`
+  const count=document.createElement('output');count.textContent=`${PET_CATALOG.length-hidden.size}/${PET_CATALOG.length} shown · ${residents.length}/${RESIDENTS} live here`
   const all=document.createElement('button');all.dataset.petsAll='';all.textContent='Show all';all.disabled=!hidden.size
   const skills=document.createElement('button')
   skills.textContent='Skills';skills.id='arena-skills';skills.disabled=!randomWorld
@@ -411,7 +447,14 @@ function renderPetPicker():void{
         icon.getContext('2d')!.drawImage(sprite,0,0,128,128,0,0,128,128)
         button.append(icon)
       }
-      button.append(name);section.append(button)
+      button.append(name)
+      const cell=document.createElement('div'),stay=document.createElement('button'),lives=residents.includes(entry.id)
+      cell.className='pet-cell';stay.className='stay';stay.dataset.stay=entry.id;stay.setAttribute('aria-pressed',String(lives))
+      stay.disabled=!shown||!lives&&residents.length>=RESIDENTS
+      stay.title=!shown?'Show this pet first.':lives?entry.name+' lives on the 3D island and never leaves. Click to let it come and go.':stay.disabled?`No more than ${RESIDENTS} pets can live here.`:'Keep '+entry.name+' on the 3D island for good.'
+      stay.setAttribute('aria-label',stay.title)
+      stay.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5.5v-6h-5v6H4z"/></svg>'
+      cell.append(button,stay);section.append(cell)
     }
     return section
   })
@@ -421,10 +464,15 @@ function renderPetPicker():void{
 }
 petsPanel.addEventListener('click',event=>{
   const button=(event.target as HTMLElement).closest<HTMLButtonElement>('button');if(!button)return
+  const home=button.dataset.stay
+  if(home){
+    settleHere(residents.includes(home)?residents.filter(id=>id!==home):[...residents,home]);renderPetPicker()
+    petsPanel.querySelector<HTMLButtonElement>('button[data-stay="'+home+'"]')?.focus({preventScroll:true});return
+  }
   const id=button.dataset.pet
   if(!id&&button.dataset.petsAll===undefined)return
   const next=button.dataset.petsAll!==undefined?[]:id?hiddenPets.includes(id)?hiddenPets.filter(pet=>pet!==id):[...hiddenPets,id]:hiddenPets
-  hiddenPets=readHiddenPets(next);applyHiddenPets();api?.postMessage({type:'hidden-pets-set',ids:hiddenPets});draw()
+  hiddenPets=readHiddenPets(next);if(residents.some(r=>hiddenPets.includes(r)))settleHere(residents.filter(r=>!hiddenPets.includes(r)));applyHiddenPets();api?.postMessage({type:'hidden-pets-set',ids:hiddenPets});draw()
   if(!id)petsPanel.querySelector<HTMLButtonElement>('button[data-pet]')?.focus()
 })
 async function load(){
@@ -501,7 +549,16 @@ async function load3D(source:string):Promise<boolean>{
         read:()=>{try{return localStorage.getItem('spark-3d-spin')==='on'}catch{return false}},
         write:on=>{try{localStorage.setItem('spark-3d-spin',on?'on':'off')}catch{}},
       },
-      sound:{on:soundOption.checked,volume:Number(volumeOption.value)/100,write:on=>{soundOption.checked=on;api?.postMessage({type:'spark-sound-set',on})}},
+      sound:{on:soundOption.checked,volume:Number(volumeOption.value)/100,bell:bellOption.checked,write:on=>{soundOption.checked=on;api?.postMessage({type:'spark-sound-set',on})}},
+      tools:{
+        read:()=>{try{return localStorage.getItem('spark-3d-tools')==='open'}catch{return false}},
+        write:on=>{try{localStorage.setItem('spark-3d-tools',on?'open':'folded')}catch{}},
+      },
+      lens:{
+        read:()=>{try{return localStorage.getItem('spark-3d-lens')==='open'}catch{return false}},
+        write:on=>{try{localStorage.setItem('spark-3d-lens',on?'open':'folded')}catch{}},
+      },
+      residents:{read:()=>residents,write:settleHere},
       card:{
         read:()=>{try{return localStorage.getItem('spark-3d-card')!=='off'}catch{return true}},
         write:on=>{try{localStorage.setItem('spark-3d-card',on?'on':'off')}catch{}},
@@ -513,7 +570,7 @@ async function load3D(source:string):Promise<boolean>{
       },
       lost:()=>{leave3D(surface);void load().catch(loadFailed)},
     })
-    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked)
+    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked);showSpirits();showLook();world3D.festivals(festivalsOption.checked);world3D.answerPrompts(promptOption.checked)
     if(api)api.postMessage({type:'spark-models-ready'})
     else world3D.roster([])
     return true
@@ -535,6 +592,7 @@ function leave3D(surface:HTMLCanvasElement){
 window.addEventListener('message',({data:m})=>{
   if(m?.type==='spark-work')world3D?.work(m.work)
   if(m?.type==='spark-roster'&&Array.isArray(m.available))world3D?.roster(m.available)
+  if(m?.type==='spark-cries'&&m.files&&typeof m.files==='object')world3D?.cries(m.files)
   if(m?.type==='spark-model'&&(m.data===null||typeof m.data==='string'||m.data instanceof ArrayBuffer))void world3D?.model(m.slot,m.data)
 })
 const source3D=settings?undefined:document.body.dataset.world3d

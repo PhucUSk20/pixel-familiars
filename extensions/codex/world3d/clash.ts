@@ -30,6 +30,9 @@ export class Clash {
   /** -1 the first side is overrun, 1 the second one. */
   push=0
   private speed=0
+  private waited=0
+  /** Time that passes while they still turn to each other. The first shot waits for it, but not forever. */
+  waits(dt:number){return this.t<CHARGE-.15||this.t>CHARGE||(this.waited+=dt)>2.6?dt:0}
   /** Set when it is decided. `undefined` as winner means that both are thrown back. */
   end?:{at:number;winner?:0|1;landed:boolean}
   readonly sides:[Fighter[],Fighter[]]

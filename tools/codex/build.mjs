@@ -14,7 +14,7 @@ await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/k
 
 await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/deoxys-webview.ts'], outfile: 'dist/deoxys.js', bundle: true, platform: 'browser', target: 'es2022' })
 
-await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/world3d/index.ts'], outfile: 'dist/spark3d.js',  bundle: true, minify: true, platform: 'browser', target: 'es2022', globalName: 'Spark3D' })
+await build({ tsconfig: 'tsconfig.codex.json', entryPoints: ['extensions/codex/world3d/index.ts'], loader:{'.wav':'binary'}, outfile: 'dist/spark3d.js',  bundle: true, minify: true, platform: 'browser', target: 'es2022', globalName: 'Spark3D' })
 
 const decoder=await readFile('node_modules/three/examples/jsm/libs/draco/gltf/draco_decoder.js','utf8')
 await build({tsconfig:'tsconfig.codex.json',entryPoints:['extensions/codex/world3d/imported.ts'],

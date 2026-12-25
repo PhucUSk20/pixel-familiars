@@ -13,10 +13,10 @@ export const BALL={orb:0,shell:1,cells:2,dark:3,dome:4,prism:5}
 export const PIPE={beam:0,coil:1,flame:2,water:3,column:4,dark:5,funnel:6,prism:7,fire:8,streak:9}
 /** Added to a pipe style: thin at the start and full at the end, like the tail of a comet. */
 export const TAPER=.5
-export const CARD={ring:0,portal:1,seal:2,blade:3,crack:4,glow:5,clock:6,rift:7,flake:8,star:9,claw:10,mega:11,alpha:12,omega:13,delta:14,shield:15}
+export const CARD={ring:0,portal:1,seal:2,blade:3,crack:4,glow:5,clock:6,rift:7,flake:8,star:9,claw:10,mega:11,alpha:12,omega:13,delta:14,shield:15,patch:16,mist:17,blossom:18,fern:19,feather:20,plate:21,hex:22,veil:23}
 const SHAPES=['ball','pipe','card','gem'] as const
 type Shape=typeof SHAPES[number]
-export const VFX_LIMIT=192
+export const VFX_LIMIT=320
 const STRIDE=20
 
 /**
@@ -31,6 +31,9 @@ export class Vfx {
   right:Vec3=[1,0,0]
   up:Vec3=[0,1,0]
   eye:Vec3=[0,0,1]
+  /** Small shapes are drawn this much larger, so they can still be seen from afar. */
+  magnify=1
+  private seen(r:number){return r<.6?r*(1+(this.magnify-1)*(1-r/.6)):r}
   begin(time:number){this.time=time;for(const s of SHAPES)this.count[s]=0}
   get total(){return SHAPES.reduce((n,s)=>n+this.count[s],0)}
   private put(shape:Shape,x:Vec3,y:Vec3,z:Vec3,o:Vec3,color:Vec3,alpha:number,style:number,t:number,seed:number,extra:number){
@@ -38,10 +41,12 @@ export class Vfx {
     this.data[shape].set([x[0],y[0],z[0],o[0],x[1],y[1],z[1],o[1],x[2],y[2],z[2],o[2],...color,alpha,style,t,seed,extra],this.count[shape]++*STRIDE)
   }
   ball(at:Vec3,r:number,color:Vec3,alpha=1,style=BALL.orb,squash=1,seed=0){
+    r=this.seen(r)
     if(r>.005)this.put('ball',[r,0,0],[0,r*squash,0],[0,0,r],at,color,alpha,style,0,seed,0)
   }
   /** A tube from a to b. */
   pipe(a:Vec3,b:Vec3,r:number,color:Vec3,alpha=1,style=PIPE.beam,seed=0){
+    r=this.magnify>1?this.seen(r*4)/4:r
     const l=gap(a,b)
     if(l<.02||r<.004)return
     const d=unit(add(b,a,-1)),[u,v]=around(d)
@@ -50,6 +55,7 @@ export class Vfx {
   /** A flat picture. It faces the camera, lies on the ground (`flat`), or faces `normal`. */
   card(at:Vec3,r:number,color:Vec3,alpha=1,style=CARD.ring,o:{flat?:boolean;normal?:Vec3;spin?:number;t?:number;seed?:number;wide?:number}={}){
     if(r<.01)return
+    r=this.seen(r)
     let u=this.right,v=this.up
     if(o.flat){u=[1,0,0];v=[0,0,-1]}
     else if(o.normal)[u,v]=around(unit(o.normal))
@@ -158,7 +164,7 @@ void main(){
     if(fract(what.x)>.2)a*=smoothstep(0.,.6,y);
   }else if(shape==2){
     vec2 p=local.xy;float r=length(p),w=atan(p.y,p.x),k=0.;
-    if(r>1.&&style!=7.&&style!=10.)discard;
+    if(r>1.&&style!=7.&&style!=10.&&style!=23.&&style!=19.)discard;
     if(style==0.){k=line(r-.86,.13)+.25*smoothstep(.2,.86,r)*step(r,.86);cover=.95;}
     else if(style==1.){
       float s=sin(w*3.+8.*log(r+.12)+time*5.);
@@ -175,7 +181,7 @@ void main(){
     }else if(style==5.){k=(1.-r)*(1.-r);cover=.2;}
     else if(style==6.){
       k=line(r-.95,.05)+line(r-.72,.025);float q=abs(fract(w*1.90986)-.5);k+=smoothstep(.46,.5,q)*step(.76,r)*step(r,.92);
-      vec2 d1=vec2(cos(-time*5.),sin(-time*5.)),d2=vec2(cos(-time*.9),sin(-time*.9));
+      float pace=t>0.?t:5.;vec2 d1=vec2(cos(-time*pace),sin(-time*pace)),d2=vec2(cos(-time*pace*.18),sin(-time*pace*.18));
       k+=line(d1.x*p.y-d1.y*p.x,.03)*step(0.,dot(d1,p))*step(r,.68)+line(d2.x*p.y-d2.y*p.x,.045)*step(0.,dot(d2,p))*step(r,.42);
     }else if(style==7.){
       float h=.34*(1.-p.x*p.x)*(1.+.35*(noise(vec2(p.x*6.,seed))-.5)),q=abs(p.y)/max(h,.001);if(q>1.)discard;
@@ -205,6 +211,28 @@ void main(){
     }else if(style==15.){
       float e=abs(p.x)*1.15+max(0.,-p.y)*.75;k=smoothstep(.86,.8,max(e,p.y));if(k<.01)discard;
       float rim=smoothstep(.62,.8,max(e,p.y));c=mix(c,vec3(1.,.95,.75),max(rim,line(p.x,.06)*.8));k*=.6+.4*rim;
+    }else if(style==16.){
+      // Ground that has changed: a stain without a sharp edge.
+      float q=noise(p*2.6+seed)*.65+noise(p*7.+seed)*.35;k=smoothstep(.98,.3,r+(q-.5)*.75);c*=.82+.36*noise(p*9.+seed);cover=1.;
+    }else if(style==17.){
+      float q=noise(p*2.2+seed+vec2(time*.09,0.))*.6+noise(p*5.+seed-vec2(time*.05,0.))*.4;k=smoothstep(1.,.1,r)*smoothstep(.2,.75,q+.25*(1.-r));cover=1.;
+    }else if(style==18.){
+      // Five petals around a yellow heart.
+      float b=.62+.36*cos(w*5.);k=step(r,b);c=mix(c*(.72+.4*r),vec3(1.,.86,.35),step(r,.24));cover=1.;
+    }else if(style==19.){
+      // Blades that lean outwards from one root.
+      for(int i=0;i<5;i++){float o=(float(i)-2.)*.34,y=(p.y+1.)*.5,x=p.x-o*y*y*1.25-o*.2,h=1.-.16*abs(float(i)-2.)-.12*hash(vec2(seed,float(i)));k=max(k,step(abs(x),.095*(1.-y/h))*step(y,h));}
+      c*=.62+.5*(p.y+1.)*.5;cover=1.;
+    }else if(style==20.){
+      float y=p.y,e=.3*(1.-y*y)*(1.-.35*y);k=step(abs(p.x-.12*y*y),e);c=mix(c,vec3(1.),.4*line(p.x-.12*y*y,.07));cover=.95;
+    }else if(style==21.){
+      vec2 q=abs(p)-vec2(.5,.78);float e=max(q.x,q.y);e=max(e,(abs(p.x)+abs(p.y)-1.08)*.7);k=step(e,0.);c=mix(c,vec3(1.),.55*smoothstep(-.14,-.02,e)+.25*step(p.x+p.y*.4,-.1));cover=1.;
+    }else if(style==22.){
+      vec2 q=abs(p);float e=max(q.x*.866+q.y*.5,q.y);k=step(e,.86)*(.3+.7*smoothstep(.55,.82,e));c=mix(c,vec3(1.),.3*smoothstep(.6,.84,e));cover=.6;
+    }else if(style==23.){
+      // Folds of a curtain of light, brighter at its lower hem.
+      float x=p.x+.13*sin(p.y*2.+time*.35+seed),f=.5+.5*sin(x*9.+sin(x*4.+time*.3+seed)*1.6+time*.25),y=(p.y+1.)*.5;
+      k=(.25+.75*f*f)*smoothstep(0.,.13,y)*pow(1.-y,.9)*smoothstep(1.,.55,abs(p.x));c=mix(c,vec3(.75,.55,1.),y*.6);cover=.12;
     }
     a*=clamp(k,0.,1.);
   }else{
