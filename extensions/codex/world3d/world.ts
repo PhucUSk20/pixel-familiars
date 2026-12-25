@@ -24,6 +24,7 @@ import {Presence} from './presence'
 import {Auras} from './aura'
 import {Feasts} from './feasts'
 import {BREAK,ENTRANCE,Terastal} from './terastal'
+import {Overdrive} from './overdrive'
 import {BEAMS,Clash,RIVALS,duelMove} from './clash'
 import {Gathering,carries} from './gathering'
 import {tread,type Step} from './trails'
@@ -534,6 +535,7 @@ export class World {
   readonly presence:Presence
   readonly auras:Auras
   readonly terastal:Terastal
+  readonly overdrive=new Overdrive()
   readonly feasts:Feasts
   readonly scars:Scars
   readonly wilds:Wilds
@@ -1167,7 +1169,7 @@ export class World {
     this.feasts.update(this,dt);this.skies.update(this,dt);this.vigil.update(this,dt);this.seasons.update(this,dt)
     this.bell.update(this,dt);this.rift.update(this,dt)
     this.effects.weathered=this.skies
-    this.presence.update(this,dt);this.auras.update(this,dt);this.terastal.update(this,dt)
+    this.presence.update(this,dt);this.auras.update(this,dt);this.terastal.update(this,dt);this.overdrive.update(this,dt)
     this.scars.update(this,dt,this.effects.landed,this.effects.streams)
     this.wilds.update(this,dt,this.effects.landed)
     this.company.update(this,dt)

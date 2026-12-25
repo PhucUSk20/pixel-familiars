@@ -43,7 +43,7 @@ test('a finished task gives one stroke and light over the whole island',()=>{
   assert.equal(heard,2);assert.equal(bell.strokes,2)
 })
 
-test('a prompt gives one soft stroke in blue without lanterns, unless the viewer turns it off',()=>{
+test('a prompt gives one soft stroke in blue without lanterns',()=>{
   const world=new World(seeded(6),false,member,VALLEY),{bell,wilds}=world,work={busy:false,running:false,failing:false,passed:0,fresh:false}
   bell.tell({...work,asked:3,sent:true});run(world,1);assert.ok(!bell.ringing)
   assert.equal(bell.tell({...work,asked:4,sent:true}),'asked');assert.equal(bell.tell({...work,asked:4,sent:true}),undefined)
@@ -52,7 +52,6 @@ test('a prompt gives one soft stroke in blue without lanterns, unless the viewer
   // The task ends while the bell still swings: a second stroke, in gold.
   assert.equal(bell.tell({...work,asked:4,sent:true,finished:1,rung:true}),'done');run(world,3);assert.equal(bell.strokes,2);assert.ok(bell.tones[3]>bell.tones[5],'gold')
   run(world,14);assert.ok(!bell.ringing)
-  bell.prompts=false;assert.equal(bell.tell({...work,asked:5,sent:true,finished:1}),undefined);assert.ok(!bell.ringing)
 })
 
 test('after the bell the spirits stop, bow and let lanterns go; there are never too many',()=>{

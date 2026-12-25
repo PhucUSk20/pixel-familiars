@@ -33,14 +33,15 @@ test('the 3D button saves the setting and reloads the island in both directions'
   const code=buildSync({entryPoints:['extensions/codex/arena.ts'],platform:'node',bundle:true,external:['vscode'],write:false}).outputFiles[0].text
   const mod={exports:{} as any}
   new Function('require','module',code)((name:string)=>name==='vscode'?vscode:require(name),mod)
-  const context={extensionUri:uri(folder),globalStorageUri:uri(folder),globalState:{get:()=>undefined},subscriptions:[]}
+  const context={extension:{packageJSON:{version:'1.2.3'}},extensionUri:uri(folder),globalStorageUri:uri(folder),globalState:{get:()=>undefined},subscriptions:[]}
   let work:(mood:unknown)=>void=()=>{}
   const arena=new mod.exports.Arena(context,{subscribe:()=>disposable,visible:()=>{},work:(f:typeof work)=>{work=f;return disposable}})
   let receive:(m:unknown)=>void=()=>{},gone=()=>{}
-  const view={visible:true,onDidChangeVisibility:()=>disposable,onDidDispose:(f:()=>void)=>{gone=f},
+  const view={description:'',visible:true,onDidChangeVisibility:()=>disposable,onDidDispose:(f:()=>void)=>{gone=f},
     webview:{html:'',cspSource:'https://spark.test',asWebviewUri:(u:unknown)=>u,postMessage:async(m:unknown)=>{messages.push(m);return true},onDidReceiveMessage:(f:typeof receive)=>{receive=f;return disposable}}}
   try{
     arena.resolveWebviewView(view)
+    assert.equal(view.description,'v1.2.3')
     assert.match(view.webview.html,/data-spark3d="false"/)
     assert.doesNotMatch(view.webview.html,/data-world3d=/)
     receive({type:'spark-3d-set',on:true});await new Promise(setImmediate)
@@ -95,15 +96,18 @@ test('the 3D button saves the setting and reloads the island in both directions'
     receive({type:'spark-reactions-set',on:false});await new Promise(setImmediate)
     assert.equal(values.spark3dReactions,false);assert.ok(messages.some(m=>m.type==='spark-reactions'&&m.on===false))
     // Sound is off until somebody asks for it. The page follows the switch and the volume without a reload.
-    assert.match(html,/data-spark-sound="false" data-spark-bell="true" data-spark-volume="50"/)
+    assert.match(html,/data-spark-sound="false" data-spark-bell="50" data-spark-volume="50"/)
     receive({type:'spark-sound-set',on:true});await new Promise(setImmediate)
-    assert.deepEqual(messages.pop(),{type:'spark-sound',on:true,volume:50,bell:true,prompts:true})
+    assert.deepEqual(messages.pop(),{type:'spark-sound',on:true,volume:50,bell:50,pets:true,petVolume:100})
     receive({type:'spark-sound-set',volume:20});await new Promise(setImmediate)
-    assert.deepEqual(messages.pop(),{type:'spark-sound',on:true,volume:20,bell:true,prompts:true})
-    receive({type:'spark-sound-set',bell:false});await new Promise(setImmediate)
-    assert.deepEqual(messages.pop(),{type:'spark-sound',on:true,volume:20,bell:false,prompts:true})
-    for(const wrong of [{on:'yes'},{volume:900},{volume:'loud'}])receive({type:'spark-sound-set',...wrong})
-    await new Promise(setImmediate);assert.equal(values.spark3dSound,true);assert.equal(values.spark3dVolume,20)
+    assert.deepEqual(messages.pop(),{type:'spark-sound',on:true,volume:20,bell:50,pets:true,petVolume:100})
+    receive({type:'spark-sound-set',bell:300});await new Promise(setImmediate);assert.equal(messages.pop().bell,300)
+    receive({type:'spark-sound-set',bell:80});await new Promise(setImmediate)
+    assert.deepEqual(messages.pop(),{type:'spark-sound',on:true,volume:20,bell:80,pets:true,petVolume:100})
+    receive({type:'spark-sound-set',pets:false});await new Promise(setImmediate);receive({type:'spark-sound-set',petVolume:40});await new Promise(setImmediate)
+    assert.deepEqual(messages.pop(),{type:'spark-sound',on:true,volume:20,bell:80,pets:false,petVolume:40})
+    for(const wrong of [{on:'yes'},{volume:900},{volume:'loud'},{bell:false},{bell:0},{bell:301},{pets:1},{petVolume:101}])receive({type:'spark-sound-set',...wrong})
+    await new Promise(setImmediate);assert.equal(values.spark3dSound,true);assert.equal(values.spark3dVolume,20);assert.equal(values.spark3dBellVolume,80,'the bell cannot be silenced')
     // The number and the size of the spirits follow their sliders, and nothing but valid numbers.
     assert.match(html,/data-spark-spirits="100" data-spark-spirit-size="100" data-spark-aura="100"/)
     receive({type:'spark-spirits-set',count:0});await new Promise(setImmediate)
@@ -114,7 +118,7 @@ test('the 3D button saves the setting and reloads the island in both directions'
     assert.deepEqual(messages.pop(),{type:'spark-spirits',count:0,size:150,aura:50,season:'calendar',style:'mixed',festivals:true})
     receive({type:'spark-spirits-set',season:'winter'});await new Promise(setImmediate);receive({type:'spark-spirits-set',style:'fox'});await new Promise(setImmediate)
     assert.deepEqual(messages.pop(),{type:'spark-spirits',count:0,size:150,aura:50,season:'winter',style:'fox',festivals:true})
-    assert.match(html,/data-spark-season="calendar" data-spark-spirit-style="mixed" data-spark-bell-prompt="true"/)
+    assert.match(html,/data-spark-season="calendar" data-spark-spirit-style="mixed" data-spark-pet-sound="true" data-spark-pet-volume="100"/)
     for(const v of ['cycle','autumn'])assert.match(html,new RegExp('<option value="'+v+'">'));assert.match(html,/<option value="pilgrim">Ghost pilgrims</)
     receive({type:'spark-spirits-set',festivals:false});await new Promise(setImmediate)
     assert.deepEqual(messages.pop(),{type:'spark-spirits',count:0,size:150,aura:50,season:'winter',style:'fox',festivals:false})
@@ -122,6 +126,6 @@ test('the 3D button saves the setting and reloads the island in both directions'
     await new Promise(setImmediate);assert.equal(values.spark3dSpirits,0);assert.equal(values.spark3dSpiritSize,150)
     receive({type:'spark-3d-set',on:false});await new Promise(setImmediate)
     assert.doesNotMatch(view.webview.html,/data-world3d=/)
-    assert.deepEqual(targets,[1,1,1,1,1,1,1,1,1,1,1,1,1])
+    assert.deepEqual(targets,[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1])
   }finally{gone();arena.dispose();rmSync(folder,{recursive:true,force:true})}
 })

@@ -14,6 +14,7 @@ import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js'
 import {Mesh,Shader,type GL} from './gl'
 import type {Creature} from './world'
 import type {WorldModel} from './scene'
+import {DRIVES,HEAT,TONES,VEIL,heatOf,rolesOf,shows,type Role} from './overdrive'
 import {checkGLB,type Slot} from '../spark-glb'
 
 declare const DRACO_SOURCE:string
@@ -29,11 +30,11 @@ class OfflineDraco extends DRACOLoader{
 const vertex=`
 in vec3 position,normal;
 in vec2 uv;
-in vec4 joints,weights,color;
+in vec4 joints,weights,color,heat;
 uniform mat4 view,model,bind,unbind;
 uniform bool skinned;
 uniform highp sampler2D bones;
-out vec3 world,facing;out vec2 tex;out vec4 dye;
+out vec3 world,facing;out vec2 tex;out vec4 dye,hot;
 mat4 joint(float j){
   int r=int(j);
   return mat4(texelFetch(bones,ivec2(0,r),0),texelFetch(bones,ivec2(1,r),0),
@@ -48,20 +49,20 @@ void main(){
   }
   world=(m*vec4(position,1.)).xyz;
   facing=transpose(inverse(mat3(m)))*normal;
-  dye=color;tex=uv;
+  dye=color;tex=uv;hot=heat;
   gl_Position=view*vec4(world,1.);
 }`
 const cutout=`
-in vec3 world,facing;in vec2 tex;in vec4 dye;
+in vec3 world,facing;in vec2 tex;in vec4 dye,hot;
 uniform sampler2D albedo;
 uniform vec4 factor;
-uniform float cutoff,flash,pulse,crystal;uniform vec4 glow,aura,tera;uniform vec3 eye;
+uniform float cutoff,flash,pulse,crystal;uniform vec4 glow,aura,tera,drive;uniform vec3 eye;
 out vec4 result;
 void main(){
   vec4 c=texture(albedo,tex)*dye*factor;
   if(c.a<cutoff)discard;
-`
-const fragment=cutout+`
+`+VEIL
+const fragment='uniform vec3 tone[3];uniform float volt;'+cutout+`
   vec3 n=normalize(facing);
   vec3 base=mix(lit(c.rgb,world,n,true),c.rgb,.29);
   if(crystal>.5){
@@ -75,6 +76,7 @@ const fragment=cutout+`
     base+=k*(1.-own*.7)*(glint*.8+pow(1.-abs(face),2.6)*vec3(.42,.5,.6));
     base=mix(base,c.rgb*1.1,own);
   }
+`+HEAT+`
   if(tera.a>.003){
     // Terastallized: the body is one cut stone. Its shape is split into flat facets, each with a light of its own, and their edges shine.
     vec3 cut=n*2.6+.5,q=normalize(floor(cut)+.013),e=abs(fract(cut)-.5),ray=normalize(vec3(-.52,.74,.43));
@@ -89,7 +91,7 @@ const fragment=cutout+`
   vec3 shine=mix(base*(1.+.25*pulse),vec3(1.),flash);
   result=vec4(mix(shine,glow.rgb,glow.a),1.);
 }`
-const attributes=['position','normal','uv','joints','weights','color']
+const attributes=['position','normal','uv','joints','weights','color','heat']
 function floats(a:BufferAttribute|InterleavedBufferAttribute|undefined,n:number,width:number,fallback=0){
   const out=new Float32Array(n*width)
   if(a&&a.count!==n)throw Error('Inconsistent vertex data')
@@ -119,7 +121,8 @@ async function paint(gl:GL,image:ImageBitmap){
   bind();gl.generateMipmap(gl.TEXTURE_2D);free()
   return texture
 }
-function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture){
+type State={power:number;time:number}
+function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture,role?:Role,box?:readonly [number,number]){
   const g=node.geometry,m=node.material as MeshStandardMaterial,n=g.attributes.position.count
   if(Array.isArray(m)||!m.color)throw Error('Use one base color material per primitive')
   if(!g.attributes.normal)g.computeVertexNormals()
@@ -144,8 +147,12 @@ function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture){
   const idx=g.index?new Uint32Array(g.index.array):undefined
   if(idx?.some(i=>i>=n))throw Error('Invalid triangle indices')
   const count=idx?.length??n
+  const spot=new Vector3()
+  // Only the few parts with a second state carry this. The others read zeros.
+  const heat=role&&!role.spare?[{data:heatOf(role,{count:n,uv:uv.data,joints:joint.data,weights:weight.data,names:skin?.skeleton.bones.map(b=>b.name)??[],box,
+    at(i,out){node.getVertexPosition(i,spot).applyMatrix4(node.matrixWorld).toArray(out)}}),size:4}]:[]
   const mesh=new Mesh(gl,count,[floats(g.attributes.position,n,3),floats(g.attributes.normal,n,3),
-    uv,joint,weight,colors],idx)
+    uv,joint,weight,colors,...heat],idx)
   const tex=painted??gl.createTexture()!,bones=gl.createTexture()!
   gl.activeTexture(gl.TEXTURE1)
   if(!painted){
@@ -160,7 +167,10 @@ function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture){
   gl.activeTexture(gl.TEXTURE0)
   const factor=[...m.color.clone().convertLinearToSRGB().toArray(),m.opacity]
   return {triangles:count/3,dispose(){if(!painted)gl.deleteTexture(tex);gl.deleteTexture(bones);mesh.dispose()},
-    draw(shader:Shader,shadow:boolean){
+    draw(shader:Shader,shadow:boolean,{power,time}:State){
+      if(!shows(role,power,time))return
+      // Without the list a corner would read 0,0,0,1 here.
+      if(!heat.length)gl.vertexAttrib4f(6,0,0,0,0)
       gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex)
       gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,bones)
       if(skin){
@@ -173,6 +183,7 @@ function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture){
       gl.activeTexture(gl.TEXTURE0)
       shader.int('albedo',1).int('bones',2).int('skinned',skin?1:0).mat4('model',mat(node.matrixWorld))
         .vec4('factor',factor).float('cutoff',m.alphaTest||.08).float('crystal',m.name==='crystal'?1:0)
+        .vec4('drive',[power,time%600,role?.seen??0,role?.pale?1:0])
       mesh.draw()
     }}
 }
@@ -377,6 +388,8 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
   if(snake)anchor.position.set(0,0,0)
   group.add(anchor)
   const parts:ReturnType<typeof part>[]=[]
+  const drive=DRIVES[slot],roles=drive&&rolesOf(slot,nodes.map(n=>n.geometry.index?.count??n.geometry.attributes.position.count))
+  const tone=drive&&new Float32Array(Object.values(TONES[drive]).flat()),state={power:0,time:0}
   const {lit,depth}=shadersOf(gl,lighting)
   // Parts often share a picture. It goes to the GPU once.
   const textures=new Map<ImageBitmap,WebGLTexture>()
@@ -388,7 +401,7 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
       const image=(node.material as MeshStandardMaterial).map?.image as ImageBitmap|undefined
       if(image&&(image.width>4096||image.height>4096))throw Error('Texture exceeds 4096 pixels')
       if(image&&!textures.has(image)){textures.set(image,await paint(gl,image));since=performance.now()}
-      parts.push(part(gl,node,image&&textures.get(image)))
+      parts.push(part(gl,node,image&&textures.get(image),roles?.[parts.length],[box.min.y,box.max.y]))
       if(performance.now()-since>9){await breathe();since=performance.now()}
     }
   }
@@ -397,7 +410,8 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
   for(const image of images)image?.close?.()
   return {
     lit,depth,dispose,triangles:count/3,clips:total,
-    update(c:Creature,time:number){
+    update(c:Creature,time:number,power=0){
+      state.power=power;state.time=time
       const m=c.motion(time)
       beat?.reset()
       pose?.(m)
@@ -449,6 +463,9 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
       }
       group.updateMatrixWorld(true)
     },
-    draw(shadow){for(const p of parts)p.draw(shadow?depth:lit,shadow)}
+    draw(shadow){
+      if(!shadow&&tone)lit.vec3s('tone',tone).float('volt',drive==='volt'?1:drive==='life'?-1:0)
+      for(const p of parts)p.draw(shadow?depth:lit,shadow,state)
+    }
   }
 }

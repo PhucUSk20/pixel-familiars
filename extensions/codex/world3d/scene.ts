@@ -19,7 +19,8 @@ import {DriftPainter,seasonal,type Ground,type Seasons} from './seasons'
 
 export interface WorldModel{
   lit:Shader;depth:Shader;triangles:number;clips:number
-  update(c:Creature,time:number):void
+  /** `power`: how far a pet with two states is in the stronger one. */
+  update(c:Creature,time:number,power?:number):void
   draw(shadow:boolean):void
   dispose():void
 }
@@ -566,7 +567,7 @@ export class Scene {
       if(!seen(c))return
       const model=this.imported.get(c.model)
       if(model){
-        model.update(c,time)
+        model.update(c,time,world.overdrive.power(c.id))
         model.depth.use().mat4('view',this.sun.matrix)
         model.draw(true)
       }else{

@@ -187,18 +187,19 @@ try{
       // The tour glides and turns only while the viewer wants it. It never zooms by itself.
       await view.press('0');await page.waitForTimeout(500)
       assert.equal(Number(await view.getAttribute('data-bell')),strokes+1)
-      // A prompt is answered with one stroke as well, unless that is switched off.
+      // A prompt is answered with one stroke as well. The bell cannot be switched off, only made softer, and a new level is heard at once.
       await job({passed:1,finished:3,asked:1,sent:true});await page.waitForFunction(n=>Number(document.querySelector('#arena-3d').dataset.bell)===n+2,strokes);await page.waitForTimeout(700)
       await view.screenshot({path:'dist/spark3d-prompt.png'})
       const choose=(id,value)=>page.evaluate(([id,value])=>{const e=document.querySelector(id);if(typeof value==='boolean')e.checked=value;else e.value=value;e.dispatchEvent(new Event('change'))},[id,value]),last=()=>page.evaluate(()=>window.sent.at(-1))
-      await choose('#spark-bell-prompt-option',false);assert.deepEqual(await last(),{type:'spark-sound-set',prompts:false})
-      await job({passed:1,finished:3,asked:2,sent:true});await page.waitForTimeout(1500);assert.equal(Number(await view.getAttribute('data-bell')),strokes+2)
+      assert.equal(await page.locator('input[type=checkbox][id*=bell]').count(),0);await choose('#spark-bell-volume','0');assert.deepEqual(await last(),{type:'spark-sound-set',bell:10})
+      await page.evaluate(()=>window.postMessage({type:'spark-sound',on:false,volume:50,bell:80,pets:true,petVolume:100},'*'));await page.waitForFunction(n=>Number(document.querySelector('#arena-3d').dataset.tolled)===n+3,tolled)
+      await job({passed:1,finished:3,asked:2,sent:true});await page.waitForFunction(n=>Number(document.querySelector('#arena-3d').dataset.tolled)===n+4,tolled)
       // The season and the look of the spirits change at once, and the host saves them.
       await choose('#spark-season-option','winter');assert.deepEqual(await last(),{type:'spark-spirits-set',season:'winter'});await page.waitForFunction(()=>{const {season,snow}=document.querySelector('#arena-3d').dataset;return season==='winter'&&Number(snow)>.6},null,{timeout:60000})
       await choose('#spark-spirit-style-option','fox');assert.deepEqual(await last(),{type:'spark-spirits-set',style:'fox'});await page.waitForFunction(()=>document.querySelector('#arena-3d').dataset.spirits==='fox')
       await view.screenshot({path:'dist/spark3d-winter.png'})
       await choose('#spark-season-option','off');await page.waitForFunction(()=>Number(document.querySelector('#arena-3d').dataset.snow)<.4,null,{timeout:60000})
-      assert.equal(Number(await view.getAttribute('data-tolled')),tolled+2)
+      assert.equal(Number(await view.getAttribute('data-tolled')),tolled+4)
       const film=value=>page.waitForFunction(value=>document.querySelector('#arena-3d').dataset.film===value,value),framed=await camera()
       assert.equal(await view.getAttribute('data-film'),'off')
       await view.press('c');await film('on');await page.waitForTimeout(6500)
@@ -231,7 +232,9 @@ try{
       assert.equal(await view.getAttribute('data-sound'),'off')
       await view.press('m');await page.waitForFunction(()=>document.querySelector('#arena-3d').dataset.sound==='on')
       assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{type:'spark-sound-set',on:true})
-      await page.evaluate(()=>window.postMessage({type:'spark-sound',on:false,volume:30},'*'))
+      assert.deepEqual(await page.evaluate(()=>['#spark-pet-sound-option','#spark-pet-volume'].map(id=>document.querySelector(id).disabled)),[false,false])
+      await choose('#spark-pet-sound-option',false);assert.deepEqual(await last(),{type:'spark-sound-set',pets:false});assert.equal(await page.evaluate(()=>document.querySelector('#spark-pet-volume').disabled),true)
+      await page.evaluate(()=>window.postMessage({type:'spark-sound',on:false,volume:30,bell:80,pets:false,petVolume:100},'*'))
       await page.waitForFunction(()=>document.querySelector('#arena-3d').dataset.sound==='off')
       // The card tells about the pet in the close-up and stays clear of the camera buttons.
       const about=page.locator('#spark-card')
@@ -375,9 +378,17 @@ try{
       await toggle.click()
       assert.deepEqual(await page.evaluate(()=>window.sent.at(-1)),{type:'spark-3d-set',on:false})
       await page.screenshot({path:'dist/spark3d-panel.png'})
+      // While the usage bar is dragged, the island is drawn anew at each size and never goes blank.
+      const edge=await page.evaluate(()=>{const r=document.querySelector('#spark-grip').getBoundingClientRect();return [r.left+r.width/2,r.top]}),tall=await view.evaluate(c=>c.clientHeight)
+      const lit=async()=>{const shot=(await view.screenshot()).toString('base64');return page.evaluate(async shot=>{const b=await createImageBitmap(new Blob([Uint8Array.from(atob(shot),c=>c.charCodeAt(0))])),t=document.createElement('canvas');t.width=t.height=24;const x=t.getContext('2d');x.drawImage(b,0,0,24,24);const d=x.getImageData(0,0,24,24).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]+d[i+1]+d[i+2]>30)n++;return n/576},shot)}
+      await page.mouse.move(...edge);await page.mouse.down();const seen3D=[]
+      for(let i=1;i<=10;i++){await page.mouse.move(edge[0],edge[1]-i*9);seen3D.push(await lit())}
+      await page.screenshot({path:'dist/spark3d-usage-bar.png'});await page.mouse.up()
+      assert.ok(tall-await view.evaluate(c=>c.clientHeight)>70,'the bar takes the room it is given');assert.ok(Math.min(...seen3D)>.5,'the island stays in the picture: '+seen3D)
+      await page.locator('#spark-grip').dispatchEvent('dblclick');assert.equal(await view.evaluate(c=>c.clientHeight),tall)
       const before=await view.evaluate(c=>[c.width,c.height])
-      await page.setViewportSize({width:260,height:360});await page.waitForTimeout(200)
-      assert.notDeepEqual(await view.evaluate(c=>[c.width,c.height]),before)
+      await page.setViewportSize({width:260,height:360})
+      await page.waitForFunction(([w,h])=>{const c=document.querySelector('#arena-3d');return c.width!==w||c.height!==h},before)
       assert.deepEqual(errors,[])
       console.log('3D:',await view.evaluate(c=>({...c.dataset})))
       // Losing the GPU brings back the 2D island in the same page.

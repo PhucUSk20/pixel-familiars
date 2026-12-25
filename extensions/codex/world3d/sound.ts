@@ -10,6 +10,15 @@ const CROWD=14,PAUSE:Partial<Record<Cue['kind'],number>>={roar:1.25,cast:.25,hit
 
 type Noise={from:number;to:number;q:number;type:BiquadFilterType;gain:number;time:number}
 type Tone={wave:OscillatorType;from:number;to:number;gain:number;time:number;wobble?:[rate:number,depth:number]}
+/** What a pet makes itself: its cry, its steps and its moves. The rest is the island. */
+const OWN:ReadonlySet<Cue['kind']>=new Set<Cue['kind']>(['roar','cast','hit','step','change','gate','duel','blast','tera','crystal'])
+/** How loud each part is, 0..1. The bell has a level of its own, because it always rings, and goes up to `LOUDEST`. */
+export type Levels={all:number;pets:number;bell:number}
+/** The bell can be soft but never silent, and three times as loud as its recording. */
+export const SOFTEST=.1,LOUDEST=3
+/** What the limiter adds to all quiet sound. The bell goes past it, or it would be pressed down when it is loud, and gets the same here. */
+const MAKEUP=1.1
+const level=(v:number,least=0,most=1)=>Number.isFinite(v)?max(least,min(most,v)):.5
 /** How each kind of move sounds when it begins. */
 const CAST:Record<Kind,{noise?:Noise;tone?:Tone;grit?:number}>={
   fire:{noise:{from:260,to:1500,q:.7,type:'bandpass',gain:.6,time:1.1},grit:26},
@@ -39,21 +48,27 @@ const MIX:Record<Cue['kind'],number>={
 export class Orchestra {
   private readonly bank:CallBank
   private readonly out:GainNode
+  private readonly pets:GainNode
+  private readonly chime:GainNode
   private readonly room:GainNode
+  /** The echo of the pets, which follows their level. */
+  private readonly den:GainNode
   private readonly hiss:AudioBuffer
   private readonly beds:Record<'wind'|'rain'|'water'|'beam',GainNode>
   private readonly last=new Map<string,number>()
   private voices=0
-  constructor(readonly ctx:BaseAudioContext,volume=.5){
+  constructor(readonly ctx:BaseAudioContext,volume=.5,pets=1,bell=volume){
     this.bank=new CallBank(ctx)
     const limiter=ctx.createDynamicsCompressor()
     limiter.threshold.value=-14;limiter.ratio.value=8;limiter.attack.value=.004;limiter.release.value=.2
     this.out=ctx.createGain();this.out.gain.value=volume
+    this.pets=ctx.createGain();this.pets.gain.value=pets;this.pets.connect(this.out)
+    this.chime=ctx.createGain();this.chime.gain.value=bell*MAKEUP
     // Whatever still gets past the limiter bends softly instead of cutting off.
     const edge=ctx.createWaveShaper(),bend=new Float32Array(1025)
     for(let i=0;i<1025;i++){const v=i/512-1,a=Math.abs(v);bend[i]=Math.sign(v)*(a<.6?a:.6+.32*Math.tanh((a-.6)/.32))}
     edge.curve=bend
-    this.out.connect(limiter);limiter.connect(edge);edge.connect(ctx.destination)
+    this.out.connect(limiter);limiter.connect(edge);this.chime.connect(edge);edge.connect(ctx.destination)
     // Two seconds of noise for everything that hisses, and the echo of open country.
     const rate=ctx.sampleRate,noise=this.hiss=ctx.createBuffer(1,rate*2,rate),data=noise.getChannelData(0)
     for(let i=0;i<data.length;i++)data[i]=random()*2-1
@@ -62,6 +77,7 @@ export class Orchestra {
     const hall=ctx.createConvolver();hall.buffer=echo
     this.room=ctx.createGain();this.room.gain.value=.23
     this.room.connect(hall);hall.connect(this.out)
+    this.den=ctx.createGain();this.den.gain.value=pets;this.den.connect(this.room)
     const bed=(type:BiquadFilterType,hz:number,q:number,buffer=noise)=>{
       const from=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain()
       from.buffer=buffer;from.loop=true;filter.type=type;filter.frequency.value=hz;filter.Q.value=q;gain.gain.value=0
@@ -72,9 +88,11 @@ export class Orchestra {
     // Gusts, and the murmur of water.
     const sway=(filter:BiquadFilterNode,rate:number,depth:number)=>{const lfo=ctx.createOscillator(),amount=ctx.createGain();lfo.frequency.value=rate;amount.gain.value=depth;lfo.connect(amount);amount.connect(filter.frequency);lfo.start()}
     sway(wind.filter,.11,130);sway(wind.filter,.043,90);sway(beam.filter,7,45)
+    beam.gain.disconnect();beam.gain.connect(this.pets)
     this.beds={wind:wind.gain,rain:rain.gain,water:water.gain,beam:beam.gain}
   }
-  set volume(v:number){this.out.gain.setTargetAtTime(v,this.ctx.currentTime,.08)}
+  set levels({all,pets,bell}:Levels){const at=this.ctx.currentTime;this.out.gain.setTargetAtTime(all,at,.08);for(const g of [this.pets,this.den])g.gain.setTargetAtTime(pets,at,.08);this.chime.gain.setTargetAtTime(bell*MAKEUP,at,.02);this.quiet=pets<=0}
+  private quiet=false
   /** Follow the weather and a duel. */
   surround({wind,rain,water,beam}:Air){
     const at=this.ctx.currentTime,{beds}=this
@@ -85,14 +103,14 @@ export class Orchestra {
   forget(){this.bank.forget()}
   play(cue:Cue,at=this.ctx.currentTime){
     // Nobody gets a voice that is not its own.
-    if(cue.kind==='roar'&&!this.bank.knows(cue.form))return false
+    if(cue.kind==='roar'&&!this.bank.knows(cue.form)||this.quiet&&OWN.has(cue.kind))return false
     const before=this.last.get(cue.kind)??-9
     if(cue.loud<.04||this.voices>=CROWD||at-before<(PAUSE[cue.kind]??0))return false
     this.last.set(cue.kind,at)
     const {ctx}=this,lane=ctx.createGain(),side=ctx.createStereoPanner()
     lane.gain.value=cue.loud*MIX[cue.kind];side.pan.value=cue.pan*.79
-    lane.connect(side);side.connect(this.out)
-    if(cue.kind!=='bell')side.connect(this.room)
+    lane.connect(side);side.connect(cue.kind==='bell'?this.chime:OWN.has(cue.kind)?this.pets:this.out)
+    if(cue.kind!=='bell')side.connect(OWN.has(cue.kind)?this.den:this.room)
     const end=this.compose(cue,at,lane)
     // One silent source marks the end, so the nodes go away with it.
     const clock=ctx.createBufferSource(),mute=ctx.createGain()
@@ -199,15 +217,16 @@ export class Speaker {
   private ctx?:AudioContext
   private orchestra?:Orchestra
   private wanted=false
-  /** Whether the temple bell may be heard, also while all other sound is off. */
-  bell=true
+  private broken=false
   /** How many strokes could be heard. */
   tolled=0
   private silence=0
   private cries:[Slot,ArrayBuffer][]=[]
   /** How many cries could be heard. */
   cried=0
-  constructor(private volume=.5){
+  private levels:Levels={all:.5,pets:1,bell:.5}
+  constructor(levels:Partial<Levels>={}){
+    this.loud(levels)
     for(const type of ['pointerdown','keydown'] as const)window.addEventListener(type,this.wake,true)
     document.addEventListener('visibilitychange',this.follow)
   }
@@ -215,7 +234,12 @@ export class Speaker {
   /** Whether something can be heard now. */
   get playing(){return this.wanted&&this.ctx?.state==='running'}
   switch(on:boolean,gesture=false){this.wanted=on;if(gesture)this.wake();else this.follow()}
-  loud(volume:number){this.volume=max(0,min(1,volume));if(this.orchestra)this.orchestra.volume=this.volume}
+  loud(l:Partial<Levels>){
+    const {all,pets,bell}={...this.levels,...l}
+    this.levels={all:level(all),pets:level(pets),bell:level(bell,SOFTEST,LOUDEST)};if(this.orchestra)this.orchestra.levels=this.levels
+  }
+  /** One stroke, so the viewer hears the level that was just chosen. */
+  sample(){this.toll({kind:'bell',pan:0,loud:1})}
   /** The recordings that the viewer has imported. They replace all earlier ones. */
   voices(cries:[Slot,ArrayBuffer][]){this.cries=cries;this.teach()}
   private teach(){
@@ -225,12 +249,12 @@ export class Speaker {
   }
   private wake=()=>{if(this.wanted&&this.open())this.follow()}
   private open(){
-    if(!this.ctx)try{this.ctx=new AudioContext({latencyHint:'balanced'});this.orchestra=new Orchestra(this.ctx,this.volume);this.teach()}catch(e){this.wanted=this.bell=false;console.warn('Spark sound:',e)}
+    if(!this.ctx&&!this.broken)try{this.ctx=new AudioContext({latencyHint:'balanced'});this.orchestra=new Orchestra(this.ctx);this.orchestra.levels=this.levels;this.teach()}catch(e){this.wanted=false;this.broken=true;console.warn('Spark sound:',e)}
     return !!this.ctx
   }
   /** Opening the audio device takes almost half a second. Done behind the loading screen, the first sound does not hold up the picture. */
   prepare(){
-    if(this.ctx||!this.wanted&&!this.bell||!this.open())return
+    if(this.ctx||!this.open())return
     if(this.wanted)this.follow();else void this.ctx!.suspend().catch(()=>{})
   }
   private follow=()=>{
@@ -252,7 +276,6 @@ export class Speaker {
     }).catch(()=>{})
   }
   play(cues:Cue[],air:Air){
-    if(!this.bell)cues=cues.filter(c=>c.kind!=='bell')
     if(!this.playing){for(const cue of cues)if(cue.kind==='bell')this.toll(cue);return}
     this.orchestra!.surround(air)
     for(const cue of cues)if(this.orchestra!.play(cue)){if(cue.kind==='bell')this.tolled++;if(cue.kind==='roar')this.cried++}

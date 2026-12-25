@@ -4,7 +4,7 @@
   "description": "Animated pixel companions, magical summons and legendary pets for your AI workspace.",
   "author": "PhucUSk20",
   "publisher": "pixel-pet-local",
-  "version": "0.42.42",
+  "version": "0.42.46",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -344,29 +344,38 @@
         "pixelPet.spark3dReactions": {
           "type": "boolean",
           "default": true,
-          "description": "Spark 3D: gather light while Codex or Claude works, let pets roar when your checks pass, and cloud the sky when one fails, and ring the temple bell when Codex or Claude has finished a task. Spark only watches results; it never starts a task."
+          "description": "Spark 3D: gather light while Codex or Claude works, let pets roar when your checks pass and cloud the sky when one fails. The temple bell rings either way. Spark only watches results; it never starts a task."
         },
-        "pixelPet.spark3dBell": {
+        "pixelPet.spark3dBellVolume": {
+          "type": "number",
+          "default": 50,
+          "minimum": 10,
+          "maximum": 300,
+          "description": "Spark 3D: volume of the temple bell, in percent, up to 300. The bell always rings when Codex or Claude has finished a task and when you send a prompt, even while other sound is off. It needs one click on the island first, and Spark has to be visible."
+        },
+        "pixelPet.spark3dPetSound": {
           "type": "boolean",
           "default": true,
-          "description": "Spark 3D: let the temple bell be heard when Codex or Claude has finished a task, even while other sound is off. It needs one click on the island first, and Spark has to be visible."
+          "description": "Spark 3D: let the pets be heard: their cries, steps and moves. Needs Spark 3D: Sound."
         },
-        "pixelPet.spark3dBellPrompt": {
-          "type": "boolean",
-          "default": true,
-          "description": "Spark 3D: let the temple bell also ring once, with a blue light, when you send a prompt to Codex or Claude. Spark only notices that a prompt was sent and never keeps its text."
+        "pixelPet.spark3dPetVolume": {
+          "type": "number",
+          "default": 100,
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Spark 3D: volume of the pets, in percent of the volume of all sound."
         },
         "pixelPet.spark3dSound": {
           "type": "boolean",
           "default": false,
-          "description": "Spark 3D: play roars, moves, wind and rain. All sounds are synthesized. They start with your first click or key on the island and pause while Spark is hidden."
+          "description": "Spark 3D: play the sounds of pets, wind, rain and water. They start with your first click or key on the island and pause while Spark is hidden."
         },
         "pixelPet.spark3dVolume": {
           "type": "number",
           "default": 50,
           "minimum": 0,
           "maximum": 100,
-          "description": "Spark 3D: volume of the sound, in percent."
+          "description": "Spark 3D: volume of all sound except the temple bell, in percent."
         },
         "pixelPet.hiddenPets": {
           "type": "array",

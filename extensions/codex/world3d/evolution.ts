@@ -63,7 +63,7 @@ export const CHANGES:Change[]=[
   change('Necrozma Dawn Wings','Ultra Necrozma','burst',gold,'Ultra Burst',5600),
   change('Eternatus','Eternamax Eternatus','galar',[1,.15,.45],'Eternamax',6400),
 ]
-/** Pets whose other form is not in the collection show their strongest state instead of changing body. */
+/** Pets whose other form is not in the collection show their strongest state instead of changing body. The two fused Kyurem have both. */
 export type Awakening={color:Vec3;accent:Vec3;style:'mega'|'wind'|'rainbow'|'plates'|'seal'|'magma'|'flame'|'bolt'|'life'|'ruin'|'rings'|'sun'|'moon'|'crown'|'steed'|'pulse';call:string}
 const awake=(style:Awakening['style'],color:Vec3,accent:Vec3,call:string):Awakening=>({style,color,accent,call})
 export const AWAKENINGS:Partial<Record<Slot,Awakening>>={
@@ -74,8 +74,10 @@ export const AWAKENINGS:Partial<Record<Slot,Awakening>>={
   'Arceus':awake('plates',gold,WHITE,'Multitype'),
   'Regigigas':awake('seal',[1,.85,.45],[.4,1,.55],'Slow Start ends'),
   'Heatran':awake('magma',[1,.4,.1],gold,'Molten core'),
-  'Reshiram':awake('flame',[.3,.65,1],[1,.55,.25],'Overdrive'),
+  'Reshiram':awake('flame',[1,.5,.2],[.35,.68,1],'Overdrive'),
   'Zekrom':awake('bolt',[.3,.7,1],[.7,.95,1],'Overdrive'),
+  'White Kyurem':awake('flame',[1,.42,.16],[.7,.92,1],'Overdrive'),
+  'Black Kyurem':awake('bolt',[.2,.6,1],[.8,.95,1],'Overdrive'),
   'Xerneas':awake('life',[.65,1,.8],[1,.7,.9],'Active Mode'),
   'Yveltal':awake('ruin',[1,.12,.25],[.25,.02,.1],'Dark Aura'),
   'Hoopa':awake('rings',gold,[.9,.4,.8],'Power of the rings'),

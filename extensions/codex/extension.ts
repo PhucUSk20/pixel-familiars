@@ -11,7 +11,7 @@ import { bridgeRoot, eventPath, atomicJson, storedTheme, saveTheme, readJson } f
 import { installBridge, disableBridge } from './install'
 import { bundledTheme, meadowTheme, upgradeMeadow } from './scene-theme'
 import { ProjectMonitor } from './project'
-import { WorkMoods, quietMood, type WorkMood } from './work-mood'
+import { WorkMoods, onlyBell, quietMood, type WorkMood } from './work-mood'
 import { RESPONSIVE_CSS } from './layout'
 import { SubagentObserver } from './subagents'
 import { Legendary } from './legendary'
@@ -62,13 +62,16 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   /** Tells Spark whether an assistant works, checks run, and how they ended. */
   observeWork(listener: (mood: WorkMood) => void): vscode.Disposable {
     this.moodListeners.add(listener)
-    listener(this.reacts ? this.moods.current() : quietMood())
+    listener(this.mood())
     return { dispose: () => this.moodListeners.delete(listener) }
   }
+  /** A visible 3D island always hears when a turn starts or ends, for its bell. */
+  private get listens(): boolean { return this.arenaVisible && config().get('spark3d', false) }
+  private mood(): WorkMood { return this.reacts ? this.moods.current() : this.listens ? onlyBell(this.moods.current()) : quietMood() }
   /** Only a visible 3D island that may react needs the results of checks. */
-  private get reacts(): boolean { return this.arenaVisible && config().get('spark3d', false) && config().get('spark3dReactions', true) }
+  private get reacts(): boolean { return this.listens && config().get('spark3dReactions', true) }
   private shareMood(): void {
-    const mood = this.reacts ? this.moods.current() : quietMood(), key = JSON.stringify(mood)
+    const mood = this.mood(), key = JSON.stringify(mood)
     if (key === this.lastMood) return
     this.lastMood = key
     for (const listener of this.moodListeners) listener(mood)
@@ -284,7 +287,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     const includeCli = config().get('includeCli', false)
     let codex: Session[] = []
     if (roots.length && (choice !== 'claude' || this.arenaVisible)) {
-      try { codex = (await discoverSessions(home(), roots, includeCli || this.reacts)).map(session => ({ ...session, kind: 'codex' as const })) }
+      try { codex = (await discoverSessions(home(), roots, includeCli || this.listens)).map(session => ({ ...session, kind: 'codex' as const })) }
       // In auto mode a machine without Codex still follows Claude Code.
       catch (error) {
         if (choice !== 'claude' && (choice === 'codex' || object(error).code !== 'ENOENT')) throw error
@@ -296,7 +299,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     if (this.arenaVisible) this.arenaCodex = codex
     let availableClaude: Session[]=[]
     if(roots.length&&(choice!=='codex'||this.arenaVisible)){
-      try{availableClaude=await discoverClaudeSessions(claudeHome(),roots,includeCli||this.reacts)}
+      try{availableClaude=await discoverClaudeSessions(claudeHome(),roots,includeCli||this.listens)}
       catch(error){
         if(choice!=='codex')throw error
         if(object(error).code!=='ENOENT')this.reportOnce('Spark could not find Claude context logs.')
@@ -333,7 +336,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     try {
       if (Date.now() >= this.nextScan || force) {
         await this.scan(); this.nextScan = Date.now() + 2000
-        if (this.reacts) {
+        if (this.listens) {
           try { const news = await this.turns.poll(this.everySession); this.moods.finish(news.finished); this.moods.ask(news.asked) }
           catch { this.reportOnce('Spark could not see when a turn of Claude or Codex starts or ends.') }
           this.shareMood()

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FRESH_MS, GRUDGE_MS, WorkMoods } from '../work-mood'
+import { FRESH_MS, GRUDGE_MS, WorkMoods, onlyBell } from '../work-mood'
 import { ProjectResults } from '../project-state'
 import { ClaudeReducer } from '../claude'
 
@@ -27,6 +27,9 @@ test('checks become moments, and nothing but plain facts leaves the host', () =>
   // A stopped check says nothing.
   results.start('e', 'test'); share(11_000); results.finish('e'); assert.equal(share(12_000).passed, 2)
   moods.assistant(true); assert.equal(moods.current().busy, true)
+  // The bell rings even for a viewer who wants no other reactions.
+  const plain = new WorkMoods(); plain.assistant(true); plain.finish(1, 1000); plain.ask(2, 1000)
+  assert.deepEqual(onlyBell(plain.current(1500)), { busy: false, running: false, failing: false, passed: 0, fresh: false, finished: 1, rung: true, asked: 2, sent: true })
   moods.clear(); assert.deepEqual({ ...moods.current(), passed: 0 }, { busy: false, running: false, failing: false, passed: 0, fresh: false, finished: 0, rung: false, asked: 0, sent: false })
 })
 

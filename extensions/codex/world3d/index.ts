@@ -16,7 +16,7 @@ import {cardPanel} from './card'
 import {Director} from './director'
 import {Watch} from './watch'
 import {Listener} from './listener'
-import {Speaker} from './sound'
+import {Speaker,type Levels} from './sound'
 
 export type World3DOptions={
   requestModel?:(slot:Slot)=>void
@@ -33,7 +33,7 @@ export type World3DOptions={
   /** Pets that never leave. `write` answers no when there are too many. */
   residents?:{read():readonly string[];write(ids:readonly string[]):boolean}
   /** Sound is off until the viewer turns it on. */
-  sound?:{on:boolean;volume:number;/** The temple bell may be heard even while other sound is off. */bell?:boolean;write(on:boolean):void}
+  sound?:{on:boolean;/** The temple bell is always heard, at a level of its own. */levels?:Partial<Levels>;write(on:boolean):void}
   /** Whether the buttons and the map picker are unfolded. */
   tools?:{read():boolean;write(on:boolean):void}
   /** Whether the camera buttons are unfolded. They have a fold of their own. */
@@ -57,7 +57,6 @@ export type World3D={roster(names:Slot[]):void;model(slot:Slot,data:string|Array
   /** Show one of them now, for a while. */
   celebrate(what:string):void;
   /** Whether the temple bell also rings when the viewer sends a prompt. */
-  answerPrompts(on:boolean):void;
   /** How strong the light around the pets is, in parts of the ordinary; 0 is none. */
   aura(power:number):void;
   /** Pets that stay away, by their id in the pet picker. */
@@ -65,7 +64,8 @@ export type World3D={roster(names:Slot[]):void;model(slot:Slot,data:string|Array
   /** Pets that never leave, by their id in the pet picker. */
   settle(ids:readonly string[]):void
   /** Sound on or off, and how loud, 0..1. */
-  sound(on:boolean,volume:number,bell?:boolean):void;dispose():void}
+  /** Sets the levels. `sample` rings the bell once at its new level. */
+  sound(on:boolean,levels:Partial<Levels>,sample?:boolean):void;dispose():void}
 export type View={zoom:number;yaw:number;pitch:number;spot:[number,number]}
 const FRAME_MS=1000/30
 /** A full circle of the camera takes about two minutes. */
@@ -92,7 +92,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   const opens=(index:number)=>cast(index).length>(index>=HOME?2:0)
   let labour:Work=RESTING
   /** How many spirits the viewer wants, and how large; every new map gets the same. */
-  let folk:[number,number]=[1,1],halo=1,season='calendar',style='mixed',prompts=true,festive=true
+  let folk:[number,number]=[1,1],halo=1,season='calendar',style='mixed',festive=true
   const still=matchMedia('(prefers-reduced-motion: reduce)')
   let year=0
   const populate=(members:Member[],size=1)=>{
@@ -101,7 +101,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     next.skies.still=still.matches;next.vigil.tell(labour);next.bell.tell(labour);next.skies.overcast=labour.failing
     next.wilds.populate(...folk);next.auras.power=halo
     // The year goes on where the last map was.
-    next.seasons.choose(season);next.seasons.clock=year;next.wilds.dress(style);next.bell.prompts=prompts;next.feasts.on=festive
+    next.seasons.choose(season);next.seasons.clock=year;next.wilds.dress(style);next.feasts.on=festive
     return next
   }
   // Nobody is here until the host has told which models there are.
@@ -184,12 +184,12 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   let request=0,last=0,painted=0,frames=0,busy=0,stopped=false
 
   // ---- Sound ----
-  const speaker=new Speaker(options.sound?.volume),listener=new Listener()
+  const speaker=new Speaker(options.sound?.levels),listener=new Listener()
   const showSound=()=>{speakerKnob.setAttribute('aria-pressed',String(speaker.on))}
-  speaker.bell=options.sound?.bell??true;speaker.switch(options.sound?.on??false);showSound()
+  speaker.switch(options.sound?.on??false);showSound()
   speakerKnob.onclick=()=>{
     speaker.switch(!speaker.on,true);showSound();options.sound?.write(speaker.on)
-    options.say?.(speaker.on?'Sound on · M to mute':'Sound off')
+    options.say?.(speaker.on?'Sound on · M to mute':'Sound off \u00b7 the temple bell still rings')
     canvas.focus()
   }
   // ---- The card of a pet ----
@@ -780,5 +780,5 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     }
     if(!stopped)speaker.voices(known)
   }
-  return {festivals(on){festive=on;world.feasts.on=on},celebrate(what){if(world.feasts.show(what)&&!world.place.region.cycle)options.say?.('Nights fall in the Valley and the Arena. Go there to see it')},model,roster,cries,work,hide,settle,sound(on,volume,bell=true){speaker.bell=bell;speaker.loud(volume);if(on!==speaker.on){speaker.switch(on);showSound()}},seeThrough(on){scene.through=on},spirits(crowd,scale){folk=[crowd,scale];world.wilds.populate(...folk)},look(when,look){season=when;style=look;world.seasons.choose(when);world.wilds.dress(look)},answerPrompts(on){world.bell.prompts=prompts=on},aura(power){if(Number.isFinite(power))world.auras.power=halo=Math.max(0,Math.min(1.5,power))},setSize(percent){world.size=Math.max(.5,Math.min(1.8,percent/100))},dispose}
+  return {festivals(on){festive=on;world.feasts.on=on},celebrate(what){if(world.feasts.show(what)&&!world.place.region.cycle)options.say?.('Nights fall in the Valley and the Arena. Go there to see it')},model,roster,cries,work,hide,settle,sound(on,levels,sample){speaker.loud(levels);if(on!==speaker.on){speaker.switch(on);showSound()}if(sample)speaker.sample()},seeThrough(on){scene.through=on},spirits(crowd,scale){folk=[crowd,scale];world.wilds.populate(...folk)},look(when,look){season=when;style=look;world.seasons.choose(when);world.wilds.dress(look)},aura(power){if(Number.isFinite(power))world.auras.power=halo=Math.max(0,Math.min(1.5,power))},setSize(percent){world.size=Math.max(.5,Math.min(1.8,percent/100))},dispose}
 }

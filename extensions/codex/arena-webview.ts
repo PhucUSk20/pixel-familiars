@@ -1,3 +1,4 @@
+import {usageBar} from './usage-bar'
 import type {World3D,start as startWorld3D,curtain as openCurtain} from './world3d'
 import {showSkills} from './skill-picker'
 import {LanternValley} from './lantern-valley'
@@ -74,24 +75,30 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
   renderUsage()
 })
 function resourcePlot(id:string,color:string){
-  const label=document.getElementById(id+'-value')!
-  const chart=(document.getElementById(id+'-plot') as HTMLCanvasElement).getContext('2d')!
+  const label=document.getElementById(id+'-value')!,plot=document.getElementById(id+'-plot') as HTMLCanvasElement
+  const chart=plot.getContext('2d')!
   const history:number[]=[]
-  return (value:number|null)=>{
-    label.textContent=value===null?'\u2014':value+'%'
-    if(value===null){history.length=0;chart.clearRect(0,0,240,32);return}
-    history.push(value)
-    if(history.length>30)history.shift()
-    chart.clearRect(0,0,240,32)
+  const draw=()=>{
+    // As many pixels as the screen shows, so the line stays sharp in a tall bar.
+    const w=Math.max(1,Math.round(plot.clientWidth*devicePixelRatio)),h=Math.max(1,Math.round(plot.clientHeight*devicePixelRatio)),line=1.5*devicePixelRatio
+    if(plot.width!==w||plot.height!==h){plot.width=w;plot.height=h}else chart.clearRect(0,0,w,h)
+    if(!history.length)return
     chart.beginPath()
     for(let i=0;i<history.length;i++){
-      const x=history.length===1?240:i*240/(history.length-1),y=30-history[i]*.28
+      const x=history.length===1?w:i*w/(history.length-1),y=h-line/2-history[i]/100*(h-line)
       if(!i)chart.moveTo(0,y)
       chart.lineTo(x,y)
     }
-    chart.lineWidth=3;chart.strokeStyle=color;chart.stroke()
-    chart.lineTo(240,32);chart.lineTo(0,32)
+    chart.lineWidth=line;chart.strokeStyle=color;chart.stroke()
+    chart.lineTo(w,h);chart.lineTo(0,h)
     chart.fillStyle=color+'33';chart.fill()
+  }
+  new ResizeObserver(draw).observe(plot)
+  return (value:number|null)=>{
+    label.textContent=value===null?'\u2014':value+'%'
+    if(value===null)history.length=0
+    else{history.push(value);if(history.length>30)history.shift()}
+    draw()
   }
 }
 const cpu=resourcePlot('cpu','#6eafff'),memory=resourcePlot('ram','#54c4a5')
@@ -223,8 +230,11 @@ function applyRows(hidden:unknown){
   const providers=Array.from(document.querySelectorAll<HTMLElement>('#arena-hud .quota-provider'))
   for(const row of providers)row.hidden=excluded.includes(row.dataset.provider!)
   document.getElementById('arena-hud')!.dataset.rows=String(providers.filter(row=>!row.hidden).length)
+  bar?.fit()
 }
+let bar:ReturnType<typeof usageBar>|undefined
 applyRows(initial?.hiddenRows)
+if(!settings)bar=usageBar(meter,document.getElementById('arena-hud')!)
 for(const input of rowToggles)input.onchange=()=>{applyRows(hiddenRows());publish()}
 function preferences(){return {zoom:petZoom,skills:readSkills(),hiddenRows:hiddenRows()}}
 function publish(){api?.postMessage({type:'preferences',...preferences()})}
@@ -265,23 +275,31 @@ const reactionsOption=document.querySelector<HTMLInputElement>('#spark-reactions
 reactionsOption.checked=document.body.dataset.sparkReactions!=='false'
 reactionsOption.onchange=()=>api?.postMessage({type:'spark-reactions-set',on:reactionsOption.checked})
 const soundOption=document.querySelector<HTMLInputElement>('#spark-sound-option')!,volumeOption=document.querySelector<HTMLInputElement>('#spark-volume-option')!
-const bellOption=document.querySelector<HTMLInputElement>('#spark-bell-option')!
-bellOption.checked=document.body.dataset.sparkBell!=='false'
-bellOption.onchange=()=>api?.postMessage({type:'spark-sound-set',bell:bellOption.checked})
-const promptOption=document.querySelector<HTMLInputElement>('#spark-bell-prompt-option')!
-promptOption.checked=document.body.dataset.sparkBellPrompt!=='false'
-promptOption.onchange=()=>{world3D?.answerPrompts(promptOption.checked);api?.postMessage({type:'spark-sound-set',prompts:promptOption.checked})}
-function showSound(on:boolean,volume:number){
-  soundOption.checked=on
-  if(Number.isFinite(volume))volumeOption.value=String(volume)
-  volumeOption.nextElementSibling!.textContent=volumeOption.value+'%'
+const petSoundOption=document.querySelector<HTMLInputElement>('#spark-pet-sound-option')!,petVolumeOption=document.querySelector<HTMLInputElement>('#spark-pet-volume')!
+const bellOption=document.querySelector<HTMLInputElement>('#spark-bell-volume')!
+const levels=()=>({all:Number(volumeOption.value)/100,pets:petSoundOption.checked?Number(petVolumeOption.value)/100:0,bell:Number(bellOption.value)/100})
+function showSound(s:{on?:unknown;volume?:unknown;bell?:unknown;pets?:unknown;petVolume?:unknown}={}){
+  if(typeof s.on==='boolean')soundOption.checked=s.on
+  if(typeof s.pets==='boolean')petSoundOption.checked=s.pets
+  for(const [slider,value] of [[volumeOption,s.volume],[petVolumeOption,s.petVolume],[bellOption,s.bell]] as const){
+    if(value!==undefined&&Number.isFinite(Number(value)))slider.value=String(Number(value))
+    slider.nextElementSibling!.textContent=slider.value+'%'
+  }
+  // The pets are part of the sound of the island. The bell is not.
+  volumeOption.disabled=petSoundOption.disabled=!soundOption.checked;petVolumeOption.disabled=!soundOption.checked||!petSoundOption.checked
 }
-showSound(document.body.dataset.sparkSound==='true',Number(document.body.dataset.sparkVolume??50))
-soundOption.onchange=()=>api?.postMessage({type:'spark-sound-set',on:soundOption.checked})
-volumeOption.oninput=()=>showSound(soundOption.checked,Number(volumeOption.value))
-volumeOption.onchange=()=>api?.postMessage({type:'spark-sound-set',volume:Number(volumeOption.value)})
+{const d=document.body.dataset;showSound({on:d.sparkSound==='true',volume:d.sparkVolume,bell:d.sparkBell,pets:d.sparkPetSound!=='false',petVolume:d.sparkPetVolume})}
+const sendSound=(change:object)=>{showSound();world3D?.sound(soundOption.checked,levels());api?.postMessage({type:'spark-sound-set',...change})}
+soundOption.onchange=()=>sendSound({on:soundOption.checked})
+petSoundOption.onchange=()=>sendSound({pets:petSoundOption.checked})
+for(const [slider,key] of [[volumeOption,'volume'],[petVolumeOption,'petVolume'],[bellOption,'bell']] as const){
+  slider.oninput=()=>{showSound();world3D?.sound(soundOption.checked,levels())}
+  slider.onchange=()=>sendSound({[key]:Number(slider.value)})
+}
+let bellLevel=bellOption.value
 window.addEventListener('message',({data})=>{
-  if(data?.type==='spark-sound'){showSound(data.on===true,Number(data.volume));bellOption.checked=data.bell!==false;promptOption.checked=data.prompts!==false;world3D?.answerPrompts(promptOption.checked);world3D?.sound(data.on===true,Number(volumeOption.value)/100,bellOption.checked)}
+  // A new level of the bell is heard at once, wherever it was chosen.
+  if(data?.type==='spark-sound'){showSound(data);const rings=bellLevel!==bellOption.value;bellLevel=bellOption.value;world3D?.sound(soundOption.checked,levels(),rings)}
   if(data?.type==='spark-spirits'){spiritsOption.value=String(Number(data.count));spiritSizeOption.value=String(Number(data.size));auraOption.value=String(Number(data.aura));showSpirits();if(data.season)seasonOption.value=String(data.season);if(data.style)styleOption.value=String(data.style);if(typeof data.festivals==='boolean'){festivalsOption.checked=data.festivals;world3D?.festivals(data.festivals)}showLook()}
   if(data?.type==='spark-feast')world3D?.celebrate(String(data.feast))
   if(data?.type==='spark-reactions')reactionsOption.checked=data.on===true
@@ -549,7 +567,7 @@ async function load3D(source:string):Promise<boolean>{
         read:()=>{try{return localStorage.getItem('spark-3d-spin')==='on'}catch{return false}},
         write:on=>{try{localStorage.setItem('spark-3d-spin',on?'on':'off')}catch{}},
       },
-      sound:{on:soundOption.checked,volume:Number(volumeOption.value)/100,bell:bellOption.checked,write:on=>{soundOption.checked=on;api?.postMessage({type:'spark-sound-set',on})}},
+      sound:{on:soundOption.checked,levels:levels(),write:on=>{showSound({on});api?.postMessage({type:'spark-sound-set',on})}},
       tools:{
         read:()=>{try{return localStorage.getItem('spark-3d-tools')==='open'}catch{return false}},
         write:on=>{try{localStorage.setItem('spark-3d-tools',on?'open':'folded')}catch{}},
@@ -570,7 +588,7 @@ async function load3D(source:string):Promise<boolean>{
       },
       lost:()=>{leave3D(surface);void load().catch(loadFailed)},
     })
-    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked);showSpirits();showLook();world3D.festivals(festivalsOption.checked);world3D.answerPrompts(promptOption.checked)
+    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked);showSpirits();showLook();world3D.festivals(festivalsOption.checked)
     if(api)api.postMessage({type:'spark-models-ready'})
     else world3D.roster([])
     return true

@@ -54,6 +54,7 @@ Run `node tools/codex/spark3d-smoke.mjs` after building to generate an original 
 | `company.ts` | Brings the pets to the part of the map that is on screen |
 | `watch.ts` | The camera that stays with one pet |
 | `evolution.ts` | Who lives on each map, transformations and awakenings |
+| `overdrive.ts` | The second state of Reshiram, Zekrom, White and Black Kyurem and Xerneas, and which parts of their models show it |
 | `vfx.ts` | Large shapes for both: orbs, beams, blades, portals, symbols and crystals |
 | `models.ts`, `cosmic.ts` | Articulated geometry built with the terrain mesh builder |
 | `rig.ts`, `motion.ts` | Joint transforms shared by the shadow and color passes |
@@ -194,17 +195,19 @@ With **React to my work (3D)** (`pixelPet.spark3dReactions`, on by default) the 
 | Codex or Claude has finished a task | The temple bell rings in gold |
 | A check failed | Clouds cover the sky until the checks pass, at most ten minutes |
 
+Without it only the bell is left, which always rings.
+
 `ProjectMonitor` sees VS Code build and test tasks and the checks that Codex or Claude run (`checks.ts` lists the commands). A command with a pipe or `;`, or one that Claude runs in the background, does not prove its result and is ignored. `work-mood.ts` turns this into a few flags and three counters, and only those reach the page: no names, commands or output. Nothing is watched while Spark is hidden, and Spark never starts a task.
 
 ### The temple bell
 
 Every map has a tower with a bell under its roof; in the valley it stands on the hill behind the great hall, elsewhere `site` finds a free spot near the middle that hides no landmark. When a turn of Codex or Claude ends, the bell sounds once, softly. A ring of gold runs over land, water and houses to the far shore. The spirits bow and then let their lanterns go. Another task that ends meanwhile adds one more stroke. A tap on the bell rings it as well.
 
-When you send a prompt, the bell answers with one stroke, too: its light is blue and a little fainter, and the spirits listen but keep their lanterns for the end of the task. **Bell answers my prompts (3D)** (`pixelPet.spark3dBellPrompt`, on by default) turns this off.
+When you send a prompt, the bell answers with one stroke, too: its light is blue and a little fainter, and the spirits listen but keep their lanterns for the end of the task.
 
 `turns.ts` reads what is added to the session logs of this workspace every two seconds, for up to twelve sessions at once and also for those in a terminal, not only for the one the pet follows. It looks only at the kind of each record: what a person sent, not results of tools, notes of the program or tasks of subagents. No text is kept. A turn that was interrupted, failed or belongs to a subagent does not count, nor does one that ended more than 90 seconds ago. Nothing is read while Spark is hidden, so the bell rings only while the island can be seen.
 
-**Sound of the temple bell (3D)** (`pixelPet.spark3dBell`, on by default) lets it be heard even when other sound is off. It needs one click on the island first, because browsers keep a page silent until then.
+The bell cannot be switched off. **Temple bell** in **Spark · Pets** (`pixelPet.spark3dBellVolume`, 10 to 300, 50 by default) sets how loud it is, apart from all other sound and past the limiter, so 300 is really three times 100, and rings it once at the new level. It needs one click on the island first, because browsers keep a page silent until then, and Spark has to be visible.
 
 ## Choosing pets
 
@@ -239,7 +242,9 @@ It starts from rest where the camera is and joins its path over some seconds. **
 
 ## Sound
 
-**Sound (3D)** in **Spark · Pets**, **M** or the speaker button (`pixelPet.spark3dSound`, off by default; `pixelPet.spark3dVolume`) turns on roars, moves, hits, steps, transformations, duels, thunder, wind, rain and water. `Listener` names each event once and says where on screen it happens; `Orchestra` plays procedural effects, a bell and a looped brook. Cries of the pets are not part of Spark. Choose your own recording for a pet or form with **Pixel Familiars: Import Spark 3D Cry**; the copy stays in the storage folder of the extension, beside your models, and is never packaged. A pet without a recording keeps silent, because nothing is made up for it. The two bundled assets in `world3d/audio` are mono PCM16 WAVs. Playback needs no network connection. At most 14 sounds play at once, behind a limiter.
+**Sound (3D)** in **Spark · Pets**, **M** or the speaker button (`pixelPet.spark3dSound`, off by default; `pixelPet.spark3dVolume`) turns on everything but the bell: roars, moves, hits, steps, transformations, duels, thunder, wind, rain and water. `Listener` names each event once and says where on screen it happens; `Orchestra` plays procedural effects, a bell and a looped brook. Cries of the pets are not part of Spark. Choose your own recording for a pet or form with **Pixel Familiars: Import Spark 3D Cry**; the copy stays in the storage folder of the extension, beside your models, and is never packaged. A pet without a recording keeps silent, because nothing is made up for it. The two bundled assets in `world3d/audio` are mono PCM16 WAVs. Playback needs no network connection. At most 14 sounds play at once, behind a limiter.
+
+**Pet sounds (3D)** (`pixelPet.spark3dPetSound`, on by default; `pixelPet.spark3dPetVolume`) switches the cries, steps and moves of the pets and sets their level. Without them wind, rain, water and thunder are still heard.
 
 Browsers allow sound only after a click or a key, so after opening Spark it starts with the first one on the island. It pauses while Spark is hidden. `node tools/codex/spark3d-sound.mjs` measures every sound offline and writes `dist/spark3d-sound.wav` to listen to.
 
@@ -292,6 +297,22 @@ Koraidon and Miraidon use their other form (`spare`) only when the model of the 
 One pet transforms every 15 to 30 seconds, and only one at a time. **Evolve** or G starts one now, for the pet in the close-up if there is one. The button glows while the change or the duel you asked for is on its way, and the line at the bottom says why when none is possible. Each kind of change has its own ceremony (`Rite`): the rainbow shell and sign of Mega Evolution, magma and Ω, a waterspout and α, meteorites and Δ, clockwork for Dialga, torn space for Palkia, shadow for Giratina, and so on. After about half a minute the pet returns, and an absorbed partner steps out of the light. Deoxys keeps moving between its formes. A pet without a second model in the collection has an awakening instead (`AWAKENINGS`): a ceremony and an aura for 15 seconds, on the same body.
 
 Files reach the page as buffers (as text only in the native miniplayer). To keep the picture moving, `imported.ts` reads only the clips that a pet uses, sends textures to the GPU in strips, and shares one pair of shaders between all models. Models load one at a time. The map opens when the ordinary forms are ready, and the other forms follow in the background; a form can be taken only after its model has loaded. Both Mewtwo share one file and get a model each, because a model holds one pose. Leaving a map releases its GPU resources. A form without a file is not offered, and a pet without any is skipped.
+
+### Overdrive and Active Mode
+
+Five pets have two states, and their bodies show which one they are in:
+
+| Pet | At rest | In full power |
+| --- | --- | --- |
+| Reshiram | White, the turbine in the tail is grey | The turbine burns orange, the ends of the mane and the tail turn red |
+| Zekrom | The tail and the crest are dark | The tail and the crest shine blue |
+| White Kyurem | White, no tubes | Burning tubes from the shoulders into the tail, glowing bands, red plume and wing |
+| Black Kyurem | Dark, no tubes | Blue tubes, a blue tail with discharges, blue light on the arm and the horn |
+| Xerneas | Neutral Mode: pale blue antlers | Active Mode: golden antlers with shining colours |
+
+The power wakes when the pet prepares or uses a move, holds a beam in a duel or is awakened (**Evolve** or G), and for the dragons also while they fly, because the tail is their engine. Kyurem has it for 14 seconds after a fusion. It goes out 8 seconds after the last effort. The parts light up one after another, and the tubes grow from the shoulders to the tail.
+
+The parts are found by their number of corners, because the files do not name them. Another file for the same pet is drawn as it is, without the two states. `tools/codex/spark3d-overdrive.mjs` renders both states side by side.
 
 ## Moves
 

@@ -30,6 +30,7 @@ export class Shader {
   int(name:string,value:number){this.gl.uniform1i(this.at(name),value);return this}
   vec2(name:string,x:number,y:number){this.gl.uniform2f(this.at(name),x,y);return this}
   vec3(name:string,value:ArrayLike<number>){this.gl.uniform3fv(this.at(name),value as Float32Array);return this}
+  vec3s(name:string,value:Float32Array){this.gl.uniform3fv(this.at(name),value);return this}
   vec4(name:string,value:ArrayLike<number>){this.gl.uniform4fv(this.at(name),value as Float32Array);return this}
   mat4(name:string,value:Float32Array){this.gl.uniformMatrix4fv(this.at(name),false,value);return this}
 }

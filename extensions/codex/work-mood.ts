@@ -46,4 +46,6 @@ export class WorkMoods {
     return { busy: this.busy, running: this.running, failing: now - this.failedAt < GRUDGE_MS, passed: this.passed, fresh: now - this.passedAt < FRESH_MS, finished: this.finished, rung: now - this.finishedAt < FRESH_MS, asked: this.asked, sent: now - this.askedAt < FRESH_MS }
   }
 }
+/** All that is left without reactions: the bell always rings. */
+export const onlyBell = ({ finished, rung, asked, sent }: WorkMood): WorkMood => ({ ...quietMood(), finished, rung, asked, sent })
 export const quietMood = (): WorkMood => ({ busy: false, running: false, failing: false, passed: 0, fresh: false, finished: 0, rung: false, asked: 0, sent: false })

@@ -65,8 +65,6 @@ export class Bell {
   readonly rings=new Float32Array(RINGS*4)
   /** The colour of each ring. */
   readonly tones=new Float32Array(RINGS*3)
-  /** Whether it also rings for a prompt. The viewer can turn that off. */
-  prompts=true
   /** The colour of its light, which passes softly from one to the other. */
   tone:Vec3=[...TONES.done]
   private call:Call='done'
@@ -86,7 +84,7 @@ export class Bell {
   get ringing(){return this.age>=0}
   /** Says why it rings, once for each time that somebody finished or asked. */
   tell({finished=0,rung=false,asked=0,sent=false}:Work):Call|undefined{
-    const done=this.seen!==undefined&&finished>this.seen&&rung,wish=this.sent!==undefined&&asked>this.sent&&sent&&this.prompts
+    const done=this.seen!==undefined&&finished>this.seen&&rung,wish=this.sent!==undefined&&asked>this.sent&&sent
     this.seen=finished;this.sent=asked
     if(wish)this.ring('asked')
     if(done)this.ring('done')
