@@ -12,6 +12,8 @@ void main(){
   vec3 at=vec3(p.x,y,p.y)+normalize(vec3(-.11,1.,-.035))*corner.y*drop.y+right*corner.x*drop.x;
   fade=step(seed.w,field.w)*smoothstep(0.,.05,up)*smoothstep(1.,.85,up)*(.55+.45*fract(seed.w*37.))*(.55-.45*corner.y);
   gl_Position=seed.w<=field.w?view*vec4(at,1.):vec4(2.,2.,2.,1.);
+  // Right before the eye of the traveller nothing falls. The camera over the map has no such depth.
+  if(gl_Position.w!=1.)fade*=smoothstep(.9,2.6,gl_Position.w);
 }`
 const fragment=`in float fade;uniform float light;out vec4 result;
 void main(){float a=min(1.,fade)*.55;result=vec4(vec3(.8,.89,.98)*light*a,a);}`

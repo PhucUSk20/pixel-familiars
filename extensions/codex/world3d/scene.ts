@@ -1,7 +1,7 @@
 import {COSMIC,ORIGIN,SPECIES} from './creatures'
 import {views} from './models'
 import {markings} from './markings'
-import {Mesh,Shader,Target,orthographic,project,type GL,type Vec3} from './gl'
+import {Mesh,Shader,Target,ahead,orthographic,perspective,project,type GL,type Vec3} from './gl'
 import {Builder,seeded} from './geometry'
 import type {Place,Sky} from './place'
 import {OPENING} from './place'
@@ -12,15 +12,23 @@ import {VfxPainter} from './vfx'
 import type {World,Creature} from './world'
 import {RainPainter} from './rain'
 import {FaunaPainter,perchesOf} from './fauna'
+import {Solids} from './solids'
 import {SCARS,scarred} from './scars'
 import {RINGS,tolling} from './bell'
 import {tearing} from './rift'
 import {DriftPainter,seasonal,type Ground,type Seasons} from './seasons'
 
+/** The light on a body: that of a change of form, or what is left of the move that has just hit it. */
+const shine=({glow,glowColor,reel}:Creature)=>{
+  const stain=.38*reel.stain
+  return glow>=stain||!reel.blow?[...glowColor.map(v=>v*.4+.6),glow]:[...reel.blow.color.map(v=>v*.8+.15),stain]
+}
 export interface WorldModel{
   lit:Shader;depth:Shader;triangles:number;clips:number
   /** `power`: how far a pet with two states is in the stronger one. */
   update(c:Creature,time:number,power?:number):void
+  /** The point of its back where a rider sits, in the pose of the last update. */
+  back?():Vec3|undefined
   draw(shadow:boolean):void
   dispose():void
 }
@@ -178,7 +186,7 @@ void main(){float r=length(at);if(r>1.)discard;float soft=1.-r,core=step(.5,soft
 const screenVertex='in vec2 corner;out vec2 uv;void main(){uv=corner*.5+.5;gl_Position=vec4(corner,0.,1.);}'
 /** Sky where nothing was drawn, and dark outlines where depth drops away behind an edge. */
 const screenFragment=`
-in vec2 uv;uniform sampler2D colors;uniform sampler2D depths;uniform vec2 texel,edge;uniform float time,aspect,stars,swirl,rainbow,aurora;
+in vec2 uv;uniform sampler2D colors;uniform sampler2D depths;uniform vec2 texel,edge,deep;uniform vec4 gaze;uniform float time,aspect,stars,swirl,rainbow,aurora;
 uniform vec3 low,high,cloudy,storm;out vec4 result;
 float random(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 /** Curtains of light that hang from the sky, fold slowly, and stand in fine rays. */
@@ -194,29 +202,48 @@ vec3 curtains(vec2 at){
 }
 void main(){
   float d=texture(depths,uv).r;vec4 drawn=texture(colors,uv);vec3 c=drawn.rgb;
+  // Through a lens depth is not even: deep holds the nearest and the farthest it can see.
+  bool lens=deep.x>0.;float away=lens?deep.x*deep.y/(deep.y-d*(deep.y-deep.x)):0.;
   if(d>=1.){
-    vec3 sky=mix(low,high,smoothstep(0.,1.,uv.y));
-    float cloud=sin(uv.x*aspect*5.+time*.05)+sin(uv.x*aspect*11.-time*.07+uv.y*3.);
-    sky=mix(sky,cloudy,.42*smoothstep(.02,0.,uv.y-.13-cloud*.022)+.26*smoothstep(.02,0.,uv.y-.24-cloud*.03));
-    sky=mix(sky,cloudy,.22*smoothstep(.03,0.,abs(uv.y-.78-cloud*.02)-.018-.012*sin(uv.x*aspect*7.+time*.04)));
+    // Clouds and smoke in front of the sky hide it. What only glows adds its light.
+    float veil=clamp(drawn.a,0.,1.);
+    // For the traveller the sky stands still while the head turns: each point of the picture is a direction. The horizon lies at .3.
+    vec2 at=uv;float round_=0.,rise=0.;
+    if(lens){
+      vec2 q=(uv-.5)*2.*gaze.zw;float h=cos(gaze.y)+sin(gaze.y)*q.y;
+      round_=mod(atan(q.x,h)-gaze.x+3.14159265,6.2831853)-3.14159265;rise=atan(cos(gaze.y)*q.y-sin(gaze.y),length(vec2(q.x,h)));
+      at=vec2(.5+round_/aspect,.3+rise*.75);
+    }
+    vec3 sky=mix(low,high,smoothstep(0.,1.,at.y));
+    float cloud=sin(at.x*aspect*5.+time*.05)+sin(at.x*aspect*11.-time*.07+at.y*3.);
+    sky=mix(sky,cloudy,.42*smoothstep(.02,0.,at.y-.13-cloud*.022)+.26*smoothstep(.02,0.,at.y-.24-cloud*.03));
+    sky=mix(sky,cloudy,.22*smoothstep(.03,0.,abs(at.y-.78-cloud*.02)-.018-.012*sin(at.x*aspect*7.+time*.04)));
     if(swirl>0.){
-      vec2 v=(uv-vec2(.5,.9))*vec2(aspect,1.8);float l=length(v),arm=sin(atan(v.y,v.x)*3.-9.*log(l+.05)-time*.5);
+      vec2 v=(at-vec2(.5,.9))*vec2(aspect,1.8);float l=length(v),arm=sin(atan(v.y,v.x)*3.-9.*log(l+.05)-time*.5);
       sky=mix(sky,storm,swirl*smoothstep(.75,.05,l)*(.25+.6*smoothstep(-.1,.7,arm)));
       sky=mix(sky,vec3(1.),swirl*.7*smoothstep(.13,.02,l));
     }
     if(rainbow>0.){
-      float h=(length((uv-vec2(.5,-.32))*vec2(min(aspect,1.25)/1.25,1.))-1.03)/.13;
+      float h=(length((at-vec2(.5,-.32))*vec2(min(aspect,1.25)/1.25,1.))-1.03)/.13;
       vec3 bow=clamp(abs(mod((1.-h)*4.6+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);
       sky=mix(sky,bow*.55+.45,.5*rainbow*smoothstep(0.,.22,h)*smoothstep(1.,.78,h));
     }
-    if(aurora>0.)sky+=curtains(uv)*aurora;
+    if(aurora>0.)sky+=curtains(lens?vec2(abs(round_)/min(aspect,1.8),at.y):uv)*aurora;
+    if(lens){vec2 q=vec2(round_,rise)*40.;float star=random(floor(q)+7.);if(star>1.-.05*stars&&at.y>.36&&length(fract(q)-.5)<.075)sky+=.3+.24*sin(time*1.5+star*4000.);result=vec4(sky*(1.-veil)+c,1.);return;}
     vec2 cell=floor(uv/texel/5.);float star=random(cell);
     if(star>1.-.0055*stars&&uv.y>.3&&mod(floor(uv.x/texel.x),5.)==2.&&mod(floor(uv.y/texel.y),5.)==2.)sky+=.32+.22*sin(time*1.5+star*4000.);
-    result=vec4(sky+c,1.);return;
+    result=vec4(sky*(1.-veil)+c,1.);return;
   }
   float drop=0.;
   for(int i=0;i<4;i++){vec2 o=vec2(i<2?i*2-1:0,i<2?0:i*2-5)*texel;drop=max(drop,min(texture(depths,uv+o).r,1.)-d);}
-  c*=1.-.42*smoothstep(edge.x,edge.y,drop)*drawn.a;
+  if(lens){
+    // Raw depth is even along any flat surface, so only a real edge bends it. The bend is measured in units of the world.
+    float bend=max(texture(depths,uv+vec2(texel.x,0.)).r+texture(depths,uv-vec2(texel.x,0.)).r,texture(depths,uv+vec2(0.,texel.y)).r+texture(depths,uv-vec2(0.,texel.y)).r)-2.*d;
+    float world=bend*away*away*(deep.y-deep.x)/(deep.x*deep.y),least=.2+.035*away;
+    c*=1.-.42*smoothstep(least,least*1.8,world)*drawn.a*smoothstep(80.,30.,away);
+    // Air lies between the eye and what is far away.
+    c=mix(c,mix(low,high,.3),.6*(1.-exp(-max(away-14.,0.)*.014))*smoothstep(200.,120.,deep.y)*drawn.a);
+  }else c*=1.-.42*smoothstep(edge.x,edge.y,drop)*drawn.a;
   if(aurora>0.){
     // From above the island there is little sky, so the light also hangs in the air over it, and lies softly on snow and water.
     float bright=dot(c,vec3(.3,.55,.15)),sway=.5+.5*sin(uv.x*aspect*4.+uv.y*7.+time*.13+2.*sin(uv.y*5.-time*.07));
@@ -243,6 +270,8 @@ export class Scene {
   private target:Vec3=[0,0,0]
   /** While the island is filmed this decides what is shown, not `spot` and `zoom`. */
   film?:Shot
+  /** The viewer looks out of the eyes of the traveller. */
+  hollow=false
   /** The camera is led by one pet. */
   led=false
   /** How much of the picture the card of a pet covers, 0..1 from below and from the left. A close-up keeps clear of it. */
@@ -306,9 +335,19 @@ export class Scene {
   private sparks:Mesh
   private quad:Mesh
   private shadows:Target
+  private eco=false
+  private background=false
+  private gathered=-Infinity
+  private gatheredPlace?:World['place']
+  quality(shadow:number,eco:boolean,background=false){
+    this.background=background
+    this.eco=eco
+    this.shadows.resize(shadow,shadow)
+  }
+  get modelCount(){return this.imported.size}
   private frame:Target
   private sun=orthographic(SUN,[0,0,0],30,30,RANGE)
-  private view=this.sun
+  private view:{matrix:Float32Array;right:Vec3;up:Vec3;near?:number;deep?:number}=this.sun
   private edge:[number,number]=[.0025,.004]
   private pets=new Float32Array(PETS*4)
   private feet=new Float32Array(PETS)
@@ -355,12 +394,15 @@ export class Scene {
   /** Swap the map. Only one is kept on the GPU. */
   private enter(place:Place){
     if(place===this.place)return
+    if(this.place)this.place.solids=this.place.earth=undefined
     this.place=place
     this.island?.dispose();this.props?.dispose();this.pond?.dispose()
     this.mapTriangles=0
     const mesh=(b:Builder)=>{this.mapTriangles+=b.triangles;const {count,attributes,indices}=b.attributes();return new Mesh(this.gl,count,attributes,indices)}
-    const {land,props}=place.build(),[tops,slopes]=props.attributes().attributes
+    const {land,props}=place.build(),[tops,slopes,,slots]=props.attributes().attributes
     this.perches=perchesOf(tops.data as Float32Array,slopes.data as Int8Array,place,seeded(place.region.seed+7))
+    place.solids=new Solids(tops.data as Float32Array,slopes.data as Int8Array,slots.data as Uint8Array,place)
+    {const [p,n,,s]=land.attributes().attributes;place.earth=new Solids(p.data as Float32Array,n.data as Int8Array,s.data as Uint8Array)}
     this.island=mesh(land);this.props=mesh(props)
     this.pond=mesh(place.buildLiquid())
     this.lights.fill(0);this.lightColors.fill(0)
@@ -433,7 +475,7 @@ export class Scene {
 
   private aim(world:World,width:number,height:number){
     if(this.film){this.yaw=this.film.yaw;this.pitch=this.film.pitch}
-    const pet=world.creatures[this.focus],aspect=this.aspect=width/height,pitch=this.pitch,{sin,cos,max,min,hypot,exp}=Math
+    const pet=world.creatures[this.focus],aspect=this.aspect=width/height,pitch=this.pitch,{sin,cos,max,min,hypot,exp,abs}=Math
     const yaw=this.yaw+(pet?.yaw??0),{place}=world
     const toward:Vec3=[sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch)]
     this.eye=toward
@@ -464,22 +506,28 @@ export class Scene {
     }
     const {half,target}=this,pixel=half*2/width,step=max(.44,2.4*pixel/Math.tan(max(.2,pitch)))/(RANGE*2)
     this.edge=[step,step*1.6]
-    this.view=orthographic(toward,target,half,half/aspect,RANGE)
+    const lens=this.film?.lens??0,close=min(1,lens/.3)
+    this.view=lens?perspective(toward,target,half,half/aspect,lens,RANGE):orthographic(toward,target,half,half/aspect,RANGE)
     // The shadow map covers what is on screen and moves in whole texels, so edges do not crawl.
-    const reach=pet?half*1.7:min(place.radius*1.25,max(half,half/aspect/max(.4,sin(pitch)))*1.2+5),size=reach*2/SHADOW
-    const base=orthographic(SUN,[0,0,0],1,1,RANGE),snap=(axis:Vec3)=>Math.round((axis[0]*target[0]+axis[1]*target[1]+axis[2]*target[2])/size)*size
+    const flat=max(half,half/aspect/max(.4,sin(pitch))),reach=pet?half*1.7:max(min(place.radius*1.25,flat*1.2+5),34*close),size=reach*2/this.shadows.width
+    // The traveller sees far ahead, so more of the light goes there.
+    const ground:Vec3=[target[0]-sin(yaw)*13*close,target[1],target[2]-cos(yaw)*13*close]
+    const base=orthographic(SUN,[0,0,0],1,1,RANGE),snap=(axis:Vec3)=>Math.round((axis[0]*ground[0]+axis[1]*ground[1]+axis[2]*ground[2])/size)*size
     const a=snap(base.right),b=snap(base.up)
     this.sun=orthographic(SUN,[0,1,2].map(i=>base.right[i]*a+base.up[i]*b) as Vec3,reach,reach,RANGE)
     // How far the ground in the picture reaches. In a tall and narrow panel that is much more than its width.
-    Object.assign(world.effects.view,{x:target[0],z:target[2],half,reach:max(half,half/aspect/max(.4,sin(pitch)))})
+    Object.assign(world.effects.view,{x:target[0],z:target[2],half:lens?max(8,half):half,reach:max(flat,30*close)})
+    const {matrix}=this.view,eye:Vec3=[0,1,2].map(i=>target[i]+toward[i]*(lens?half/lens:0)) as Vec3
+    this.vfx.stand=lens?eye:undefined
+    world.gaze=lens?{far:p=>hypot(p[0]-eye[0],p[1]-eye[1],p[2]-eye[2]),sees:p=>{const [x,y]=project(matrix,p);return abs(x)<1.25&&abs(y)<1.35}}:undefined
     // The pets come to where the viewer looks. Who is watched is in the picture anyway, and the others go their own ways.
-    world.frame=pet?undefined:{pets:!this.led,at:p=>{const [x,y]=project(this.view.matrix,p);return [x,y]},half,tall:half/aspect,yaw,rise:Math.tan(pitch)}
+    world.frame=pet||lens?undefined:{pets:!this.led&&!world.roaming,at:p=>{const [x,y]=project(this.view.matrix,p);return [x,y]},half,tall:half/aspect,yaw,rise:Math.tan(pitch)}
     Object.assign(world.effects.vfx,{right:this.view.right,up:this.view.up,eye:toward.map(v=>v/hypot(...toward))})
   }
   /** Position on the canvas, 0..1 from the top left, and the size of one world unit. */
   locate(p:Vec3){
     const [x,y]=project(this.view.matrix,p)
-    return {x:x/2+.5,y:.5-y/2,unit:Math.hypot(this.view.matrix[0],this.view.matrix[4],this.view.matrix[8])/2}
+    return {x:x/2+.5,y:.5-y/2,unit:Math.hypot(this.view.matrix[0],this.view.matrix[4],this.view.matrix[8])/2/Math.max(.3,ahead(this.view.matrix,p))}
   }
 
   private lightUp(shader:Shader,time:number){
@@ -523,7 +571,7 @@ export class Scene {
     return wheel?shader.vec4('wheel',[...wheel.hub,time*wheel.speed]).vec2('rim',Math.cos(wheel.yaw),-Math.sin(wheel.yaw)):shader
   }
   private marks={places:new Float32Array(SCARS*4),states:new Float32Array(SCARS*4),colors:new Float32Array(SCARS*3)}
-  private uploads=new Map<Float32Array,[Float32Array,Float32Array]>()
+  private uploads=new WeakMap<Float32Array,[Float32Array,Float32Array]>()
   /** Instances are written as eight numbers; the GPU reads them as two groups of four. */
   private upload(mesh:Mesh,data:Float32Array,count:number){
     let parts=this.uploads.get(data)
@@ -544,7 +592,7 @@ export class Scene {
       world.place.lamps.slice(0,LIGHTS-1).forEach(({color},i)=>this.lightColors.set(color.map(v=>v*k),i*3))
     }
     this.pets.fill(0)
-    if(this.through)world.creatures.slice(0,PETS).forEach((c,i)=>{
+    if(this.through&&!this.view.deep)world.creatures.slice(0,PETS).forEach((c,i)=>{
       const {center,across,tall}=c.frame
       this.pets.set([...center,Math.max(tall,across*.8)*.5],i*4)
       this.feet[i]=center[1]-tall*.5
@@ -562,21 +610,42 @@ export class Scene {
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(true)
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null)
     this.shadows.bind();gl.clear(gl.DEPTH_BUFFER_BIT)
-    if(island){this.turn(this.solidShadow.use().mat4('view',this.sun.matrix).float('time',time),time);this.island.draw();this.props.draw();this.fauna.gather(world);this.fauna.draw()}
+    if(island){
+      // Reuse the uploaded scenery between background frames. A new map must
+      // always populate the buffers immediately. Pet poses still update below.
+      if(!this.background||world.place!==this.gatheredPlace||time-this.gathered>=.22||time<this.gathered){
+        this.fauna.hollow=this.hollow
+        this.fauna.gather(world)
+        this.gathered=time
+        this.gatheredPlace=world.place
+      }
+      if(!this.background){
+        this.turn(this.solidShadow.use().mat4('view',this.sun.matrix).float('time',time),time)
+        this.island.draw();this.props.draw();this.fauna.draw()
+      }
+    }
     world.creatures.forEach(c=>{
       if(!seen(c))return
       const model=this.imported.get(c.model)
       if(model){
         model.update(c,time,world.overdrive.power(c.id))
+        // The rider sits on the back as it moves now, softly, so a stride does not shake the view.
+        const back=c.rein&&model.back?.()
+        if(back){
+          const u=back[0]-c.origin[0],w=back[2]-c.origin[2],s=Math.sin(c.yaw),o=Math.cos(c.yaw),seat:Vec3=[u*o-w*s,back[1]-c.origin[1],u*s+w*o]
+          c.seat=c.seat?c.seat.map((v,i)=>v+(seat[i]-v)*.4) as Vec3:seat
+        }
+        if(this.background)return
         model.depth.use().mat4('view',this.sun.matrix)
         model.draw(true)
       }else{
+        if(this.background)return
         this.petShadow.use().mat4('view',this.sun.matrix).mat4('bones',c.rig.bones)
         this.bodies.get(c.species.name)?.draw()
       }
     })
 
-    this.frame.bind();gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+    this.frame.bind();gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     gl.bindTexture(gl.TEXTURE_2D,this.shadows.depth)
     if(island){
       this.weathered(this.lightMap(this.solid,time),0);this.island.draw();this.weathered(this.solid,0,true);this.fauna.draw()
@@ -589,36 +658,39 @@ export class Scene {
       if(!seen(c))return
       const model=this.imported.get(c.model)
       if(model){
-        this.lightUp(model.lit,time).vec4('aura',world.auras.rim(c.id,c.species.name)).vec3('eye',this.eye).float('pulse',c.rig.pulse).float('flash',c.flash*.55).vec4('tera',world.terastal.skin(c.id)).vec4('glow',[...c.glowColor.map(v=>v*.4+.6),c.glow])
+        this.lightUp(model.lit,time).vec4('aura',world.auras.rim(c.id,c.species.name)).vec3('eye',this.eye).float('pulse',c.rig.pulse).float('flash',Math.min(1,c.flash)*.46).vec4('tera',world.terastal.skin(c.id)).vec4('glow',shine(c))
         model.draw(false)
         return
       }
-      this.lightUp(this.pet,time).vec4('aura',world.auras.rim(c.id,c.species.name)).vec4('glow',[...c.glowColor.map(v=>v*.4+.6),c.glow]).float('aquatic',c.species.id==='groudon'?0:c.species.id==='kyogre'?1:-1).vec3('eye',this.eye).mat4('bones',c.rig.bones).float('pulse',c.rig.pulse).float('flash',c.flash*.55)
+      this.lightUp(this.pet,time).vec4('aura',world.auras.rim(c.id,c.species.name)).vec4('glow',shine(c)).float('aquatic',c.species.id==='groudon'?0:c.species.id==='kyogre'?1:-1).vec3('eye',this.eye).mat4('bones',c.rig.bones).float('pulse',c.rig.pulse).float('flash',Math.min(1,c.flash)*.46)
       this.bodies.get(c.species.name)?.draw()
     })
-    if(island){this.fauna.drawGhosts(this.view.matrix,this.eye.map(v=>v/Math.hypot(...this.eye)) as Vec3,time,dusk,world.seasons.snow);this.vfx.draw(world.wilds.halo,this.view.matrix);this.vfx.draw(world.wilds.vfx,this.view.matrix);this.vfx.draw(world.auras.vfx,this.view.matrix);this.vfx.draw(world.presence.vfx,this.view.matrix);this.vfx.draw(world.terastal.vfx,this.view.matrix);this.vfx.draw(world.feasts.vfx,this.view.matrix);this.vfx.draw(world.haunts.vfx,this.view.matrix);this.vfx.draw(world.bell.vfx,this.view.matrix);this.vfx.draw(world.rift.vfx,this.view.matrix)}
+    if(island){this.fauna.drawGhosts(this.view.matrix,this.eye.map(v=>v/Math.hypot(...this.eye)) as Vec3,time,dusk,world.seasons.snow);this.vfx.draw(world.divine.vfx,this.view.matrix);this.vfx.draw(world.magic.vfx,this.view.matrix);this.vfx.draw(world.relics.vfx,this.view.matrix);if(!this.eco){this.vfx.draw(world.wilds.halo,this.view.matrix);this.vfx.draw(world.wilds.vfx,this.view.matrix);this.vfx.draw(world.auras.vfx,this.view.matrix);this.vfx.draw(world.presence.vfx,this.view.matrix)}this.vfx.draw(world.terastal.vfx,this.view.matrix);this.vfx.draw(world.feasts.vfx,this.view.matrix);this.vfx.draw(world.haunts.vfx,this.view.matrix);this.vfx.draw(world.bell.vfx,this.view.matrix);this.vfx.draw(world.rift.vfx,this.view.matrix)}
     if(show)this.vfx.draw(effects.vfx,this.view.matrix)
     if(show&&effects.sparkCount){
-      this.upload(this.sparks,effects.sparkData,effects.sparkCount)
+      const count=this.eco?Math.min(this.background?48:128,effects.sparkCount):effects.sparkCount
+      this.upload(this.sparks,effects.sparkData,count)
       gl.enable(gl.BLEND);// The core covers what is behind it, so moves stay readable over bright grass; the halo adds light.
       gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)
       this.spark.use().mat4('view',this.view.matrix).vec3('right',this.view.right).vec3('up',this.view.up)
-      this.sparks.draw(effects.sparkCount)
+      this.sparks.draw(count)
       gl.disable(gl.BLEND);gl.depthMask(true)
     }
 
     if(island){
       const {now,flakes}=world.seasons,light=.62+.38*(1-dusk)
-      this.rain.draw(skies.falling,this.view,this.target,this.half,height/width,this.pitch,width,time)
-      this.drift.draw([flakes,now.spring*.8,now.autumn*.9,now.summer*.5],this.view,this.target,this.half,height/width,this.pitch,width,time,light)
+      // Around the traveller it falls on all sides, however the head is turned.
+      const near=!!this.film?.lens&&this.film.lens>.1,box=[near?11:this.half,near?1:height/width,near?.8:this.pitch] as const
+      this.rain.draw(skies.falling,this.view,this.target,...box,width,time)
+      if(!this.eco)this.drift.draw([flakes,now.spring*.8,now.autumn*.9,now.summer*.5],this.view,this.target,...box,width,time,light)
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,width,height);gl.disable(gl.DEPTH_TEST)
     gl.bindTexture(gl.TEXTURE_2D,this.frame.color!)
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.frame.depth)
-    this.screen.use().int('colors',0).int('depths',1).vec2('texel',1/width,1/height).float('time',time).float('aspect',width/height).vec2('edge',...this.edge)
+    this.screen.use().int('colors',0).int('depths',1).vec2('texel',1/width,1/height).float('time',time).float('aspect',width/height).vec2('edge',...this.edge).vec2('deep',this.view.near??0,this.view.deep??1).vec4('gaze',[this.yaw,this.pitch,this.film?.lens??1,(this.film?.lens??1)*height/width])
       .vec3('low',sky.low).vec3('high',sky.high).vec3('cloudy',sky.cloud).float('stars',sky.stars)
-      .vec3('storm',sky.swirl??sky.high).float('swirl',sky.swirl?1:0).float('rainbow',skies.now.rainbow).float('aurora',world.feasts.aurora)
+      .vec3('storm',sky.swirl??sky.high).float('swirl',sky.swirl?1:0).float('rainbow',Math.max(skies.now.rainbow,skies.overcast?0:world.wayside.clearing.rainbow*(1-dusk))).float('aurora',world.feasts.aurora)
     this.quad.draw()
     // The same textures are render targets next frame.
     gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null)

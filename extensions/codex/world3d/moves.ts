@@ -1,12 +1,27 @@
 import type {Vec3} from './gl'
 import {BALL,CARD,PIPE,TAPER,add,around,cross,gap,mix,unit} from './vfx'
-import {gather,beam,orb,blast,pyre,row,crown,slash,pow,crackle,sky,gale,cloak,zed,wisp,clamp,ramp,swell,UP,WHITE,hue,TINT,foot,split,rnd,near,chance,orbit,reach,behind,beamOf,flurry,ghostfire,night,aqua,emerald,gold,rose,volley,type Move} from './brush'
+import {gather,beam,orb,blast,pyre,row,crown,slash,pow,crackle,sky,gale,cloak,zed,wisp,clamp,ramp,swell,UP,WHITE,hue,TINT,foot,split,rnd,near,chance,orbit,reach,behind,beamOf,flurry,ghostfire,night,aqua,emerald,gold,rose,volley,type Cast,type Move} from './brush'
 import {LEGENDS} from './legend'
 
 export {TINT} from './brush'
 export type {Cast,Kind,Move,Stage,Touch} from './brush'
 const {sin,cos,PI,min,max,floor,sqrt,hypot}=Math
 
+/** The shot of a hand: five streams that meet in the palm, then a beam that carries heavy pulses. Without a hand it is an ordinary beam. */
+function palmFire(c:Cast,color:Vec3,{w,charge,pulses,trail}:{w:number;charge:number;pulses:number;trail:Vec3}){
+  const {vfx,p,k}=c,load=ramp(p,0,charge*.85),off=1-ramp(p,.93,1)
+  beam(c,color,{w,charge,core:PIPE.coil,rings:[1,.3,.5],trail})
+  for(const [i,tip] of (c.tips??[]).entries()){
+    const on=ramp(load,i*.12,.4+i*.12)*off;vfx.card(tip,.62*k*on,color,.9*on,CARD.star,{spin:c.age*2+i});vfx.pipe(tip,mix(tip,c.from,on),.075*k,color,.85*on,PIPE.streak);if(((floor(c.age*16)+i*2)%5)<2)vfx.bolt(tip,c.from,.028*k,[1,.12,.18],i,on)
+  }
+  if(p<charge)for(let i=0;i<3;i++){const u=(c.age*1.4+i/3)%1;vfx.card(c.from,(1.9-1.5*u)*k,color,sin(u*PI)*load,CARD.ring);vfx.ball(c.from,.5*k*load,[.1,.01,.05],load,BALL.dark)}
+  const go=clamp((p-charge)/(.95-charge)),d=add(c.to,c.from,-1)
+  if(p>charge)for(let i=0;i<pulses;i++){
+    const u=clamp(go*2.1-i*(1.1/pulses));if(u<=0||u>=1)continue
+    const at=mix(c.from,c.to,u),r=w*k*(1.5+.3*sin(u*PI));vfx.ball(at,r,color,.95*off,BALL.orb);vfx.ball(at,r*1.4,[1,.1,.2],.75*off,BALL.shell,1,i);vfx.card(at,r*2,[1,.5,.6],.8*off,CARD.ring,{normal:d})
+  }
+}
+const rift:Vec3=[1,.36,.82],pearl:Vec3=[1,.8,.96]
 // ---- The moves -------------------------------------------------------------------------------
 
 export const MOVES:Record<string,Move>={
@@ -96,11 +111,33 @@ export const MOVES:Record<string,Move>={
     beam(c,[.42,.7,1],{w:.55,charge:.46,core:PIPE.coil,rings:WHITE,trail:WHITE})
   },hit(c){blast(c,[.5,.78,1],1.6);c.vfx.card(foot(c),(2.5+3*c.t)*c.foe+.8,[.6,.86,1],1-c.t,CARD.clock,{flat:true});for(let i=0;i<9;i++){const a=i*.7+c.seed,r=reach(c)*2.4*(1-(1-c.t)**2);c.vfx.gem(add(c.to,[cos(a)*r,sin(i*2.3)*r*.5,sin(a)*r]),[cos(a),sin(i),sin(a)],.55*c.foe,.14*c.foe,[.55,.82,1],.7,1-c.t)}}},
   'Flash Cannon':beamOf('steel',[.85,.93,1],{w:.32,charge:.4,rings:[.95,.98,1],trail:WHITE},1.05),
-  'Spacial Rend':{kind:'dragon',ms:1900,fly(c){
-    const q=ramp(c.p,.42,1),at=mix(c.from,c.to,q),d=add(c.to,c.from,-1)
-    c.vfx.ball(add(c.body,UP,.5*c.k),.4*c.k*ramp(c.p,0,.35)*(1-q),[1,.5,.85]);gather(c,c.from,[1,.45,.85],1-ramp(c.p,.38,.46),.7)
-    if(q>0){c.vfx.card(at,(1.1+1.2*q)*c.k,[1,.42,.86],1,CARD.blade,{spin:.5+.5*q});c.vfx.card(add(at,unit(d),-.5*c.k),(.9+.8*q)*c.k,[.72,.35,1],.7,CARD.blade,{spin:.7+.5*q});for(let i=0;i<3;i++)c.spark(near(c,at,.7*c.k),[rnd(c,.6),rnd(c,.6),rnd(c,.6)],i?[1,.6,.9]:WHITE,.17*c.k,.6)}
-  },hit(c){blast(c,[1,.45,.85],1.1);for(let i=0;i<3;i++)c.vfx.card(add(c.to,[(chance(c,i)-.5)*c.foe,(i-1)*.5*c.foe,(chance(c,i+4)-.5)*c.foe]),(2.1-.4*i)*c.foe*swell(c.t,-.35,1),[1,.45,.9],1-c.t*.3,CARD.rift,{spin:.7+i*1.05,seed:i})}},
+  // The pearls on its shoulders shine, its arms cut across, and space itself tears open from there to the target.
+  'Spacial Rend':{kind:'dragon',ms:2500,fly(c){
+    const {vfx,p,k}=c,load=ramp(p,0,.3)*(1-ramp(p,.5,.62)),go=ramp(p,.4,.86),d=unit(add(c.to,c.body,-1),[0,0,1]),side:Vec3=[-d[2],0,d[0]],l=gap(c.from,c.to)
+    for(const s of [-1,1]){
+      const o=add(add(c.body,side,.62*k*s),UP,.62*k);vfx.ball(o,.36*k*load,pearl,load);vfx.ball(o,.52*k*load,rift,.8*load,BALL.prism,1,s);vfx.card(o,1.7*k*load,rift,.9*load,CARD.star,{spin:c.age*.8*s})
+      for(let i=0;i<4;i++){const u=(c.age*1.3+i/4)%1;vfx.card(o,(1.7-1.4*u)*k,i&1?pearl:rift,sin(u*PI)*load,CARD.ring,{normal:add(d,side,s*.5)})}
+    }
+    // Before the cut the air around it already breaks like glass.
+    vfx.card(add(c.body,d,.8*k),2.6*k,pearl,.8*load,CARD.shatter,{t:ramp(p,.06,.42),seed:c.seed})
+    for(const [i,from] of [.3,.38].entries()){const q=clamp((p-from)/.17);if(q>0&&q<1){vfx.card(add(c.from,d,.5*k),(2.5+.5*i)*k,i?rift:WHITE,sin(q*PI),CARD.blade,{spin:(i?2.5:.65)-1.25+2.5*q});vfx.card(add(c.from,d,.5*k),(2.1+.5*i)*k,i?pearl:rift,.8*sin(q*PI),CARD.blade,{spin:(i?2.4:.55)-1.25+2.5*q})}}
+    if(go<=0)return
+    const tip=mix(c.from,c.to,go);vfx.rend(c.from,tip,(.75+.6*go)*(.7*k+.3*c.foe),rift,ramp(p,.4,.7)*(.82+.06*sin(c.age*21)),c.seed)
+    vfx.card(tip,1.9*k,WHITE,.9,CARD.star,{spin:c.age*5});vfx.card(tip,2.8*k,rift,.8,CARD.glow);vfx.card(tip,2*c.foe*go+.3,pearl,.7*go,CARD.shatter,{t:go,seed:c.seed+3})
+    // Splinters of space fall out of the wound and hang there, turning.
+    for(let i=0;i<16;i++){const u=(i+.5)/16;if(u>go)continue;const out=ramp(go-u,0,.4),w=i*2.4+c.seed,o=add(mix(c.from,c.to,u),[cos(w)*out*1.1*k,(sin(i*3.1)*.9+.2)*out*k,sin(w)*out*1.1*k]);vfx.gem(o,[sin(c.age*2+i),cos(c.age*1.6+i),sin(i)],(.34+.3*chance(c,i))*k,.15*k,i%3?rift:pearl,.75,.95,.25)}
+    if(go<1)for(let i=0;i<4;i++)c.spark(near(c,tip,.5*k),[rnd(c,2.4),rnd(c,2.4),rnd(c,2.4)],i&1?WHITE:rift,.15*k+.03,.6)
+    c.path?.(c.from,tip,.5*k,rift);if(l<.1)return
+  },hit(c){
+    // Two wounds cross on the target. They stand open for a moment, and then space snaps shut.
+    const {vfx,t,k,foe}=c,open=ramp(t,0,.1)*(1-ramp(t,.46,.6)),shut=clamp((t-.56)/.44),r=1.5*foe+.55*k
+    for(const [i,spin] of [.72,-.62,1.62].entries())vfx.card(c.to,r*(i===2?1.05:1.45),i===2?pearl:rift,1,CARD.rent,{spin,t:open*(i===2?.55:1),seed:c.seed+i*5,floor:[foot(c)[1],.6*foe]})
+    vfx.card(c.to,2.1*r,pearl,(1-ramp(t,.5,.8)),CARD.shatter,{t:ramp(t,0,.22),seed:c.seed+3});vfx.card(foot(c),2*r,rift,.8*(1-ramp(t,.5,.75)),CARD.shatter,{flat:true,t:ramp(t,.03,.3),seed:c.seed+9})
+    if(t<.16)vfx.card(c.to,2.4*r,WHITE,1-t/.16,CARD.star,{spin:c.seed})
+    // Everything loose is drawn back in as it closes.
+    for(let i=0;i<20;i++){const y=1-2*(i+.5)/20,h=sqrt(1-y*y),w=i*2.4+c.seed,q=ramp(t,0,.3)*(1-ramp(t,.42,.6)),o=add(c.to,[cos(w)*h*2.3*r*q,y*1.7*r*q,sin(w)*h*2.3*r*q]);if(t<.6)vfx.gem(o,[cos(w+t*5),sin(i+t*6),sin(w)],.5*foe,.18*foe,i%3?rift:pearl,.75,1,.25)}
+    if(shut>0){const e=1-(1-shut)**3;vfx.ball(c.to,r*.7*(1-shut),WHITE,1-shut);vfx.ball(c.to,r*(.4+2.4*e),rift,1-shut,BALL.dome);for(let i=0;i<2;i++)vfx.card(i?foot(c):c.to,r*(.5+(2.4+i)*e),i?rift:pearl,1-shut,CARD.ring,i?{flat:true}:{});if(shut<.3)for(let i=0;i<6;i++)c.spark(c.to,[rnd(c,5),rnd(c,4)+1,rnd(c,5)],i&1?WHITE:rift,.17*foe+.04,.7,-3)}
+  }},
   'Shadow Force':{kind:'ghost',ms:2300,touch:'vanish',fly(c){const o=foot(c,c.body),b=foot(c,behind(c,1.3*c.foe));c.vfx.card(o,1.7*c.k,[.62,.1,.35],swell(c.p,0,.5),CARD.portal,{flat:true});c.vfx.card(b,1.9*c.k,[.72,.12,.4],ramp(c.p,.4,.6),CARD.portal,{flat:true});if(c.p>.2&&c.p<.8){const s=mix(o,b,ramp(c.p,.25,.65));c.vfx.card(s,1*c.k,night,.95,CARD.portal,{flat:true})}if(c.p>.75)cloak(c,[.7,.1,.4],ramp(c.p,.75,.95),PIPE.dark)},
     hit(c){blast(c,[.75,.14,.42],1.35);c.vfx.ball(c.to,reach(c)*1.5*(1-c.t),night,1-c.t,BALL.dark);for(let i=0;i<6;i++){const a=i*1.05+c.seed;c.vfx.tendril(c.to,add(c.to,[cos(a)*2.3*c.foe*c.t,sin(i*2)*c.foe*c.t,sin(a)*2.3*c.foe*c.t]),.16*c.foe,[.7,.1,.4],1-c.t,PIPE.dark,i)}}},
   'Shadow Claw':flurry('ghost',ghostfire,2,(c,q,at,i)=>c.vfx.card(at,reach(c)*1.1,ghostfire,1-q*.6,CARD.claw,{spin:i?.7:-.7,t:ramp(q,0,.5)}),1350),
@@ -178,8 +215,13 @@ export const MOVES:Record<string,Move>={
   },hit(c){blast(c,[1,.88,.5],2.7);const o=foot(c),q=1-ramp(c.t,.5,1);c.vfx.pipe(add(o,UP,-.3),add(o,UP,15),2*c.foe*q,[1,.92,.6],1);c.vfx.pipe(o,add(o,UP,14),3*c.foe*q,WHITE,.6,PIPE.coil);for(let i=0;i<3;i++)c.vfx.card(o,(2+i*2+7*c.t)*c.foe,gold,1-c.t,CARD.ring,{flat:true})}},
 
   // Gen 8
-  'Dynamax Cannon':{kind:'dragon',ms:2200,fly:c=>{beam(c,[1,.16,.42],{w:.6,charge:.5,core:PIPE.coil,rings:[1,.4,.7],trail:[1,.5,.7]});if(c.p<.55)for(let i=0;i<4;i++)c.vfx.card(c.from,(1.8-i*.35)*c.k*ramp(c.p,0,.4),[1,.2,.5],.9,CARD.ring,{normal:[sin(c.age*5+i),.6,cos(c.age*4+i)]})},hit(c){blast(c,[1,.2,.45],1.6);const o=foot(c);c.vfx.pipe(o,add(o,UP,7),1.1*c.foe,[1,.2,.5],1-c.t,PIPE.column)}},
-  'Eternabeam':{kind:'dragon',ms:2900,fly(c){gather(c,c.from,[.85,.2,1],1-ramp(c.p,.42,.5),1.8);beam(c,[.75,.18,1],{w:.95,charge:.44,core:PIPE.coil,rings:[1,.3,.6],trail:[1,.4,.8]});if(c.p>.44)for(let i=0;i<5;i++){const a=i*1.26+c.age*5,go=ramp(c.p,.44,.68),e=mix(c.from,c.to,go);c.vfx.pipe(orbit(c.from,.4*c.k,a,0,1),orbit(e,1*c.k,a+1.4,0,1),.08*c.k,[1,.25,.5],1-ramp(c.p,.93,1))}},hit(c){blast(c,[.8,.2,1],2.3);split(c,foot(c),3*c.foe+c.k,[1,.25,.5],1-c.t,ramp(c.t,0,.15))}},
+  // Energy runs from the five fingertips into the palm, and leaves it in pulses, one behind the other.
+  'Dynamax Cannon':{kind:'dragon',ms:2300,fly:c=>{palmFire(c,[1,.14,.36],{w:.5,charge:.5,pulses:4,trail:[1,.5,.7]})},
+    hit(c){blast(c,[1,.2,.45],1.6);const o=foot(c);c.vfx.pipe(o,add(o,UP,7),1.1*c.foe,[1,.2,.5],1-c.t,PIPE.column)}},
+  'Eternabeam':{kind:'dragon',ms:3100,fly(c){
+    palmFire(c,[.95,.14,.56],{w:.85,charge:.46,pulses:6,trail:[1,.4,.7]})
+    if(c.p>.46)for(let i=0;i<5;i++){const a=i*1.26+c.age*5,go=ramp(c.p,.46,.68),e=mix(c.from,c.to,go),u=1-ramp(c.p,.93,1);c.vfx.pipe(orbit(c.from,.4*c.k,a,0,1),orbit(e,1*c.k,a+1.4,0,1),.07*c.k,[1,.2,.3],u);if(i<3&&!((floor(c.age*13)+i)%3))c.vfx.bolt(c.from,orbit(e,.7*c.k,a,0,1),.045*c.k,[1,.1,.16],i,u*.9)}
+  },hit(c){blast(c,[1,.16,.5],2.3);split(c,foot(c),3*c.foe+c.k,[1,.25,.5],1-c.t,ramp(c.t,0,.15));for(let i=0;i<5;i++)if(c.t<.5)c.vfx.bolt(add(orbit(c.to,1.2*c.foe,i*1.26),UP,7),orbit(foot(c),1.6*c.foe,i*1.26),.07*c.foe,[1,.1,.16],i,1-c.t*2)}},
   'Behemoth Blade':{kind:'steel',ms:2300,touch:'leap',fly(c){
     // The sword grows until it is taller than anything around, then comes down.
     const q=ramp(c.p,.12,.55),down=ramp(c.p,.8,1),d=unit([c.to[0]-c.body[0],0,c.to[2]-c.body[2]],[0,0,1]),a=PI/2+.5-down*1.55,dir:Vec3=[d[0]*cos(a),sin(a),d[2]*cos(a)],hilt=add(c.body,UP,.4*c.k),l=(2+4.6*q)*c.k+.6

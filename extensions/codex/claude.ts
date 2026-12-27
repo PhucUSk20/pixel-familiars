@@ -4,6 +4,7 @@ import { commandCheck, type CommandCheck } from './checks'
 import { toolMode, targetOf, type ToolMode } from '../../plugins/pixel-pet/hooks/status'
 import { SessionReducer, object, type AssistantInfo, type Snapshot } from './protocol'
 import { matchesWorkspace, type Session } from './sessions'
+import { ContextMeter } from './context-detail'
 
 /**
  * Claude Code (CLI or the VS Code extension) appends one JSONL transcript per session under
@@ -115,6 +116,7 @@ export class ClaudeReducer {
   private inner = new SessionReducer()
   private agents = new Set<string>()
   private usageMessage = ''
+  private meter = new ContextMeter()
   private checks = new Map<string, CommandCheck>()
   private info: AssistantInfo = { name: 'Claude Code', outputTokens: 0, turns: 0, toolCalls: 0 }
   constructor(private configuredWindow = 0) {}
@@ -128,6 +130,7 @@ export class ClaudeReducer {
     if (typeof row.version === 'string') this.info.version = row.version.slice(0, 32)
     if (typeof row.entrypoint === 'string') this.info.entrypoint = row.entrypoint.slice(0, 32)
     if (typeof row.sessionId === 'string' && !this.inner.snapshot.sessionId) this.inner.snapshot.sessionId = row.sessionId.slice(0, 256)
+    if (row.type === 'attachment') { const queued = object(row.attachment); if (queued.type === 'queued_command') this.meter.prompt(queued.prompt) }
     if (row.type === 'assistant') this.assistant(row)
     else if (row.type === 'user') this.user(row)
     else if (row.type === 'system') this.system(row)
@@ -154,6 +157,10 @@ export class ClaudeReducer {
         this.inner.snapshot.usage = { hp: Math.round(Math.max(0, Math.min(100, 100 - used / window * 100))) }
       }
     }
+    if (model !== '<synthetic>') {
+      const used = contextTokens(message.usage), detail = this.meter.message(text(message.id), contentBlocks(message), used, claudeContextWindow(model, used, this.configuredWindow), finite(object(message.usage).output_tokens))
+      if (detail) this.info.context = { ...detail, model: modelLabel(model), cached: finite(object(message.usage).cache_read_input_tokens) }
+    }
     let usedTool = false
     for (const block of contentBlocks(message)) {
       if (block.type !== 'tool_use' || typeof block.id !== 'string') continue
@@ -176,9 +183,16 @@ export class ClaudeReducer {
     for (const result of results) {
       const id = String(result.tool_use_id).slice(0, 256)
       const failed = result.is_error === true
+      this.meter.result(String(result.tool_use_id), result.content)
       this.emit(row, 'PostToolUse', { callId: id, failed })
       this.endCheck(row, id, result, failed)
       if (this.agents.delete(id)) this.emit(row, 'SubagentStop', { agentId: id, failed })
+    }
+    if (!results.length) {
+      const { content } = object(row.message)
+      if (row.isCompactSummary === true) this.meter.summary(content)
+      else if (row.isMeta === true) this.meter.hidden(content)
+      else this.meter.prompt(content)
     }
     if (results.length || row.isMeta === true) return
     const prompt = messageText(row.message).trimStart()
@@ -213,11 +227,11 @@ export class ClaudeReducer {
 
   private system(row: Record<string, unknown>): void {
     if (row.subtype === 'api_error' && row.level === 'error') this.inner.snapshot.errorAt = Date.parse(String(row.timestamp)) || Date.now()
-    if (row.subtype === 'compact_boundary') { this.usageMessage = ''; this.emit(row, 'PostCompact') }
+    if (row.subtype === 'compact_boundary') { this.usageMessage = ''; this.meter.compact(object(row.compactMetadata).preTokens); this.emit(row, 'PostCompact') }
   }
 
   current(): Snapshot {
-    return { ...this.inner.current(), ...(this.checks.size && { checkStates: [...this.checks.values()].map(check => ({ ...check })) }), assistant: { ...this.info } }
+    return { ...this.inner.current(), ...(this.checks.size && { checkStates: [...this.checks.values()].map(check => ({ ...check })) }), assistant: { ...this.info, ...(this.info.context && { context: { ...this.info.context, output: this.info.outputTokens, turns: this.info.turns, tools: this.info.toolCalls } }) } }
   }
 }
 

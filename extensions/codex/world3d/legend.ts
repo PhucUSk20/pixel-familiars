@@ -1,4 +1,5 @@
 import type {Vec3} from './gl'
+import {thunderhead} from './thunderhead'
 import {BALL,CARD,PIPE,TAPER,add,gap,mix,unit} from './vfx'
 import {UP,WHITE,aloft,clamp,foot,hue,near,orbit,ramp,reach,rnd,swell,type Cast} from './brush'
 
@@ -57,7 +58,8 @@ const sunrise=(c:Cast,at:Vec3,r:number,q:number)=>{for(let i=0;i<12;i++){const a
 const moonrise=(c:Cast,at:Vec3,r:number,q:number)=>{c.vfx.card(at,r,[.93,.88,1],q,CARD.blade,{spin:.7});night(c,at,r*2,q*.9,12,i=>i%3?[.8,.75,1]:[1,.92,.7])}
 /** Light of many colours that a point drinks from the land. */
 const steal=(c:Cast,at:Vec3,q:number)=>{if(q>.01)for(let i=0;i<10;i++){const s=(c.age*.7+roll(i))%1,a=i*2.4+c.seed,o=orbit(at,3.2*c.k*(1-s),a,(1-s)*(roll(i+2)-.7)*2*c.k);c.vfx.pipe(o,mix(o,at,.22),.05*c.k,hue(i/10),s*q,PIPE.streak)}}
-const redsky=(c:Cast,q:number)=>{const top=add(c.body,UP,3.4*c.k+2);for(let i=0;i<5;i++)c.vfx.card(orbit(top,1.6*c.k,i*1.26+c.age*.5),1.7*c.k,[.62,.1,.3],q*.5,CARD.mist,{seed:i,wide:1.5});for(let i=0;i<3;i++){const s=(c.age*.7+i/3)%1;c.vfx.card(top,(2.8-2.2*s)*c.k,[1,.25,.5],sin(s*PI)*q*.7,CARD.ring,{flat:true})}}
+/** The Darkest Day: black clouds close in over the user, and red lightning goes from one to the next. */
+const redsky=(c:Cast,q:number)=>thunderhead(c.vfx,{at:add(c.body,UP,1.1*c.k),b:4.6*c.k,time:c.age+c.seed,k:q,seed:floor(c.seed)%40,bolts:3,pace:1.3,foot:foot(c,c.body)})
 
 export const LEGENDS:Record<string,Legend>={
   // Its thoughts take on weight: the ground around it rises, and the wave breaks like glass.
@@ -91,8 +93,9 @@ export const LEGENDS:Record<string,Legend>={
   'Roar of Time':{fly(c){const o=foot(c),q=ramp(c.p,.03,.25);for(let i=0;i<22;i++){const a=i*2.4,r=(1+2.6*roll(i))*c.foe,halt=c.p<.45?c.age*.35:c.p*.2+.3,y=(roll(i+3)*2.6+halt)%2.8;c.vfx.card(add(o,[cos(a)*r,y*c.foe,sin(a)*r]),.13,i%4?[.6,.88,1]:gold,q*.9,CARD.star)}inward(c,foot(c,c.body),2.6*c.k,[.5,.8,1],q*(1-ramp(c.p,.8,1)));for(let i=0;i<2;i++)c.vfx.card(c.body,(1.5+.5*i)*c.k,i?gold:[.5,.8,1],q*(1-ramp(c.p,.55,.7))*.75,CARD.clock,{t:i?.6:2.4,normal:[sin(c.age+i*2),.4,cos(c.age+i*2)]})},
     hit(c){for(let i=0;i<3;i++){const s=1-ramp(c.t,.12*i,.6+.12*i);c.vfx.card(add(c.to,UP,(i-1)*.7*c.foe),(.6+3.6*s)*c.foe,i%2?gold:[.55,.85,1],sin(ramp(c.t,.1*i,.8+.1*i)*PI),CARD.clock,{flat:true,t:-9})}}},
   // Space comes apart like cloth. Another sky shows behind it.
-  'Spacial Rend':{fly(c){const q=ramp(c.p,.03,.3)*(1-ramp(c.p,.8,1));for(let i=0;i<6;i++)c.vfx.ball(orbit(c.body,1.7*c.k,i*1.05+c.age*1.1,.4*c.k*sin(i*2+c.age)),(.16+.1*roll(i))*c.k,[1,.7,.95],q,BALL.prism,1,i);c.vfx.card(add(c.body,UP,.5*c.k),2.1*c.k,[1,.5,.88],q*.7,CARD.seal,{spin:c.age})},
-    hit(c){const open=ramp(c.t,0,.2)*(1-ramp(c.t,.65,1));c.vfx.card(c.to,2.9*c.foe*open+.02,[1,.5,.92],1,CARD.portal,{spin:.5,wide:.35});night(c,c.to,1.7*c.foe,open,12,i=>i%2?[1,.8,.95]:WHITE,.16);for(let i=0;i<8;i++){const a=i*.785,r=reach(c)*(2.6-2*c.t);c.vfx.gem(add(c.to,[cos(a)*r,sin(i*2)*r*.5,sin(a)*r]),[cos(a+1),1,sin(a+1)],.4*c.foe,.2*c.foe,[1,.62,.92],.6,sin(c.t*PI))}}},
+  'Spacial Rend':{fly(c){const q=ramp(c.p,.03,.3)*(1-ramp(c.p,.8,1));for(let i=0;i<8;i++)c.vfx.ball(orbit(c.body,(1.9+.3*sin(i*2))*c.k,i*.785+c.age*.7,(.9*sin(i*2+c.age*.8)+.2)*c.k),(.13+.14*roll(i))*c.k,[1,.74,.96],q,BALL.prism,1,i)},
+    hit(c){const open=ramp(c.t,0,.12)*(1-ramp(c.t,.5,.62));night(c,c.to,1.9*c.foe,open,14,i=>i%2?[1,.8,.95]:WHITE,.15);lift(c,c.to,open,[.5,.4,.52],8,2.8*c.foe,.3*c.foe,2.4*c.foe)}},
+
   // The world on the other side: no weight, no sun, everything upside down.
   'Shadow Force':{fly(c){const q=swell(c.p,.05,.95);lift(c,c.to,q,[.24,.18,.32],9,2.6*c.foe,.36*c.foe,3*c.foe);mist(c,foot(c),2.2*c.foe,[.16,.05,.24],q*.7,6)},hit(c){lift(c,c.to,1-c.t,[.26,.18,.34],8,2.8*c.foe,.32*c.foe,3.4*c.foe)}},
   'Phantom Force':{fly(c){mist(c,foot(c),2*c.foe,[.3,.16,.45],swell(c.p,.2,1)*.6,6)}},

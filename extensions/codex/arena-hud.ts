@@ -1,4 +1,5 @@
 import type { Usage } from './protocol'
+import { contextDetail, type ContextDetail } from './context-detail'
 
 export type ArenaLimits = Pick<Usage, 'hp' | 'mp' | 'st' | 'mpReset' | 'stReset'>
 export type ArenaUsage = {
@@ -6,6 +7,8 @@ export type ArenaUsage = {
   codex: ArenaLimits
   claude: ArenaLimits
   claudeEnabled: boolean
+  /** What fills the context of the latest conversations. */
+  detail?: { claude?: ContextDetail; codex?: ContextDetail }
 }
 
 /** Only numeric usage metadata and a short assistant label cross into the Arena; no activity or transcript data. */
@@ -32,7 +35,8 @@ export function arenaHudState(value: unknown): ArenaUsage {
     const { hp, mp, st, mpReset, stReset } = arenaUsage(value)
     return { hp, mp, st, mpReset, stReset }
   }
-  return { active: { hp, label }, codex: limits(input.codex), claude: limits(input.claude), claudeEnabled: input.claudeEnabled === true }
+  const { claude, codex } = input.detail && typeof input.detail === 'object' ? input.detail as Record<string, unknown> : {}, detail = { claude: contextDetail(claude), codex: contextDetail(codex) }
+  return { ...(detail.claude || detail.codex ? { detail } : {}), active: { hp, label }, codex: limits(input.codex), claude: limits(input.claude), claudeEnabled: input.claudeEnabled === true }
 }
 
 export function arenaUsageRows(usage: ArenaUsage, now: number) {

@@ -100,6 +100,7 @@ try{
   assert.equal(await page.evaluate(()=>window.messages.at(-1).type),'return-spark')
   mode='data-settings="true" data-tasks="true"'
   await page.reload()
+  await page.locator('#tab-activity').click()
   const gemini=page.locator('#spark-display input[value=google]')
   await gemini.uncheck()
   assert.deepEqual(await page.evaluate(()=>window.messages.at(-1).hiddenRows),['google'])

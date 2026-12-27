@@ -1,4 +1,9 @@
+import {setupSettings} from './settings-tabs'
+import {readJournal,cacheJournal,journal,type Journal} from './spark-journal'
+import {channelKeys,isBell,isMode,type Levels,type Mode,type Settings as SoundSettings} from './spark-mix'
 import {usageBar} from './usage-bar'
+import {Activity,graphics} from './world3d/graphics'
+import {usageDetail,share,memory as sizeOf,type Machine,type Provider} from './usage-detail'
 import type {World3D,start as startWorld3D,curtain as openCurtain} from './world3d'
 import {showSkills} from './skill-picker'
 import {LanternValley} from './lantern-valley'
@@ -13,12 +18,27 @@ import {UNOVA_FORMS} from './unova-life'
 import {ORIGIN_PETS, loadOriginAtlases} from './origin-trio'
 import {arenaHudState, arenaUsageRows, arenaReset} from './arena-hud'
 import {DEOXYS_FORMS} from './deoxys-rig'
-import {catalogByGeneration, hiddenForms, PET_CATALOG, readHiddenPets,readResidents,RESIDENTS} from './hidden-pets'
+import {catalogByGeneration, hiddenForms, PET_CATALOG, readHiddenPets,readResidents} from './hidden-pets'
 declare function acquireVsCodeApi():{postMessage(message:unknown):void}
 type WebViewBridge={postMessage:(text:string)=>void;addEventListener:(name:'message',receive:(e:MessageEvent)=>void)=>void}
 const bridge=document.body.dataset.native==='true'?(window as Window&{chrome?:{webview?:WebViewBridge}}).chrome?.webview:undefined
 const api=typeof acquireVsCodeApi==='function'?acquireVsCodeApi():bridge?{postMessage:(message:unknown)=>bridge.postMessage(JSON.stringify(message))}:undefined
 bridge?.addEventListener('message',({data})=>window.dispatchEvent(new MessageEvent('message',{data})))
+// How long the page itself is at work, for computers where the host cannot see its process.
+let worked=0,workedFrom=performance.now()
+{const ask=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=paint=>ask(t=>{const from=performance.now();try{paint(t)}finally{worked+=performance.now()-from}})}
+/** The host starts a few workers that do nothing, and stops them again: that is how it tells this page from the others. */
+let idle:Worker[]=[]
+window.addEventListener('message',({data})=>{
+  if(data?.type!=='spark-workers'||!Number.isInteger(data.n)||data.n<0||data.n>16)return
+  for(const w of idle)w.terminate()
+  idle=[];const n=data.n as number,answer=()=>api?.postMessage({type:'spark-workers',n})
+  if(!n){setTimeout(answer,400);return}
+  const url=URL.createObjectURL(new Blob(['postMessage(0)'],{type:'text/javascript'}));let up=0
+  try{for(let i=0;i<n;i++){const w=new Worker(url);w.onmessage=()=>{if(++up===n){URL.revokeObjectURL(url);answer()}};idle.push(w)}}catch{/* Without workers the page measures itself. */}
+  // They never stay, also when the host has gone away.
+  const mine=idle;setTimeout(()=>{for(const w of mine)w.terminate()},9000)
+})
 let hydrogen:{count?:number,reset?:number,context?:number,partial?:boolean}={}
 const limitsButton=document.querySelector<HTMLButtonElement>('#hydrogen-link')!
 limitsButton.onclick=()=>api?.postMessage({type:'hydrogen-limits'})
@@ -28,6 +48,14 @@ window.addEventListener('message',event=>{
   renderUsage()
 })
 let usage = arenaHudState(undefined), lastUsageKey = ''
+let providers:Provider[]=[],machine:Machine|undefined
+const drawer=usageDetail()
+/** Fill the drawer. Rows that the viewer has hidden stay out of it. */
+function explain(again=false){
+  const out=Array.from(document.querySelectorAll<HTMLElement>('#arena-hud .quota-provider')).filter(e=>e.hidden).map(e=>e.dataset.provider)
+  drawer.show(providers.filter(p=>!out.includes(p.id)),document.getElementById('spark-meter')!.hidden?undefined:machine,again)
+  bar?.type()
+}
 function renderUsage(now = Date.now()): void {
   const key = JSON.stringify([usage, hydrogen, Math.floor(now / 60_000)])
   if (key === lastUsageKey) return
@@ -64,6 +92,17 @@ function renderUsage(now = Date.now()): void {
       ? 'Enable Pixel Pet: Claude Rate Limits in Settings.'
       : `${provider}${row.label} remaining: ${remaining}${row.reset ? ' \u00b7 ' + row.reset : ''}`
   }
+  const zone=(at:number|undefined)=>{
+    const text=at===undefined?'':arenaReset(at,now).replace(/^reset /,'')
+    return at===undefined||text==='\u2014'?'':'resets in '+text+', '+new Date(at*1000).toLocaleString([],{hour:'2-digit',minute:'2-digit',...(at*1000-now>72e5*6?{weekday:'short'}:{})})
+  }
+  const windows=arenaUsageRows(usage,now),limits=(id:'codex'|'claude')=>windows.filter(r=>r.provider===id&&r.key!=='hp').map(r=>({label:r.key==='mp'?'5 hours':'Week',left:r.value,text:r.value===undefined?id==='claude'&&!usage.claudeEnabled?'Turn on Claude Rate Limits in the settings to see it':'':zone(usage[id][r.key==='mp'?'mpReset':'stReset'])}))
+  providers=[
+    {id:'claude',name:'Claude',context:usage.detail?.claude,left:usage.claude.hp,limits:limits('claude')},
+    {id:'codex',name:'Codex',context:usage.detail?.codex,left:usage.codex.hp,limits:limits('codex')},
+    {id:'google',name:'Gemini',left:pct,limits:[{label:'Day',left:day.value,text:left+' of '+limit+' chats left'+(fresh?' \u00b7 '+zone(hydrogen.reset):'')}]},
+  ]
+  explain()
   details.push('Gemini: '+left+'/'+limit+' chats remaining. One chat can use multiple API requests. Click the count for project limits.')
   document.querySelector<HTMLElement>('#arena-details')!.textContent=details.join('\n')
 }
@@ -77,7 +116,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
 function resourcePlot(id:string,color:string){
   const label=document.getElementById(id+'-value')!,plot=document.getElementById(id+'-plot') as HTMLCanvasElement
   const chart=plot.getContext('2d')!
-  const history:number[]=[]
+  const history:number[]=[],mine:number[]=[]
   const draw=()=>{
     // As many pixels as the screen shows, so the line stays sharp in a tall bar.
     const w=Math.max(1,Math.round(plot.clientWidth*devicePixelRatio)),h=Math.max(1,Math.round(plot.clientHeight*devicePixelRatio)),line=1.5*devicePixelRatio
@@ -92,22 +131,46 @@ function resourcePlot(id:string,color:string){
     chart.lineWidth=line;chart.strokeStyle=color;chart.stroke()
     chart.lineTo(w,h);chart.lineTo(0,h)
     chart.fillStyle=color+'33';chart.fill()
+    // What Spark takes of it.
+    if(mine.length<2)return
+    chart.beginPath();mine.forEach((v,i)=>chart.lineTo(w-(mine.length-1-i)*w/Math.max(1,history.length-1),h-line/2-v/100*(h-line)))
+    chart.strokeStyle='#ffb86b';chart.stroke()
   }
   new ResizeObserver(draw).observe(plot)
-  return (value:number|null)=>{
+  return (value:number|null,own:number|null=null)=>{
     label.textContent=value===null?'\u2014':value+'%'
-    if(value===null)history.length=0
-    else{history.push(value);if(history.length>30)history.shift()}
+    if(value===null)history.length=mine.length=0
+    else{history.push(value);if(history.length>30)history.shift();if(own===null)mine.length=0;else{mine.push(own);if(mine.length>history.length)mine.splice(0,mine.length-history.length)}}
     draw()
   }
 }
 const cpu=resourcePlot('cpu','#6eafff'),memory=resourcePlot('ram','#54c4a5')
 const meter=document.getElementById('spark-meter')!
+const activity=new Activity()
+const fpsLabel=document.getElementById('fps-value')!
+let fpsFrom=0,drawn=0,goal=0
+function frameRate(target:number){
+  const now=performance.now()
+  if(goal!==target){
+    goal=target;fpsFrom=now;drawn=0
+    fpsLabel.textContent='— / '+target
+  }else{
+    drawn++
+    if(now-fpsFrom<1000)return
+    fpsLabel.textContent=Math.round(drawn*1000/(now-fpsFrom))+' / '+target
+    fpsFrom=now;drawn=0
+  }
+}
+document.addEventListener('visibilitychange',()=>{
+  goal=0
+  if(document.hidden)fpsLabel.textContent='0 / 0'
+})
 let sampledAt=0
 window.addEventListener('message',({data})=>{
   if(data?.type!=='system'||!data.total||data.time===sampledAt)return
   sampledAt=data.time
   const ram=Math.round(100*data.used/data.total)
+  if(!data.remote)activity.system(performance.now(),data.cpu,ram,data.mac,data.pressure)
   const size=(data.used/2**30).toFixed(1)+' / '+(data.total/2**30).toFixed(1)+' GB'
   document.getElementById('ram-size')!.textContent=size
   meter.title=(data.remote?'Remote host ('+data.remote+')':'This computer')+' \u00b7 RAM '+size+' \u00b7 Last 60 seconds'
@@ -116,13 +179,25 @@ window.addEventListener('message',({data})=>{
     badge.textContent='Remote'
     meter.prepend(badge)
   }
-  cpu(data.cpu);memory(ram)
+  const spent=performance.now()-workedFrom,heap=(performance as {memory?:{usedJSHeapSize?:number}}).memory?.usedJSHeapSize
+  const load=(v:unknown)=>v&&typeof v==='object'&&Number.isFinite((v as {bytes:number}).bytes)?v as {cpu:number|null;bytes:number}:undefined
+  const own:Machine['own']=data.remote?undefined:load(data.own)??(heap&&spent>500?{cpu:Math.min(100,worked*100/spent/(navigator.hardwareConcurrency||4)),bytes:heap,rough:true}:undefined)
+  worked=0;workedFrom=performance.now()
+  machine={cpu:data.cpu,ram,used:data.used,total:data.total,own,graphics:load(data.graphics),remote:data.remote||undefined}
+  for(const [id,value,what] of [['cpu-own',own?.cpu??undefined,'of the processor'],['ram-own',own&&own.bytes*100/data.total,'of the memory \u00b7 '+(own?sizeOf(own.bytes):'')]] as const){
+    const e=document.getElementById(id)!
+    e.textContent=share(value)
+    const total=id==='cpu-own'?data.cpu:ram
+    e.parentElement!.title='Spark '+share(value)+' '+what+(own?.rough?' (page estimate)':'')+' · '+(data.remote?'Remote host':'Computer')+' '+share(total)+' · Yellow line shows Spark · Last 60 seconds'
+  }
+  cpu(data.cpu,own?.cpu??null);memory(ram,own?own.bytes*100/data.total:null);explain()
 })
 const mini=document.body.dataset.mini==='true'
 let firstMiniFrame=mini
 const settings=document.body.dataset.settings==='true'||(!api&&location.hash==='#pets')
 document.body.dataset.settings=String(settings)
 document.getElementById('arena-controls')!.hidden=!settings
+if(settings)setupSettings()
 if(!settings){
   renderUsage()
   if(!mini)api?.postMessage({type:'arena-ready',density:window.devicePixelRatio})
@@ -139,6 +214,31 @@ if(!settings){
   }
 }
 const initial=JSON.parse(decodeURIComponent(document.body.dataset.preferences??'null'))
+const savedBook=document.body.dataset.journal
+let book=savedBook?journal(JSON.parse(decodeURIComponent(savedBook))):readJournal()
+function record(change:Partial<Journal>){
+  book={...book,...change}
+  cacheJournal(book)
+  api?.postMessage({type:'spark-journal',book})
+}
+if(!settings&&!savedBook)record({})
+const history=document.getElementById('spark-history')!
+function showHistory(){
+  history.replaceChildren()
+  for(const m of [...book.memories].reverse()){
+    const li=document.createElement('li')
+    li.textContent=new Date(m.at).toLocaleDateString()+' · '+m.relic.replaceAll('-',' ')+' · '+m.map
+    history.append(li)
+  }
+  if(!history.childElementCount)history.textContent='Wake a relic to save your first memory.'
+}
+if(settings)showHistory()
+window.addEventListener('message',({data})=>{
+  if(data?.type==='spark-journal'){book=journal(data.book);if(settings)showHistory()}
+})
+for(const action of ['export','restore']){
+  document.getElementById('spark-'+action)!.onclick=()=>api?.postMessage({type:'spark-collection',action})
+}
 const skillsKey='spark-skills-v1'
 function readSkills(){try{return localStorage.getItem(skillsKey)??'{}'}catch{return '{}'}}
 function saveSkills(value:string){try{localStorage.setItem(skillsKey,value)}catch{/* Storage may be disabled. */}}
@@ -148,6 +248,7 @@ const interaction=document.querySelector<HTMLElement>('#arena-interaction')!
 const touch=new WorldTouch(text=>{interaction.textContent=text})
 let petZoom=100,last=0,paint=0
 let world3D:World3D|undefined
+let hostFocus=document.body.dataset.focused===undefined?undefined:document.body.dataset.focused==='true'
 let randomWorld:RandomWorld|undefined
 /** Pets turned off with the `pixelPet.hiddenPets` setting; the host updates them when the setting changes. */
 let hiddenPets=readHiddenPets((document.body.dataset.hiddenPets??'').split(',').filter(Boolean))
@@ -230,11 +331,11 @@ function applyRows(hidden:unknown){
   const providers=Array.from(document.querySelectorAll<HTMLElement>('#arena-hud .quota-provider'))
   for(const row of providers)row.hidden=excluded.includes(row.dataset.provider!)
   document.getElementById('arena-hud')!.dataset.rows=String(providers.filter(row=>!row.hidden).length)
-  bar?.fit()
+  bar?.fit();explain(true)
 }
 let bar:ReturnType<typeof usageBar>|undefined
 applyRows(initial?.hiddenRows)
-if(!settings)bar=usageBar(meter,document.getElementById('arena-hud')!)
+if(!settings)bar=usageBar(meter,document.getElementById('arena-hud')!,drawer.box,()=>explain(true))
 for(const input of rowToggles)input.onchange=()=>{applyRows(hiddenRows());publish()}
 function preferences(){return {zoom:petZoom,skills:readSkills(),hiddenRows:hiddenRows()}}
 function publish(){api?.postMessage({type:'preferences',...preferences()})}
@@ -248,6 +349,22 @@ show3D(document.body.dataset.spark3d==='true')
 // The host saves the choice and reloads the island.
 button3D.onclick=()=>api?.postMessage({type:'spark-3d-set',on:button3D.getAttribute('aria-pressed')!=='true'})
 option3D.onchange=()=>api?.postMessage({type:'spark-3d-set',on:option3D.checked})
+const quality=document.querySelector<HTMLSelectElement>('#spark-graphics-option')!
+function showGraphics(value:unknown){
+  const mode=graphics(value)
+  quality.value=mode
+  document.getElementById('spark-graphics-note')!.textContent={
+    eco:'Fewer effects and softer shadows to save power.',balanced:'Keeps more resources free while you code.',
+    high:'Full effects at the original frame rate.',cinematic:'Up to 60 FPS for a larger view.',
+    adaptive:'60 FPS during play, 30 while watching, 15 while coding, 12 during AI work and 8 under load.'
+  }[mode]
+  world3D?.graphics(mode)
+}
+showGraphics(document.body.dataset.sparkGraphics)
+quality.onchange=()=>{showGraphics(quality.value);api?.postMessage({type:'spark-graphics-set',mode:quality.value})}
+const roamOption=document.querySelector<HTMLInputElement>('#spark-roam-option')!
+roamOption.checked=document.body.dataset.sparkRoam==='true'
+roamOption.onchange=()=>{world3D?.roam(roamOption.checked);api?.postMessage({type:'spark-roam-set',on:roamOption.checked})}
 const throughOption=document.querySelector<HTMLInputElement>('#spark-through-option')!
 throughOption.checked=document.body.dataset.sparkThrough==='true'
 throughOption.onchange=()=>{world3D?.seeThrough(throughOption.checked);api?.postMessage({type:'spark-through-set',on:throughOption.checked})}
@@ -274,36 +391,66 @@ styleOption.onchange=()=>{showLook();api?.postMessage({type:'spark-spirits-set',
 const reactionsOption=document.querySelector<HTMLInputElement>('#spark-reactions-option')!
 reactionsOption.checked=document.body.dataset.sparkReactions!=='false'
 reactionsOption.onchange=()=>api?.postMessage({type:'spark-reactions-set',on:reactionsOption.checked})
-const soundOption=document.querySelector<HTMLInputElement>('#spark-sound-option')!,volumeOption=document.querySelector<HTMLInputElement>('#spark-volume-option')!
-const petSoundOption=document.querySelector<HTMLInputElement>('#spark-pet-sound-option')!,petVolumeOption=document.querySelector<HTMLInputElement>('#spark-pet-volume')!
-const bellOption=document.querySelector<HTMLInputElement>('#spark-bell-volume')!
-const levels=()=>({all:Number(volumeOption.value)/100,pets:petSoundOption.checked?Number(petVolumeOption.value)/100:0,bell:Number(bellOption.value)/100})
-function showSound(s:{on?:unknown;volume?:unknown;bell?:unknown;pets?:unknown;petVolume?:unknown}={}){
+const soundOption=document.querySelector<HTMLInputElement>('#spark-sound-option')!
+const petSoundOption=document.querySelector<HTMLInputElement>('#spark-pet-sound-option')!
+const modeOption=document.querySelector<HTMLSelectElement>('#spark-sound-mode')!
+const eventsOption=document.querySelector<HTMLSelectElement>('#spark-bell-events')!
+const note=document.querySelector<HTMLElement>('#spark-mix-note')!
+const sliders=channelKeys.map(key=>({key,input:document.querySelector<HTMLInputElement>('[data-channel="'+key+'"]')!}))
+const hints={
+  living:'All sounds, weather and interactions.',zen:'Flowing water, gentle wind and occasional pet calls. No combat.',
+  focus:'Quiet surroundings. Only AI completions can ring the bell.',rainy:'Steady rain, running water and distant thunder.',
+  night:'Insects, soft wind and a faint bell.',silent:'All sound is off. Your last mix is saved.',
+}
+let mode:Mode='living'
+function levels():Levels{
+  const gain=(key:keyof typeof import('./spark-mix').channels)=>Number(sliders.find(s=>s.key===key)!.input.value)/100
+  return {mode,events:isBell(eventsOption.value)?eventsOption.value:'all',all:gain('volume'),pets:petSoundOption.checked?gain('petVolume'):0,
+    water:gain('water'),wind:gain('wind'),rain:gain('rain'),nature:gain('nature'),battle:gain('battle'),bell:gain('bell')}
+}
+function showSound(s:Partial<SoundSettings>={}){
   if(typeof s.on==='boolean')soundOption.checked=s.on
   if(typeof s.pets==='boolean')petSoundOption.checked=s.pets
-  for(const [slider,value] of [[volumeOption,s.volume],[petVolumeOption,s.petVolume],[bellOption,s.bell]] as const){
-    if(value!==undefined&&Number.isFinite(Number(value)))slider.value=String(Number(value))
-    slider.nextElementSibling!.textContent=slider.value+'%'
+  if(isMode(s.mode))mode=s.mode
+  if(isBell(s.events))eventsOption.value=s.events
+  const off=!soundOption.checked
+  modeOption.value=off?'silent':mode
+  note.textContent=hints[off?'silent':mode]
+  eventsOption.disabled=off
+  petSoundOption.disabled=off||mode==='focus'
+  for(const {key,input} of sliders){
+    if(typeof s[key]==='number'&&Number.isFinite(s[key]))input.value=String(s[key])
+    input.nextElementSibling!.textContent=input.value+'%'
+    input.disabled=off||key==='battle'&&mode!=='living'||key==='petVolume'&&(!petSoundOption.checked||mode==='focus')||
+      key==='bell'&&eventsOption.value==='off'||key==='nature'&&mode==='focus'
   }
-  // The pets are part of the sound of the island. The bell is not.
-  volumeOption.disabled=petSoundOption.disabled=!soundOption.checked;petVolumeOption.disabled=!soundOption.checked||!petSoundOption.checked
 }
-{const d=document.body.dataset;showSound({on:d.sparkSound==='true',volume:d.sparkVolume,bell:d.sparkBell,pets:d.sparkPetSound!=='false',petVolume:d.sparkPetVolume})}
-const sendSound=(change:object)=>{showSound();world3D?.sound(soundOption.checked,levels());api?.postMessage({type:'spark-sound-set',...change})}
+{const d=document.body.dataset;showSound(d.sparkMix?JSON.parse(decodeURIComponent(d.sparkMix)):{on:d.sparkSound==='true'})}
+const sendSound=(change:Partial<SoundSettings>)=>{
+  showSound(change);world3D?.sound(soundOption.checked,levels());api?.postMessage({type:'spark-sound-set',...change})
+}
 soundOption.onchange=()=>sendSound({on:soundOption.checked})
 petSoundOption.onchange=()=>sendSound({pets:petSoundOption.checked})
-for(const [slider,key] of [[volumeOption,'volume'],[petVolumeOption,'petVolume'],[bellOption,'bell']] as const){
-  slider.oninput=()=>{showSound();world3D?.sound(soundOption.checked,levels())}
-  slider.onchange=()=>sendSound({[key]:Number(slider.value)})
+modeOption.onchange=()=>sendSound(isMode(modeOption.value)?{on:true,mode:modeOption.value}:{on:false})
+eventsOption.onchange=()=>{if(isBell(eventsOption.value))sendSound({events:eventsOption.value})}
+for(const {key,input} of sliders){
+  input.oninput=()=>{showSound();world3D?.sound(soundOption.checked,levels())}
+  input.onchange=()=>sendSound({[key]:Number(input.value)})
 }
-let bellLevel=bellOption.value
 window.addEventListener('message',({data})=>{
-  // A new level of the bell is heard at once, wherever it was chosen.
-  if(data?.type==='spark-sound'){showSound(data);const rings=bellLevel!==bellOption.value;bellLevel=bellOption.value;world3D?.sound(soundOption.checked,levels(),rings)}
+  if(data?.type==='spark-sound'){showSound(data);world3D?.sound(soundOption.checked,levels())}
   if(data?.type==='spark-spirits'){spiritsOption.value=String(Number(data.count));spiritSizeOption.value=String(Number(data.size));auraOption.value=String(Number(data.aura));showSpirits();if(data.season)seasonOption.value=String(data.season);if(data.style)styleOption.value=String(data.style);if(typeof data.festivals==='boolean'){festivalsOption.checked=data.festivals;world3D?.festivals(data.festivals)}showLook()}
   if(data?.type==='spark-feast')world3D?.celebrate(String(data.feast))
   if(data?.type==='spark-reactions')reactionsOption.checked=data.on===true
   if(data?.type==='spark-3d')show3D(data.on===true)
+  if(data?.type==='spark-activity'){
+    activity.building=data.building===true
+    activity.editingUntil=performance.now()+Math.max(0,5000-Math.max(0,Date.now()-data.edited))
+    if(activity.editingUntil>performance.now())activity.playingUntil=0
+  }
+  if(data?.type==='spark-focus'){hostFocus=data.on===true;world3D?.focus(hostFocus)}
+  if(data?.type==='spark-graphics')showGraphics(data.mode)
+  if(data?.type==='spark-roam'){roamOption.checked=data.on===true;world3D?.roam(roamOption.checked)}
   if(data?.type==='spark-through'){throughOption.checked=data.on===true;world3D?.seeThrough(throughOption.checked)}
 })
 const pin=document.getElementById('spark-pin')!
@@ -435,14 +582,12 @@ search.oninput=filterPets
 /** Pets that never leave the 3D island, from the `pixelPet.residentPets` setting. */
 let residents=readResidents((document.body.dataset.residentPets??'').split(',').filter(Boolean),hiddenPets)
 function settleHere(ids:readonly string[]){
-  const next=readResidents(ids,hiddenPets)
-  if(ids.length>RESIDENTS)return false
-  residents=next;api?.postMessage({type:'resident-pets-set',ids:residents});return true
+  residents=readResidents(ids,hiddenPets);api?.postMessage({type:'resident-pets-set',ids:residents});return true
 }
 function renderPetPicker():void{
   const hidden=new Set(hiddenPets),focused=(document.activeElement as HTMLElement|null)?.dataset?.pet
   const head=document.createElement('div');head.className='pets-head'
-  const count=document.createElement('output');count.textContent=`${PET_CATALOG.length-hidden.size}/${PET_CATALOG.length} shown · ${residents.length}/${RESIDENTS} live here`
+  const count=document.createElement('output');count.textContent=`${PET_CATALOG.length-hidden.size}/${PET_CATALOG.length} shown · ${residents.length} live here`
   const all=document.createElement('button');all.dataset.petsAll='';all.textContent='Show all';all.disabled=!hidden.size
   const skills=document.createElement('button')
   skills.textContent='Skills';skills.id='arena-skills';skills.disabled=!randomWorld
@@ -450,7 +595,11 @@ function renderPetPicker():void{
     renderPetPicker()
     document.getElementById('arena-skills')?.focus()
   })}
-  head.append(search,count,skills,all)
+  // Everybody who is shown can live on the island at the same time.
+  const everybody=document.createElement('button'),guests=PET_CATALOG.filter(p=>!hidden.has(p.id)&&!residents.includes(p.id));everybody.dataset.petsStay=''
+  everybody.textContent=guests.length?'Keep all':'Keep none';everybody.disabled=!guests.length&&!residents.length;everybody.title=guests.length?'Keep every pet that is shown on the 3D island for good.':'Let all of them come and go again.'
+  everybody.onclick=()=>{settleHere(guests.length?[...residents,...guests.map(p=>p.id)]:[]);renderPetPicker()}
+  head.append(search,count,skills,everybody,all)
   const sections=catalogByGeneration().map(({generation,pets})=>{
     const section=document.createElement('section'),title=document.createElement('h3');title.textContent=`Gen ${generation}`;section.append(title)
     for(const entry of pets){
@@ -468,8 +617,8 @@ function renderPetPicker():void{
       button.append(name)
       const cell=document.createElement('div'),stay=document.createElement('button'),lives=residents.includes(entry.id)
       cell.className='pet-cell';stay.className='stay';stay.dataset.stay=entry.id;stay.setAttribute('aria-pressed',String(lives))
-      stay.disabled=!shown||!lives&&residents.length>=RESIDENTS
-      stay.title=!shown?'Show this pet first.':lives?entry.name+' lives on the 3D island and never leaves. Click to let it come and go.':stay.disabled?`No more than ${RESIDENTS} pets can live here.`:'Keep '+entry.name+' on the 3D island for good.'
+      stay.disabled=!shown
+      stay.title=!shown?'Show this pet first.':lives?entry.name+' lives on the 3D island and never leaves. Click to let it come and go.':'Keep '+entry.name+' on the 3D island for good.'
       stay.setAttribute('aria-label',stay.title)
       stay.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5.5v-6h-5v6H4z"/></svg>'
       cell.append(button,stay);section.append(cell)
@@ -519,6 +668,7 @@ function tick(now:number){
     touch.advance(delta)
     if(!touch.drag)randomWorld.advance(delta,id=>touch.retire(id))
     if(now-paint>=1000/30-1){
+      frameRate(30)
       paint=now-Math.min(16,Math.max(0,now-paint-1000/30))
       draw()
     }
@@ -539,7 +689,7 @@ async function load3D(source:string):Promise<boolean>{
     })
     const {start,curtain}=(window as unknown as {Spark3D:{start:typeof startWorld3D;curtain:typeof openCurtain}}).Spark3D
     surface.id='arena-3d';surface.tabIndex=0;surface.style.touchAction='none'
-    surface.setAttribute('aria-label','Spark 3D island. Drag or use the arrow keys to turn or tilt it. Swipe with two fingers, drag with Shift, or press Shift and an arrow key to move the camera. Pinch, or press + and - to zoom, 0 to reset. Hold W or S to travel forward or back, and press R to turn slowly. Double-click or press a number to inspect a pet. G transforms a pet. Escape returns to the island. Click a pet or press Enter to greet it.')
+    surface.setAttribute('aria-label','Spark 3D island. Drag or use the arrow keys to turn or tilt it. Swipe with two fingers, drag with Shift, or press Shift and an arrow key to move the camera. Pinch, or press + and - to zoom, 0 to reset. Hold W or S to travel forward or back, and press R to turn slowly. Press P to walk on the island yourself: W, A, S and D walk, the arrow keys turn, Space jumps and flies, F shows you from behind, E calls to the closest pet. Double-click or press a number to inspect a pet. G transforms a pet. Escape returns to the island. Click a pet or press Enter to greet it.')
     canvas.after(surface);canvas.hidden=true;canvas.style.display='none'
     const cover=curtain(surface.parentElement!)
     cover.show('Spark 3D','Raising the island…')
@@ -548,6 +698,7 @@ async function load3D(source:string):Promise<boolean>{
     type Loader=typeof import('./world3d/imported')
     let loading:Promise<Loader>|undefined
     world3D=start(surface,{
+      activity,graphics:quality.value,focused:hostFocus,
       curtain:cover,
       requestModel:slot=>api?.postMessage({type:'spark-load',slot}),
       loader:()=>loading??=new Promise<Loader>((resolve,reject)=>{
@@ -559,29 +710,23 @@ async function load3D(source:string):Promise<boolean>{
         document.head.append(script)
       }),
       say:text=>{interaction.textContent=text},
-      views:{
-        read:()=>{try{return JSON.parse(localStorage.getItem('spark-3d-views')??'{}')??{}}catch{return {}}},
-        write:views=>{try{localStorage.setItem('spark-3d-views',JSON.stringify(views))}catch{}},
-      },
-      spin:{
-        read:()=>{try{return localStorage.getItem('spark-3d-spin')==='on'}catch{return false}},
-        write:on=>{try{localStorage.setItem('spark-3d-spin',on?'on':'off')}catch{}},
-      },
+      views:{read:()=>book.views,write:views=>record({views})},
+      spin:{read:()=>book.spin,write:spin=>record({spin})},
+      roam:{read:()=>roamOption.checked,write:on=>{roamOption.checked=on;api?.postMessage({type:'spark-roam-set',on})}},
       sound:{on:soundOption.checked,levels:levels(),write:on=>{showSound({on});api?.postMessage({type:'spark-sound-set',on})}},
-      tools:{
-        read:()=>{try{return localStorage.getItem('spark-3d-tools')==='open'}catch{return false}},
-        write:on=>{try{localStorage.setItem('spark-3d-tools',on?'open':'folded')}catch{}},
-      },
-      lens:{
-        read:()=>{try{return localStorage.getItem('spark-3d-lens')==='open'}catch{return false}},
-        write:on=>{try{localStorage.setItem('spark-3d-lens',on?'open':'folded')}catch{}},
+      tools:{read:()=>book.tools,write:tools=>record({tools})},
+      lens:{read:()=>book.lens,write:lens=>record({lens})},
+      relics:{
+        read:()=>book.relics,
+        write:(ids,map)=>{
+          const found=ids.filter(id=>!book.relics.includes(id)).map(relic=>({relic,map,at:Date.now()}))
+          record({relics:[...ids],memories:[...book.memories,...found]})
+        },
       },
       residents:{read:()=>residents,write:settleHere},
-      card:{
-        read:()=>{try{return localStorage.getItem('spark-3d-card')!=='off'}catch{return true}},
-        write:on=>{try{localStorage.setItem('spark-3d-card',on?'on':'off')}catch{}},
-      },
+      card:{read:()=>book.card,write:card=>record({card})},
       painted:headline=>{
+        frameRate(Number(surface.dataset.targetFps))
         renderUsage()
         if(status.textContent!==headline)status.textContent=headline
         if(firstMiniFrame){firstMiniFrame=false;api?.postMessage({type:'arena-ready'})}

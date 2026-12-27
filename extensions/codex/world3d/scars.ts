@@ -19,7 +19,7 @@ export const SCARS=6
 type Scar={at:Vec3;r:number;trace:Trace;color:Vec3;t:number;life:number;seed:number;hot:number;wet:boolean}
 type Bit={p:Vec3;v:Vec3;size:number;t:number;life:number;color:Vec3;kind:'stone'|'leaf'|'ice'}
 /** A move that has just landed. */
-export type Landing={name:string;kind:Kind;at:Vec3;user:number;foe:number;self:boolean}
+export type Landing={name:string;kind:Kind;at:Vec3;user:number;foe:number;self:boolean;/** Whom it hit, and where it came from. */hit?:string;from?:Vec3}
 /** A beam in this frame. */
 export type Stream={from:Vec3;to:Vec3;width:number;color:Vec3}
 

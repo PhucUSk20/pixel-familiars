@@ -4,7 +4,7 @@ import type {Creature,World} from './world'
 
 const {sin,cos,min,max,abs,hypot,exp,log,tan,PI}=Math
 /** What the picture shows: its middle, half its width, and where the camera stands. */
-export type Shot={at:Vec3;half:number;yaw:number;pitch:number}
+export type Shot={at:Vec3;half:number;yaw:number;pitch:number;/** Half the width of the picture for each unit of distance. Without it things far away are as large as near ones. */lens?:number}
 const smooth=(t:number)=>{const v=max(0,min(1,t));return v*v*v*(v*(v*6-15)+10)}
 /** The same direction as `to`, on the short way from `from`. */
 const nearest=(from:number,to:number)=>from+((to-from+PI)%(PI*2)+PI*2)%(PI*2)-PI

@@ -117,7 +117,7 @@ test('spirits live all over every map, and stay where they are when the viewer m
         for(const troop of world.wilds.troops)for(const s of troop.spirits){const o=old.get(s);if(o&&troop.shown>.3)assert.ok(Math.hypot(s.x-o[0],s.z-o[1])<.6,'a spirit jumps');old.set(s,[s.x,s.z])}
       }
       seen=world.wilds.troops.filter(t=>t.shown>.4).flatMap(t=>t.spirits).filter(s=>world.frame!.at([s.x,s.y+.5,s.z]).every(v=>Math.abs(v)<1)).length
-      if(ground>30){views++;if(seen<2)empty++}
+      if(ground>=30){views++;if(seen<2)empty++}
     }
     assert.ok(views>=3&&empty<=1,gen+' empty views '+empty+'/'+views)
     // Homes keep their distance: nobody crowds, and no large part stays without anybody.

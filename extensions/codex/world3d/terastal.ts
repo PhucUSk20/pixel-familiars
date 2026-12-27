@@ -83,6 +83,8 @@ export class Terastal {
   /** Whether it is on its way in. */
   get rising(){return this.host?.passage?.grand?this.host:undefined}
   private host?:Creature
+  /** Lets it make its entrance once more. */
+  welcome(id:string){this.met.delete(id)}
   /** Give a pet the power of one of its own types. */
   give(world:World,pet:Creature,from:Vec3,wait=0){
     if(this.gifts.has(pet.id)||pet.species.name.startsWith('Terapagos')||pet.passage||world.morph?.pet===pet)return false

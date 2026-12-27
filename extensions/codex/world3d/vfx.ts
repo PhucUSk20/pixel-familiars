@@ -10,13 +10,14 @@ export const cross=(a:Vec3,b:Vec3):Vec3=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2
 export const around=(d:Vec3):[Vec3,Vec3]=>{const a=unit(cross(abs(d[1])>.95?[1,0,0]:[0,1,0],d),[1,0,0]);return [a,cross(d,a)]}
 
 export const BALL={orb:0,shell:1,cells:2,dark:3,dome:4,prism:5}
-export const PIPE={beam:0,coil:1,flame:2,water:3,column:4,dark:5,funnel:6,prism:7,fire:8,streak:9}
+export const PIPE={beam:0,coil:1,flame:2,water:3,column:4,dark:5,funnel:6,prism:7,fire:8,streak:9,/** A column without hard sides: light from the sky. */shaft:4.1}
 /** Added to a pipe style: thin at the start and full at the end, like the tail of a comet. */
 export const TAPER=.5
-export const CARD={ring:0,portal:1,seal:2,blade:3,crack:4,glow:5,clock:6,rift:7,flake:8,star:9,claw:10,mega:11,alpha:12,omega:13,delta:14,shield:15,patch:16,mist:17,blossom:18,fern:19,feather:20,plate:21,hex:22,veil:23}
+export const CARD={ring:0,portal:1,seal:2,blade:3,crack:4,glow:5,clock:6,flake:8,star:9,claw:10,mega:11,alpha:12,omega:13,delta:14,shield:15,patch:16,mist:17,blossom:18,fern:19,feather:20,plate:21,hex:22,veil:23,/** A wound in space, `t` how far it is open. */rent:24,/** Space that breaks like glass, up to the radius `t`. */shatter:25,/** A hole broken into space like into a pane of glass, with another sky behind it. */hole:26,/** A circle of magic: rings, runes, a star and small circles at its points. `seed` picks its design, `t` how much of it is drawn. */circle:27}
 const SHAPES=['ball','pipe','card','gem'] as const
 type Shape=typeof SHAPES[number]
-export const VFX_LIMIT=320
+/** So many shapes of one kind are drawn at a time. There may be thirty legends on a map, each with a sky of its own. */
+export const VFX_LIMIT=1200
 const STRIDE=20
 
 /**
@@ -53,7 +54,7 @@ export class Vfx {
     this.put('pipe',[u[0]*r,u[1]*r,u[2]*r],[d[0]*l,d[1]*l,d[2]*l],[v[0]*r,v[1]*r,v[2]*r],a,color,alpha,style,0,seed,l/r)
   }
   /** A flat picture. It faces the camera, lies on the ground (`flat`), or faces `normal`. */
-  card(at:Vec3,r:number,color:Vec3,alpha=1,style=CARD.ring,o:{flat?:boolean;normal?:Vec3;spin?:number;t?:number;seed?:number;wide?:number}={}){
+  card(at:Vec3,r:number,color:Vec3,alpha=1,style=CARD.ring,o:{flat?:boolean;normal?:Vec3;spin?:number;t?:number;seed?:number;wide?:number;/** The height where it touches the ground, and how softly it ends there. */floor?:[number,number]}={}){
     if(r<.01)return
     r=this.seen(r)
     let u=this.right,v=this.up
@@ -61,7 +62,7 @@ export class Vfx {
     else if(o.normal)[u,v]=around(unit(o.normal))
     const c=cos(o.spin??0),s=sin(o.spin??0),wide=o.wide??1
     const x=add([u[0]*c*r,u[1]*c*r,u[2]*c*r],v,s*r),y=add([v[0]*c*r,v[1]*c*r,v[2]*c*r],u,-s*r)
-    this.put('card',[x[0]*wide,x[1]*wide,x[2]*wide],y,[0,0,0],at,color,alpha,style,o.t??0,o.seed??0,0)
+    this.put('card',[x[0]*wide,x[1]*wide,x[2]*wide],y,o.floor?[...o.floor,0]:[0,0,0],at,color,alpha,style,o.t??0,o.seed??0,wide)
   }
   /** A solid crystal, spike or stone from `at` along `dir`. `glow` 1 shines by itself. */
   gem(at:Vec3,dir:Vec3,length:number,width:number,color:Vec3,glow=.3,alpha=1,thin=1){
@@ -74,6 +75,23 @@ export class Vfx {
     const l=gap(a,b),[u,v]=around(unit(add(b,a,-1))),n=7
     const at=(t:number)=>add(add(mix(a,b,t),u,sin(t*3.6+seed*2+this.time*3)*bend*l*t*(1.15-t*.6)),v,cos(t*3+seed+this.time*2.3)*bend*l*t*(1.15-t*.6))
     for(let i=0;i<n;i++)this.pipe(at(i/n),at((i+1.12)/n),r*(1-i/n*.86),color,alpha,style,seed+i)
+  }
+  /** A gash in space from a to b, always turned to the viewer. */
+  rend(a:Vec3,b:Vec3,r:number,color:Vec3,open:number,seed=0,alpha=1,floor?:[number,number]){
+    const d=add(b,a,-1),u=d[0]*this.right[0]+d[1]*this.right[1]+d[2]*this.right[2],v=d[0]*this.up[0]+d[1]*this.up[1]+d[2]*this.up[2],l=hypot(u,v)/2
+    this.card(mix(a,b,.5),r,color,alpha,CARD.rent,{spin:Math.atan2(v,u),t:open,seed,wide:Math.max(.6,l/r+.35),floor})
+  }
+  /** Space that breaks at a point: first it cracks like glass, then a gash opens on another sky, and splinters hang around it. `open` 0..1 covers all of that. */
+  wound(at:Vec3,r:number,color:Vec3,open:number,{spin=.6,seed=0,alpha=1,floor}:{spin?:number;seed?:number;alpha?:number;floor?:[number,number]}={}){
+    if(open<.01)return
+    const crack=Math.min(1,open*2.4),gash=Math.max(0,open-.3)/.7,{right:u,up:v,time}=this,white:Vec3=[1,1,1]
+    this.card(at,r*1.3,mix(color,white,.6),.75*crack*alpha,CARD.shatter,{t:.2+.8*crack,seed,floor})
+    if(gash<=0)return
+    this.card(at,r*1.45,color,alpha*Math.min(1,gash*4),CARD.rent,{spin,t:.95*gash,seed:seed+5,floor})
+    for(let j=0;j<7;j++){
+      const a=j*.9+spin,o=r*(.3+.62*gash+.05*sin(time*.8+j*2)),x=cos(a)*o,y=sin(a)*o*.85
+      this.gem([at[0]+u[0]*x+v[0]*y,at[1]+u[1]*x+v[1]*y,at[2]+u[2]*x+v[2]*y],[sin(time*.4+j),cos(time*.33+j),sin(j*2)],r*(.14+.1*(j%3))*gash,r*.1*gash,j%2?color:white,.75,.9*alpha,.18)
+    }
   }
   /** Lightning: a crooked line that jumps to a new path about fifteen times a second. */
   bolt(a:Vec3,b:Vec3,width:number,color:Vec3,seed=0,alpha=1,fork=true){
@@ -91,8 +109,8 @@ export class Vfx {
 }
 
 const vertex=`
-in vec3 position;in vec4 r0,r1,r2,tint,info;uniform mat4 view;uniform int shape;
-out vec3 local,facing;out vec4 dye;flat out vec4 what;
+in vec3 position;in vec4 r0,r1,r2,tint,info;uniform mat4 view;uniform int shape;uniform vec3 eye;uniform vec4 stand;
+out vec3 local,facing,seen;out float soft,over;out vec4 dye;flat out vec4 what;
 void main(){
   vec3 p=position,n=position;
   if(shape==1){n=vec3(p.x,0.,p.z);if(info.x==6.)p.xz*=.22+.78*p.y;else if(info.x==8.)p.xz*=(1.-pow(p.y,1.4))*(.55+.45*smoothstep(0.,.25,p.y));else if(info.x==9.||fract(info.x)>.2)p.xz*=p.y;}
@@ -103,11 +121,15 @@ void main(){
   }
   mat3 m=mat3(r0.x,r1.x,r2.x,r0.y,r1.y,r2.y,r0.z,r1.z,r2.z);
   vec3 w=m*p+vec3(r0.w,r1.w,r2.w);
+  // The third column of a flat picture is free: it holds the height of the ground.
+  over=shape==2&&r1.z>0.?(w.y-r0.z)/r1.z:1.;
   facing=shape==3?w:m*n;dye=tint;what=info;
   gl_Position=view*vec4(w,1.);
+  // The still camera looks at everything from one side. The traveller stands in the middle of it, and light right before the eyes fades.
+  seen=stand.w>0.?normalize(stand.xyz-w):eye;soft=stand.w>0.?smoothstep(.5,3.,gl_Position.w):1.;
 }`
 const fragment=`
-in vec3 local,facing;in vec4 dye;flat in vec4 what;uniform int shape;uniform float time;uniform vec3 eye;out vec4 result;
+in vec3 local,facing;in vec4 dye;flat in vec4 what;in vec3 seen;in float soft,over;uniform int shape;uniform float time;uniform vec4 stand;out vec4 result;
 float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
@@ -119,7 +141,7 @@ float comb(vec2 p){
   return smoothstep(.39,.47,max(dot(g,s*.5),g.x));
 }
 void main(){
-  vec3 c=dye.rgb;float a=dye.a,cover=.85,style=floor(what.x),t=what.y,seed=what.z;
+  vec3 eye=normalize(seen),c=dye.rgb;float a=dye.a*soft*smoothstep(0.,1.,over),cover=.85,style=floor(what.x),t=what.y,seed=what.z;
   if(shape==0){
     vec3 n=normalize(facing);float f=1.-abs(dot(n,eye));vec2 s=vec2(atan(local.z,local.x),local.y);
     if(style==0.){c=mix(mix(vec3(1.),c,smoothstep(.0,.3,f)),c*.62,smoothstep(.45,.95,f));a*=1.-.6*smoothstep(.8,1.,f);cover=.95;}
@@ -156,6 +178,8 @@ void main(){
     else if(style==4.){
       float s=.55+.45*sin(w*5.+seed+time*2.);
       a*=pow(1.-y,1.15)*(.3+.7*s)*(1.-.6*f);c=mix(c,vec3(1.),.45*s*(1.-y));cover=.4;
+      // From near a column of light has no hard sides, and rises out of the ground softly.
+      if(stand.w>0.||fract(what.x)>.05)a*=smoothstep(1.,.35,f)*smoothstep(0.,.06,y);
     }else if(style==5.){c=mix(vec3(.03,0.,.05),mix(c,vec3(1.),.25*f),smoothstep(.12,.7,f+.5*noise(vec2(w*2.,run*.8-time*13.))-.18));a*=1.-.5*smoothstep(.85,1.,f);cover=1.;}
     else if(style==6.){
       float s=sin(w*2.+y*13.-time*11.+seed),q=noise(vec2(w*2.-time*5.,y*7.));
@@ -164,7 +188,7 @@ void main(){
     if(fract(what.x)>.2)a*=smoothstep(0.,.6,y);
   }else if(shape==2){
     vec2 p=local.xy;float r=length(p),w=atan(p.y,p.x),k=0.;
-    if(r>1.&&style!=7.&&style!=10.&&style!=23.&&style!=19.)discard;
+    if(r>1.&&style!=10.&&style!=23.&&style!=19.)discard;
     if(style==0.){k=line(r-.86,.13)+.25*smoothstep(.2,.86,r)*step(r,.86);cover=.95;}
     else if(style==1.){
       float s=sin(w*3.+8.*log(r+.12)+time*5.);
@@ -183,10 +207,6 @@ void main(){
       k=line(r-.95,.05)+line(r-.72,.025);float q=abs(fract(w*1.90986)-.5);k+=smoothstep(.46,.5,q)*step(.76,r)*step(r,.92);
       float pace=t>0.?t:5.;vec2 d1=vec2(cos(-time*pace),sin(-time*pace)),d2=vec2(cos(-time*pace*.18),sin(-time*pace*.18));
       k+=line(d1.x*p.y-d1.y*p.x,.03)*step(0.,dot(d1,p))*step(r,.68)+line(d2.x*p.y-d2.y*p.x,.045)*step(0.,dot(d2,p))*step(r,.42);
-    }else if(style==7.){
-      float h=.34*(1.-p.x*p.x)*(1.+.35*(noise(vec2(p.x*6.,seed))-.5)),q=abs(p.y)/max(h,.001);if(q>1.)discard;
-      float star=step(.965,hash(floor(p*26.)+seed));
-      c=mix(mix(vec3(.05,.02,.14),c,.35*noise(p*4.+time*.6))+star,mix(c,vec3(1.),.6),smoothstep(.62,.95,q));k=1.;cover=1.;
     }else if(style==8.){
       float an=mod(w,1.0472)-.5236;vec2 q=r*vec2(cos(an),abs(sin(an)));
       k=line(q.y,.05)+line(q.y-(q.x-.45)*.6,.05)*step(.45,q.x)*step(q.x,.75)+line(q.x-.26,.04)*step(r,.4);k*=step(r,.97);
@@ -233,6 +253,77 @@ void main(){
       // Folds of a curtain of light, brighter at its lower hem.
       float x=p.x+.13*sin(p.y*2.+time*.35+seed),f=.5+.5*sin(x*9.+sin(x*4.+time*.3+seed)*1.6+time*.25),y=(p.y+1.)*.5;
       k=(.25+.75*f*f)*smoothstep(0.,.13,y)*pow(1.-y,.9)*smoothstep(1.,.55,abs(p.x));c=mix(c,vec3(.75,.55,1.),y*.6);cover=.12;
+    }else if(style==24.){
+      // Torn like cloth: a ragged gash with another space behind it, stars at three depths, and an edge that burns white.
+      float x=p.x,taper=pow(max(0.,1.-abs(x)),.7),mid=.17*(noise(vec2(x*2.6+seed,seed))-.5)+.05*(noise(vec2(x*15.,seed+3.))-.5);
+      float side=step(mid,p.y),open=t*taper*(.17+.2*noise(vec2(x*3.1+side*9.,seed+5.))+.07*noise(vec2(x*17.+side*4.,seed+8.))),d=abs(p.y-mid)-open;
+      vec2 q=vec2(x,p.y)*vec2(what.w>0.?what.w:1.,1.);
+      if(d<0.&&t>.01){
+        float cloud=noise(q*2.6+vec2(time*.13,seed))*.6+noise(q*6.5-vec2(0.,time*.09))*.4,swirl=.5+.5*sin(q.x*5.+cloud*7.-time*1.3);
+        c=mix(vec3(.018,.004,.06),mix(c,vec3(.32,.36,1.),swirl*.6),smoothstep(.42,.86,cloud)*.8);
+        for(int i=0;i<3;i++){float z=9.+float(i)*8.;vec2 g=q*z+vec2(time*(.5-.14*float(i)),seed*3.),n=fract(g)-.5;float h=hash(floor(g)+seed);c+=step(.86,h)*smoothstep(.22,.02,length(n+.3*(h-.93)*4.))*(.6+.4*sin(time*4.+h*60.));}
+        c=mix(c,vec3(1.,.93,.99),smoothstep(-.055,-.004,d));k=1.;cover=1.;
+      }else{
+        // Outside, light leaks along the edge and hair cracks run off it.
+        float rough=abs(fract(x*5.+noise(vec2(x*3.,p.y*3.+seed))*2.2)-.5),leak=exp(-d*13.)*taper;
+        k=(leak*.95+smoothstep(.07,.0,rough)*exp(-d*4.6)*taper*.75)*min(1.,t*3.);c=mix(c,vec3(1.),exp(-d*38.)*.9+.35*smoothstep(.05,.0,rough));cover=.45;
+      }
+    }else if(style==25.){
+      vec2 g=p*(3.4+1.6*(1.-r))+seed,i0=floor(g),f0=fract(g);float a1=9.,a2=9.,id=0.;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),h=vec2(hash(i0+o),hash(i0+o+17.)),v=o+h-f0;float q=dot(v,v);if(q<a1){a2=a1;a1=q;id=h.x;}else if(q<a2)a2=q;}
+      float edge=sqrt(a2)-sqrt(a1),reach=smoothstep(t,t-.3,r)*smoothstep(1.,.72,r),glint=step(.72,id)*(.5+.5*sin(time*5.+id*40.));
+      k=(smoothstep(.075,.0,edge)*.95+.1+.3*glint)*reach;c=mix(mix(c,rainbow(id+.1*time),.25),vec3(1.),smoothstep(.05,.0,edge)*.75+.25*glint);cover=.4;
+    }else if(style==26.){
+      // Space that was broken out like a pane of glass: whole pieces are missing in the middle, and behind them lies another sky.
+      vec2 g=p*3.7+seed+7.,i0=floor(g),f0=fract(g),near=vec2(9.),next=vec2(9.);float a1=9.,a2=9.,id=0.;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),h=vec2(hash(i0+o),hash(i0+o+17.)),v=o+h-f0;float q=dot(v,v);
+        if(q<a1){a2=a1;next=near;a1=q;near=v;id=h.x;}else if(q<a2){a2=q;next=v;}}
+      float side=sqrt(a2)-sqrt(a1),out1=length(p+near/3.7),out2=length(p+next/3.7),ragged=.66+.05*sin(w*3.+seed);
+      bool gone=out1<ragged,rim=gone!=(out2<ragged);
+      if(gone){
+        vec2 q=p*(1.35-.35*r*r);float turn=.55*(1.-r)+time*.05;q=mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*q;
+        float cloud=noise(q*2.7+vec2(time*.1,seed))*.6+noise(q*6.-vec2(0.,time*.07))*.4,vein=smoothstep(.09,.0,abs(noise(q*3.3+seed+vec2(0.,time*.06))-.5));
+        c=mix(vec3(.012,.006,.05),mix(c,vec3(.34,.4,1.),.45*noise(q*1.7+9.)),clamp(smoothstep(.45,.88,cloud)*.85+vein*.3,0.,1.));
+        for(int i=0;i<3;i++){float z=7.+float(i)*7.;vec2 u=q*z+vec2(time*(.22-.06*float(i)),seed*3.),n=fract(u)-.5;float h=hash(floor(u)+seed);c+=step(.86,h)*smoothstep(.24,.02,length(n))*(.55+.45*sin(time*3.+h*60.));}
+        c=mix(c,mix(dye.rgb,vec3(1.),.75),rim?smoothstep(.2,.0,side):0.);k=1.;cover=1.;
+      }else{
+        // The pieces that still hold: cold glass, each with its own light, and cracks that run out to nothing.
+        float fade=smoothstep(1.,.7,r),lit=smoothstep(.09,.0,side),glint=.5+.5*sin(id*40.+time*1.7),lean=.5+.5*dot(normalize(near+.001),vec2(-.6,.8));
+        c=mix(mix(c,rainbow(id+.04*time),.22),vec3(1.),clamp(lit*.8+.35*glint*lean+(rim?smoothstep(.2,.0,side)*.8:0.),0.,1.));
+        k=(lit*.85+.14+.22*glint*lean+(rim?smoothstep(.22,.0,side)*.7:0.))*fade;cover=.5;
+      }
+    }else if(style==27.){
+      // The pen runs once around, so the circle is written into the air. The lines never get thinner than a pixel.
+      float v=floor(seed),n=5.+mod(v,4.),px=max(fwidth(p.x)+fwidth(p.y),.002),turn=fract(w/6.2832+.75),pen=smoothstep(turn-.03,turn+.001,t*1.04);
+      float thin=max(.011,px*1.1),bold=max(.02,px*1.5),m=mod(v,3.),spin2=time*(m==1.?-.35:.28);
+      k=line(r-.965,bold)+line(r-.905,thin)*.8+line(r-.725,thin);
+      if(r>.74&&r<.895){
+        // Runes, each made of a few strokes.
+        float count=16.+4.*mod(v,5.);vec2 g=vec2(turn*count,(r-.8175)/.0775);float id=floor(g.x)+v*37.;vec2 u=vec2((fract(g.x)-.5)*2.6,g.y);
+        float h=hash(vec2(id,3.)),j=hash(vec2(id,9.)),l=hash(vec2(id,15.)),e=.26,q=0.;
+        q=line(u.x-(h-.5)*.9,e)*step(abs(u.y),.72);
+        if(j>.35)q=max(q,line(u.y-u.x*(l>.5?.9:-.9),e)*step(abs(u.x),.62));
+        if(l>.45)q=max(q,line(u.y-(j-.5),e)*step(abs(u.x),.55));
+        if(j<.4)q=max(q,line(length(u-vec2(0.,(l-.5)*.5))-.42,e));
+        k+=q*step(px,.05)*.95+.3*step(.05,px);
+      }
+      // One or two stars whose points touch the inner ring.
+      float skip=n<6.5?2.:3.;
+      for(int s=0;s<2;s++){
+        if(s==1&&m<1.)break;
+        float big=s==0?.725:.46,lean=s==0?0.:spin2,near=9.,half1=sin(3.1416*skip/n)*big,far=cos(3.1416*skip/n)*big;
+        for(int i=0;i<8;i++){if(float(i)>=n)break;float an=(float(i)+.5*skip)*6.2832/n+lean;vec2 d1=vec2(cos(an),sin(an));if(abs(dot(p,vec2(-d1.y,d1.x)))<half1)near=min(near,abs(dot(p,d1)-far));}
+        k+=line(near,thin)*(s==0?.95:.75);
+      }
+      if(m>0.)k+=line(r-.46,thin)*.8;
+      k+=line(r-(m==2.?.3:.2),thin)+line(r-.08,thin)*step(m,1.5);
+      // A small circle sits on every point of the star, and rests on nothing else.
+      float an=mod(w+3.1416/n,6.2832/n)-3.1416/n,sat=length(r*vec2(cos(an),sin(an))-vec2(.725,0.));
+      if(sat<.115){k=line(sat-.1,thin)*1.1+smoothstep(.05,.03,sat)*.9;}
+      // Light pools in the middle and runs along the rim.
+      float run=pow(.5+.5*cos(w*2.-time*(1.4+.3*m)),12.);
+      k=clamp(k,0.,1.);float ink=k;k=k*pen*(.78+.3*run)+pen*.045;
+      c=mix(c*(.72+.28*ink),vec3(1.),clamp(.1*ink+.55*run*step(.9,r),0.,.7));cover=mix(.2,.92,ink);
     }
     a*=clamp(k,0.,1.);
   }else{
@@ -265,6 +356,8 @@ export class VfxPainter {
   private shader:Shader
   private meshes:Record<Shape,Mesh>
   private parts=Array.from({length:5},()=>new Float32Array(VFX_LIMIT*4))
+  /** Where the eyes of the traveller are. Not set for the camera over the map. */
+  stand?:Vec3
   constructor(private gl:GL){
     this.shader=new Shader(gl,vertex,fragment,['position','r0','r1','r2','tint','info'])
     const p=points()
@@ -275,7 +368,7 @@ export class VfxPainter {
     if(!vfx.total)return
     const {gl,shader,parts}=this
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
-    shader.use().mat4('view',view).float('time',vfx.time).vec3('eye',vfx.eye)
+    shader.use().mat4('view',view).float('time',vfx.time).vec3('eye',vfx.eye).vec4('stand',this.stand?[...this.stand,1]:[0,0,0,0])
     // Crystals are solid. The rest glows over them, back faces first for dark balls and portals.
     for(const shape of ['gem','ball','pipe','card'] as const){
       const n=vfx.count[shape],data=vfx.data[shape]

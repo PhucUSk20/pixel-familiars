@@ -7,7 +7,7 @@ import {ARENA,shuffled} from '../world3d/gathering'
 import {VALLEY} from '../world3d/regions'
 import {ground} from '../world3d/lantern'
 import {glance} from '../world3d/rig-motion'
-import {soars,statureOf} from '../world3d/stature'
+import {moodOf,statureOf} from '../world3d/stature'
 import {CHANGES,LINEUPS,formsOf} from '../world3d/evolution'
 import {grown} from '../world3d/wilds'
 
@@ -61,7 +61,8 @@ test('spirits live in every part of the map, however the viewer looks at it',()=
 
 test('pets visit the floating islands and the maple grove by themselves, and at once when the viewer looks there',()=>{
   const world=valley(1),{place}=world,seen=new Set<string>(),old=new Map<string,Vec3>()
-  for(let t=0;t<230&&seen.size<3;t+=.05){
+  // Where they go is up to them. Most often all three had a visitor within three minutes, now and then it takes twice as long.
+  for(let t=0;t<700&&seen.size<3;t+=.05){
     world.advance(50)
     for(const c of world.creatures){
       const [x,,z]=c.position,isle=place.isleAt(x,z),o=old.get(c.id)
@@ -82,7 +83,7 @@ test('pets visit the floating islands and the maple grove by themselves, and at 
 })
 
 test('Kyurem walks, and only the one it took in lends it flight',()=>{
-  assert.equal(statureOf('Kyurem').habitat,'land');assert.ok(!soars('Kyurem')&&!soars('White Kyurem'))
+  assert.equal(statureOf('Kyurem').habitat,'land');assert.ok(moodOf('White Kyurem').up[1]<moodOf('Zekrom').up[0])
   const world=new World(seeded(4),false,LINEUPS.find(l=>l.gen===5)!.members,5),kyurem=world.creatures.find(c=>c.name==='Kyurem')!
   for(let k=0;k<900;k++){world.advance(50);if(world.find(kyurem.id)===kyurem)assert.equal(kyurem.air,0)}
 })

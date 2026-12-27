@@ -1,4 +1,7 @@
+import {environment,type Surroundings} from './acoustics'
+import type {Call} from './bell'
 import type {Vec3} from './gl'
+import {BORN} from './advents'
 import {MOVES,type Kind} from './moves'
 import type {Slot} from '../spark-glb'
 import {typesOf} from './lore'
@@ -8,11 +11,11 @@ import {BREAK} from './terastal'
 
 /** The voice of a pet: a beast growls, a mind sings, a machine hums. */
 export type Voice='beast'|'mind'|'machine'
-export type Cue={pan:number;loud:number}&(
+export type Cue={pan:number;loud:number;call?:Call;combat?:boolean}&(
   {kind:'roar';form?:Slot;voice:Voice;size:number;seed:number}|{kind:'cast'|'hit';of:Kind;size:number}|{kind:'step';wet:boolean;size:number}|
   {kind:'change';seconds:number}|{kind:'tera';seconds:number}|{kind:'gate'|'thunder'|'duel'|'blast'|'passed'|'failed'|'bell'|'crystal'})
 /** What sounds all the time, each 0..1. */
-export type Air={wind:number;rain:number;water:number;beam:number;storm:number}
+export type Air=Partial<Surroundings>&{wind:number;rain:number;water:number;beam:number;storm:number}
 /** Where something is on screen, 0..1 from the top left. */
 export type Ear=(at:Vec3)=>{x:number;y:number}
 
@@ -23,11 +26,10 @@ export function voiceOf(form:Slot):Voice{
 }
 const seedOf=(name:string)=>{let h=7;for(const c of name)h=(h*31+c.charCodeAt(0))%9973;return h/9973}
 const {hypot,exp,max,min}=Math
-const WATERY:Record<string,number>={valley:.5,hoenn:.6,johto:.45,kanto:.35,alola:.5,paldea:.45}
-
 /** Watches the world and names what can be heard. It makes no sound itself, so tests run it in Node. */
 export class Listener {
   readonly air:Air={wind:0,rain:0,water:0,beam:0,storm:0}
+  private born=new WeakSet<object>()
   private roaring=new Set<string>()
   private spells=new Set<number>()
   private bursts=new WeakSet<object>()
@@ -39,7 +41,9 @@ export class Listener {
   private stones=0
   private arrivals=0
   private world?:World
-  hear(world:World,ear:Ear):Cue[]{
+  private locationAt=-1
+  private walking=false
+  hear(world:World,ear:Ear,walking=false):Cue[]{
     const cues:Cue[]=[],fresh=(thing:object|undefined)=>!!thing&&!this.known.has(thing)&&!!this.known.add(thing)
     const place=(at:Vec3,loud=1)=>{
       const {x,y}=ear(at),off=max(0,hypot(x-.5,y-.5)-.6)
@@ -53,7 +57,9 @@ export class Listener {
       if(c.roar>.3){if(!this.roaring.has(c.id)){this.roaring.add(c.id);const form=c.species.name as Slot;cues.push({kind:'roar',form,voice:voiceOf(form),size:max(c.height,c.length*.8),seed:seedOf(form),...place(c.center)})}}
       else if(c.roar<.1)this.roaring.delete(c.id)
       if(c.hop==='down'){const [x,,z]=c.position;cues.push({kind:'step',wet:world.place.wet(x,z),size:c.height,...place(c.position,.6)})}
-      if(fresh(c.passage)&&!c.passage!.grand)cues.push({kind:'gate',...place(c.center,.8)})
+      if(fresh(c.passage)&&!c.passage!.grand){const p=c.passage!;cues.push(p.advent&&!p.out?{kind:'change',seconds:BORN,...place(c.center)}:{kind:'gate',...place(c.center,.8)})}
+      // A legend that was called breaks out with a blow, and with thunder.
+      const {passage:p}=c;if(p?.advent&&!p.out&&p.t>BORN&&!this.born.has(p)){this.born.add(p);cues.push({kind:'blast',...place(c.center)},{kind:'thunder',combat:true,...place(c.center,.9)})}
     }
     const alive=new Set<number>()
     for(const s of world.social.spells){
@@ -82,7 +88,7 @@ export class Listener {
     const {end}=world.clash??{}
     if(end?.landed&&fresh(end))cues.push({kind:'blast',...place(world.clash!.at)})
     // The bell is heard everywhere on the island.
-    if(world.bell.strokes>this.strokes&&world.place.temple){const {x,y,z}=world.place.temple,{pan}=place([x,y,z]);cues.push({kind:'bell',pan:pan*.5,loud:1})}
+    if(world.bell.strokes>this.strokes&&world.place.temple){const {pan}=place(world.place.temple.bell);cues.push({kind:'bell',call:world.bell.lastCall,pan:pan*.5,loud:world.bell.lastCall==='asked'?.5:1})}
     this.strokes=world.bell.strokes
     const {celebrating,work}=world.vigil,{now,bolts}=world.skies
     if(celebrating&&!this.passed)cues.push({kind:'passed',pan:0,loud:1})
@@ -90,7 +96,11 @@ export class Listener {
     this.passed=celebrating;this.failing=work.failing
     if(bolts>this.bolts)cues.push({kind:'thunder',pan:0,loud:.5+.5*now.storm})
     this.bolts=bolts
-    Object.assign(this.air,{wind:.35+.4*now.gloom+.35*now.snow,rain:now.rain,storm:now.storm,water:WATERY[world.place.region.id]??0,beam:world.clash?.firing?world.clash.heat:0})
+    if(quiet||walking!==this.walking||world.time>=this.locationAt){
+      this.walking=walking;this.locationAt=world.time+.12
+      Object.assign(this.air,environment(world,ear,walking))
+    }
+    Object.assign(this.air,{wind:.35+.4*now.gloom+.35*now.snow,rain:now.rain,storm:now.storm,beam:world.clash?.firing?world.clash.heat:0})
     return quiet?[]:cues
   }
 }

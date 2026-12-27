@@ -1,4 +1,5 @@
 import {raise} from './bell'
+import {enshrine} from './relics'
 import type {Vec3} from './gl'
 import {hex,type Color} from './geometry'
 import {LEVEL,Place,mix,smooth,type Region} from './place'
@@ -514,6 +515,6 @@ const places=new Map<number,Place>()
 /** Layouts are small and never change, so one of each is kept. */
 export function placeOf(gen:number){
   let place=places.get(gen)
-  if(!place){places.set(gen,place=new Place(regionOf(gen)));raise(place)}
+  if(!place){places.set(gen,place=new Place(regionOf(gen)));raise(place);enshrine(place)}
   return place
 }

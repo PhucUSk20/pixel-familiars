@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline'
 import { join, resolve } from 'node:path'
 import { SessionReducer, codexUsage, object, type Snapshot } from './protocol'
 import type { ArenaLimits } from './arena-hud'
+import { codexContext, type ContextDetail } from './context-detail'
 
 export type Session = { path: string; id: string; cwd: string; modified: number; kind?: 'codex' | 'claude'; /** It runs in a terminal, not in an editor. */ cli?: true }
 /** Turns transcript records into a Snapshot. SessionReducer reads Codex; ClaudeReducer reads Claude Code. */
@@ -134,6 +135,8 @@ export class CodexQuotaTail {
   /** When Codex wrote the quota and context in the last result, from the records rather than the file time. */
   limitsAt?: number
   contextAt?: number
+  /** What filled the context then. */
+  context?: ContextDetail
 
   constructor(readonly path: string) {}
 
@@ -152,7 +155,7 @@ export class CodexQuotaTail {
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, start)
       const appended = sameFile && size > previous.size
       let usage = appended ? previous.usage : {}
-      if (!appended) { this.limitsAt = undefined; this.contextAt = undefined }
+      if (!appended) { this.limitsAt = undefined; this.contextAt = undefined; this.context = undefined }
       const bytes = buffer.subarray(0, bytesRead)
       let context:number|undefined, foundLimits=false
       for (let end = bytes.lastIndexOf(10); end > 0;) {
@@ -168,7 +171,7 @@ export class CodexQuotaTail {
           const { hp, mp, st, mpReset, stReset } = codexUsage(payload)
           const written = Date.parse(String(record.timestamp))
           const reportedAt = Number.isNaN(written) ? modified : written
-          if (context === undefined && hp !== undefined) { context = hp; this.contextAt = reportedAt }
+          if (context === undefined && hp !== undefined) { context = hp; this.contextAt = reportedAt; this.context = codexContext(payload) }
           if (!foundLimits && (mp !== undefined || st !== undefined)) {
             usage = { hp: usage.hp, mp, st, mpReset, stReset }
             foundLimits = true
@@ -193,22 +196,25 @@ const QUOTA_SESSIONS = 20
  */
 export class CodexQuotaReader {
   private tails = new Map<string, CodexQuotaTail>()
+  /** What fills the context of the conversation that was used last. */
+  context?: ContextDetail
 
   async poll(sessions: readonly Pick<Session, 'path'>[], now = Date.now()): Promise<ArenaLimits> {
     const recent = sessions.slice(0, QUOTA_SESSIONS)
     this.tails = new Map(recent.map(({ path }) => [path, this.tails.get(path) ?? new CodexQuotaTail(path)]))
     let limits: { at: number; usage: ArenaLimits } | undefined
-    let context: { at: number; usage: ArenaLimits } | undefined
+    let context: { at: number; usage: ArenaLimits; detail?: ContextDetail } | undefined
     let failure: unknown
     for (const tail of this.tails.values()) {
       try {
         const usage = await tail.poll(now)
         if (tail.limitsAt !== undefined && (!limits || tail.limitsAt > limits.at)) limits = { at: tail.limitsAt, usage }
-        if (tail.contextAt !== undefined && (!context || tail.contextAt > context.at)) context = { at: tail.contextAt, usage }
+        if (tail.contextAt !== undefined && (!context || tail.contextAt > context.at)) context = { at: tail.contextAt, usage, detail: tail.context }
       } catch (error) {
         if (object(error).code !== 'ENOENT') failure ??= error
       }
     }
+    this.context = context?.detail
     const found = limits ?? context
     if (!found && failure) throw failure
     return found ? { ...found.usage, hp: context?.usage.hp } : {}

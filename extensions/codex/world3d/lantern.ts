@@ -1,3 +1,4 @@
+import {GLADE,HILL} from './altar'
 import type {Vec3} from './gl'
 import type {HauntKind} from './haunts'
 import {Builder,hex,seeded,type Color} from './geometry'
@@ -199,7 +200,8 @@ function furnish(s:Place,chart:Chart){
   const light=(px:number,py:number,up:number,lift=.6,radius=4.6,power=.9)=>s.glim(at(px,py,up,lift),radius,power)
   paving(s,chart);growth(s,chart)
 
-  for(const [px,py,up,tall,wide,leaf,bloom] of TREES)place(px,py,up,max(.45,wide/PX*.2),tall/RISE,(b,x,y,z,random)=>g.tree(b,x,y,z,tall/RISE,wide/PX,random,leaf,bloom))
+  const glade=(px:number,py:number,up:number)=>{const [x,z]=ground(px,py,up);return Math.hypot(x-HILL[0],z-HILL[1])<GLADE}
+  for(const [px,py,up,tall,wide,leaf,bloom] of TREES)if(!glade(px,py,up))place(px,py,up,max(.45,wide/PX*.2),tall/RISE,(b,x,y,z,random)=>g.tree(b,x,y,z,tall/RISE,wide/PX,random,leaf,bloom))
   for(const [px,py,up,size,leaf,flowers] of BUSHES)place(px,py,up,size*.55,size,(b,x,y,z,random)=>g.bush(b,x,y,z,size*.86,random,leaf,flowers))
   for(const [px,py,up,size] of LAMPS){place(px,py,up,.3,1,(b,x,y,z)=>g.lamp(b,x,y,z,size??1));light(px,py,up)}
   for(const [px,py,up,tall] of TORCHES){place(px,py,up,.25,tall/RISE,(b,x,y,z)=>g.torch(b,x,y,z,tall/RISE));light(px,py,up,tall/RISE,5.4,.85)}
@@ -229,6 +231,14 @@ function furnish(s:Place,chart:Chart){
     place(px,py-(px===543?34:0),up,.2,2.8,(b,x,y,z)=>g.banner(b,x,y,z,2.9,turn,color))
 
   // ---- Houses ----
+  // Roof ridges and the stretches of gentle current between the falls.
+  for(const [px,py,up,k] of [[116,496,30,.86],[126,568,28,.94]]){
+    const [x,z]=ground(px,py,up)
+    s.chimneys.push([x,level(up)+4.8*k,z])
+  }
+  for(const [up,x,z,u,w] of [[105,914,223,827,252],[92,815,299,783,318],[77,737,373,665,378],[62,581,408,478,418],[38,499,490,609,530],[19,422,479,496,537],[0,548,587,798,612]]){
+    s.currents.push([...ground(x,z,up),...ground(u,w,up)])
+  }
   place(116,496,30,2.4,5.5,(b,x,y,z,random)=>g.townhouse(b,x,y,z,ACROSS,.86,random));light(140,504,30,1.4,7,1)
   place(126,568,28,2.4,5.5,(b,x,y,z,random)=>g.townhouse(b,x,y,z,ALONG,.94,random));light(110,590,27,1.4,7,1);light(156,566,28,1.4,6,.9)
   place(1322,826,11,2.9,4,(b,x,y,z,random)=>g.storehouse(b,x,y,z,ALONG,1,random));light(1322,846,11,1,7,1.05)
@@ -398,6 +408,7 @@ function floatingGarden(s:Place){
   })
   for(const [u,v,h,r,p] of [[-112,-10,1.6,5,1],[-74,-16,1.6,5,1],[92,0,1.6,8,1.15],[128,4,1.4,5,.8],[-98,-14,1.8,5,.8]])s.glim(isle.at(u,v,h),r,p)
   isle.bar([-98,-30,1.2,3.4],[92,-18,2.3,4],[26,14,.5,3.6],[10,-28,.6,6],[98,46,.6,3],...[[-150,-4],[-136,-26],[-84,-62],[36,-72],[96,-56],[8,-78],[154,-12],[116,-40]].map(([u,v])=>[u,v,.55,6] as [number,number,number,number]),...[[-110,24],[-96,14],[-80,6],[-14,-14],[-6,0],[14,14],[26,30],[20,42]].map(([u,v])=>[u,v,.6,.8] as [number,number,number,number]))
+  s.chimneys.push(isle.at(92,-18,.55+4.52*.84))
   isle.haunt('garden',60,32,2.4);isle.haunt('garden',126,18,1.8);isle.haunt('tree',10,-28,.7,6);isle.haunt('shrine',44,8,.8)
   s.bridges.push({from:isle.at(-62,20,.17),to:isle.at(-14,4,.25),hump:.62})
   // The stream leaps from the rim into the pool behind the long bridge.

@@ -138,7 +138,19 @@ export class Seasons {
     ground.heal(dt)
   }
   /** Feet leave prints, warm bodies break the ice, and fires and scorched ground melt what lies around them. */
+  private print?:{x:number;z:number;side:number}
   private tread(world:World,ground:Ground){
+    const h=world.hero
+    if(!h.ground||h.ride||h.swims||this.snow<.12||world.place.wet(h.x,h.z)||Math.abs(world.place.surface(h.x,h.z)-h.y)>.24)this.print=undefined
+    else if(h.pace>.02){
+      const last=this.print,side=-(last?.side??1)
+      if(!last||hypot(h.x-last.x,h.z-last.z)>.46){
+        const x=h.x+cos(h.yaw)*side*.145,z=h.z-sin(h.yaw)*side*.145
+        ground.press(x,z,.23,.9)
+        ground.press(x+sin(h.yaw)*.135,z+cos(h.yaw)*.135,.2,.78)
+        this.print={x:h.x,z:h.z,side}
+      }
+    }
     if(!this.snow&&!this.ice)return
     for(const c of world.creatures){
       const [x,y,z]=c.position,last=this.steps.get(c.id)
@@ -271,6 +283,7 @@ void main(){
   float s=size.x*(.6+.8*b);
   at=corner;tone=a;face=flip;fade=smoothstep(0.,.06,h)*smoothstep(1.,.86,h)*smoothstep(field.w,field.w*.9,seed.w);
   gl_Position=seed.w<=field.w?view*vec4(vec3(p.x,y,p.y)+(right*c.x+up*c.y)*s,1.):vec4(2.,2.,2.,1.);
+  if(gl_Position.w!=1.)fade*=smoothstep(1.2,4.,gl_Position.w);
 }`
 const driftFragment=`in vec2 at;in float fade;in float tone;in float face;uniform float kind,light;out vec4 result;
 void main(){

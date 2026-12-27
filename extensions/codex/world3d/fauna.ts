@@ -1,10 +1,13 @@
 import {Mesh,Shader,type GL,type Vec3} from './gl'
 import {hex} from './geometry'
-import type {Place} from './place'
+import {METRE,type Place} from './place'
 import type {World} from './world'
 import {SEAT,embered,grown,lit} from './wilds'
 import {RIPE} from './trades'
+import {BELL_LONG} from './altar'
+import {debris} from './debris'
 import {bodyOf,lathe,type Body} from './bodies'
+import {bend,travellerParts} from './traveller'
 import {EYES,HOVERS,type Look,faceOf,ghostFragment,ghostVertex,soulOf} from './souls'
 
 const {sin,cos,PI,min,max,abs,hypot,exp,atan2,floor,sqrt}=Math
@@ -218,7 +221,7 @@ export class Fauna {
   }
   update(world:World,dt:number,landed:readonly {at:Vec3;foe:number}[]){
     if(!this.settled)this.arrive(world)
-    for(const f of this.fish)this.swim(world,f,dt,landed)
+    for(let i=0;i<this.fish.length*world.wayside.density;i++)this.swim(world,this.fish[i],dt,landed)
     for(const f of this.frogs)this.leap(world,f,dt,landed)
     for(const b of this.birds)this.flit(world,b,dt,landed)
   }
@@ -336,6 +339,8 @@ export function perchesOf(position:Float32Array,normal:Int8Array,place:Place,ran
 }
 
 /** Enough for twice the usual number of spirits, seen close, together with all animals. */
+/** The body of the traveller is built a little over one unit tall. */
+const HERO=1.6*METRE/1.37
 const ROOM=110000,SPIRITS=150000
 /** Corners that are gathered anew for every frame. */
 class Heap {
@@ -351,6 +356,8 @@ export class FaunaPainter {
   private ghosts=new Heap(SPIRITS)
   private into=this.solid
   private point:Vec3=[0,0,0]
+  /** The camera is inside the head of the traveller, so its body is left out. */
+  hollow=false
   private mesh:Mesh
   private pale:Mesh
   private ghost:Shader
@@ -400,11 +407,26 @@ export class FaunaPainter {
     const {fauna,place,time,effects,skies,wilds}=world
     this.solid.count=this.ghosts.count=0;this.into=this.solid
     const {x,z,half,reach}=effects.view,seen=(u:number,w:number)=>hypot(u-x,w-z)<reach*1.5+4,grow=max(1,min(1.7,half/12)),{shallow}=place.region.sea
-    const size=grown(world),detail=half>14*wilds.scale?2:half>9?1:0
+    const size=grown(world),whole=half>14*wilds.scale?2:half>9?1:0
+    let detail=whole
+    /** The traveller sees some from near and others from afar at once. */
+    const from=(x:number,y:number,z:number)=>{if(world.gaze){const far=world.gaze.far([x,y,z]);detail=far>24?2:far>11?1:0}}
+    if(world.gaze?!this.hollow:seen(world.hero.x,world.hero.z))for(const part of travellerParts()){
+      const {hero}=world
+      if(part.limb==='umbrella'&&hero.shade<.04)continue
+      this.stamp(part.body,[hero.x,hero.y,hero.z],hero.yaw,HERO,bend(hero,part,time))
+    }
     /** Only who is in the picture, or close to its edge. */
-    const shown=(s:{x:number;y:number;z:number})=>{if(!seen(s.x,s.z))return false;const p=world.frame?.at([s.x,s.y+.5,s.z]);return !p||abs(p[0])<1.12&&abs(p[1])<1.15}
+    const shown=(s:{x:number;y:number;z:number})=>{if(!seen(s.x,s.z))return false;if(world.gaze)return world.gaze.sees([s.x,s.y+.5,s.z]);const p=world.frame?.at([s.x,s.y+.5,s.z]);return !p||abs(p[0])<1.12&&abs(p[1])<1.15}
     /** Legs folded: the lower part of the robe spreads on the ground, and the rest comes down. */
     const seat=(p:Vec3,sit:number)=>{if(p[1]<.36){const low=1-p[1]/.36;p[2]+=sit*.1*low;p[0]*=1+.25*sit*low;p[1]*=1-SEAT/.36*sit}else p[1]-=SEAT*sit}
+    for(const g of world.guides.visitors)if(shown(g)){
+      from(g.x,g.y,g.z)
+      const rest=g.state==='idle',moving=g.state==='working'&&!skies.still
+      const y=g.y+(moving?.06+.05*sin(time*3+g.phase):.02)*g.size
+      this.soul(world,'pilgrim',{kind:rest||g.state==='completed'?0:1,robe:g.kind==='claude'?4:1,offset:g.phase},
+        [g.x,y,g.z],g.yaw,g.size,detail,rest?p=>seat(p,1):undefined)
+    }
     for(const t of wilds.troops)if(t.act==='picnic'&&t.post&&t.shown>.1&&seen(t.post.x,t.post.z))this.stamp(picnic,[t.post.x,t.post.y,t.post.z],t.phase*6,size*1.25*t.shown)
     for(const t of wilds.troops)if((t.act==='hanami'||t.act==='moon')&&t.post&&t.shown>.1&&seen(t.x,t.z)){
       // Beside the tree the cloth lies in their middle.
@@ -412,6 +434,7 @@ export class FaunaPainter {
       if(by){if(t.act==='hanami')this.stamp(picnic,by,t.phase*6,size*.95*t.shown);else{this.stamp(moonStand,by,t.phase*6,size*1.1*t.shown);this.stamp(pampas,by,t.phase*6,size*1.1*t.shown,p=>{p[0]+=.05*p[1]*sin(time*1.1+t.phase*9)})}}
     }
     for(const t of wilds.troops)if(t.shown>.02)for(const s of t.spirits)if(shown(s)){
+      from(s.x,s.y,s.z)
       const run=min(1,s.pace/1.1)*(1-s.glide),stride=sin(s.step),lift=abs(cos(s.step))*.025*run+sin((1-s.hop)*PI)*.16*(s.hop>0?1:0),lean=.1*run+.16*s.glide,bow=s.bow*.75,cb=cos(bow),sb=sin(bow),breath=.008*sin(time*1.6+s.offset),k=s.size*size*(.35+.65*t.shown)
       const look=wilds.lookOf(t),hover=HOVERS.has(look)?(.1+.045*sin(time*1.4+s.offset))*(1-s.sit*.7):0
       this.soul(world,look,s,[s.x,s.y+(lift+hover)*k,s.z],s.yaw,k,detail,detail>1&&abs(s.bow)<.12&&s.sit<.1?undefined:p=>{
@@ -450,7 +473,7 @@ export class FaunaPainter {
     for(const t of wilds.troops)if(t.act==='kite'&&t.game==='work'){const s=t.spirits[0];if(s.task>.4&&s.shy<=0&&seen(s.x,s.z)){const at=trades.kite(s,time,s.size*size);this.stamp(this.kites[s.robe%3],at,atan2(at[0]-s.x,at[2]-s.z),size*1.15*t.shown,p=>{if(p[1]<-.5)p[0]+=.1*sin(time*5+p[1]*7)})}}
     for(const f of wilds.ferries?.list??[])if(hypot(f.at[0]-x,f.at[2]-z)<reach*1.5+14){const tip=f.flying?.02*sin(time*.9):.008*sin(time*.7);const k=size*1.18,sn=sin(f.yaw),cs=cos(f.yaw),pitch=(f.flying?.05:.02)*sin(time*.8)
       this.stamp(skyboat,f.at,f.yaw,k,p=>{if(p[2]<-1.04){const far=-1.04-p[2];p[0]+=.13*far*sin(time*2.3-far*4.2+p[1]*2);p[1]+=.09*far*sin(time*1.7-far*3)}else{p[1]+=p[2]*pitch;p[0]+=p[1]*tip}})
-      this.soul(world,wilds.lookOf({look:f.look}),{kind:0,robe:4,offset:f.look*1.7},[f.at[0]-sn*.62*k,f.at[1]+.1*k,f.at[2]-cs*.62*k],f.yaw+.35*sin(time*.3),size*.62,detail)
+      this.soul(world,wilds.lookOf({look:f.look}),{kind:0,robe:4,offset:f.look*1.7},[f.at[0]-sn*.62*k,f.at[1]+.1*k,f.at[2]-cs*.62*k],f.yaw+.35*sin(time*.3),size*.62,(from(...f.at),detail))
       this.into=this.ghosts
       this.stamp(cloud,f.at,f.yaw,k,p=>{const q=1+.07*sin(time*.9+p[0]*5+p[2]*3);p[0]*=q;p[1]*=q;p[2]*=q})
       // On the way they swim before the prow; at the landing they circle around the boat.
@@ -463,21 +486,23 @@ export class FaunaPainter {
       const tip=.1*sin(time*.9+l.seed),k=l.size*size*(.3+.7*lit(l))
       this.stamp(this.lamps[l.tone][l.water?1:0],[l.x,l.y,l.z],l.yaw,k,p=>{p[0]+=p[1]*tip*(l.water?.5:1)})
     }
-    const {temple}=place
+    detail=whole;const {temple}=place
     if(temple){
       const {lean,shine}=world.bell,c=cos(lean),s=sin(lean)
-      this.stamp(BELL,[temple.x,temple.y,temple.z],temple.yaw,1.25*temple.size,p=>{const u=p[0],v=p[1];p[0]=u*c-v*s;p[1]=v*c+u*s},.35*shine,[1,.86,.5],.42*shine)
+      this.stamp(BELL,temple.bell,temple.yaw,BELL_LONG*temple.size,p=>{const u=p[0],v=p[1];p[0]=u*c-v*s;p[1]=v*c+u*s},.35*shine,[1,.86,.5],.42*shine)
     }
+    world.relics.each(world,(body,at,yaw,k,shine,tone)=>{if(seen(at[0],at[2]))this.stamp(body,at,yaw,k,undefined,0,tone,shine)})
+    if(temple&&seen(temple.x,temple.z))debris(world,(body,at,yaw,k,lean,shine)=>this.stamp(body,at,yaw,k,lean,0,[1,.86,.5],shine))
     for(const b of world.haunts.boats)if(seen(b.x,b.z)){
       const k=1.15*size*(.3+.7*b.shown),y=place.surface(b.x,b.z)+.05+.025*sin(time*1.3+b.x),stroke=sin(time*2.1),rock=.03*sin(time*1.1+b.z)
       const tilt=(p:Vec3)=>{p[1]+=p[0]*rock}
-      this.stamp(hull,[b.x,y,b.z],b.yaw,k,tilt)
+      this.stamp(hull,[b.x,y,b.z],b.yaw,k,tilt);from(b.x,y,b.z)
       this.soul(world,wilds.lookOf({look:b.look}),{kind:0,robe:b.look,offset:b.look*2},[b.x-sin(b.yaw)*.2*k,y+.02*k,b.z-cos(b.yaw)*.2*k],b.yaw,k*.92,detail,p=>{seat(p,1);p[2]+=p[1]*.08*stroke;tilt(p)})
       this.stamp(paddle,[b.x-sin(b.yaw)*.1*k,y+.05*k,b.z-cos(b.yaw)*.1*k],b.yaw+.35*stroke,k,p=>{p[1]+=.05*cos(time*2.1)*p[0]})
     }
     const {winter}=world.seasons.now
-    for(const f of world.haunts.flutters)if(half<30&&winter<.5&&seen(f.at[0],f.at[2]))for(const side of [-1,1]){const up=sin(f.beat);this.stamp(this.moths[f.kind],f.at,f.yaw,.24*min(1.6,grow),p=>{const u=p[0];p[0]=side*u*cos(up);p[1]+=u*sin(up)})}
-    for(const f of fauna.fish)if(f.shown>.03&&seen(f.x,f.z)){
+    for(const [i,f] of world.haunts.flutters.entries())if(i%4<4*world.wayside.density&&half<30&&winter<.5&&skies.falling<.22&&seen(f.at[0],f.at[2]))for(const side of [-1,1]){const up=sin(f.beat);this.stamp(this.moths[f.kind],f.at,f.yaw,.24*min(1.6,grow),p=>{const u=p[0];p[0]=side*u*cos(up);p[1]+=u*sin(up)})}
+    for(const [i,f] of fauna.fish.entries())if(i<fauna.fish.length*world.wayside.density&&f.shown>.03&&seen(f.x,f.z)){
       // The back shows through the surface. Deeper down it takes the colour of the water.
       const wag=.075+.05*min(1,f.speed)
       this.stamp(this.koi[f.kind],[f.x,place.surface(f.x,f.z)-.015,f.z],f.yaw,f.size*grow*(.4+.6*f.shown),p=>{const back=max(0,.5-p[2]);p[0]+=sin(f.swim-back*4.2)*wag*back*1.5;p[1]=p[1]*.42+.02},min(.92,.16+.7*(1-f.shown)+(world.seasons.iced(f.x,f.z)?.5:0)),shallow)

@@ -88,7 +88,7 @@ export class Clash {
         const age=t-(k?f.since-CHARGE*.45:0),fire=ramp(age,CHARGE,CHARGE+.4),p=beaten?.8+.2*min(1,done*2.4):age<CHARGE?.5*age/CHARGE*.6:.5+.27*fire
         // A helper's beam joins just behind the front.
         const to=k?mix(tip,user.muzzle,.07*k):tip
-        const cast={...stage,from:user.muzzle,body:user.center,to,k:scaleOf(user)*(k?.75:1),foe:size,p,t:0,age,seed:this.seed+i*7+k}
+        const cast={...stage,from:user.muzzle,tips:user.tips,body:user.center,to,k:scaleOf(user)*(k?.75:1),foe:size,p,t:0,age,seed:this.seed+i*7+k}
         if(BEAMS.has(f.move))MOVES[f.move].fly(cast)
         else this.stream(stage,f.move,cast.from,to,cast.k,age,fire*(beaten?1-done:1),cast.seed)
       })

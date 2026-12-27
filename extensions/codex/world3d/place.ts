@@ -4,6 +4,7 @@ import type {Temple} from './bell'
 import type {Vec3} from './gl'
 import {Builder,seeded,type Color} from './geometry'
 import type {Chart} from './chart'
+import type {Solids} from './solids'
 
 const {sin,cos,hypot,min,max,abs,sqrt,PI}=Math
 export const smooth=(a:number,b:number,v:number)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
@@ -76,14 +77,20 @@ const NEAR=4
 /** One region map. The layout exists without a GPU, so pets can be simulated in tests. */
 export class Place {
   readonly lamps:Lamp[]=[]
+  readonly chimneys:Vec3[]=[]
+  readonly currents:[number,number,number,number][]=[]
   readonly cascades:Cascade[]=[]
   /** Decks that only light feet can use: spirits walk over them, pets go through the water. */
   readonly bridges:{from:Vec3;to:Vec3;hump:number}[]=[]
   readonly mist:Vec3[]=[]
   readonly random:()=>number
   readonly obstacles:Obstacle[]=[]
-  private readonly drawings:{x:number;z:number;lift:number;draw:Draw;r:number;top:number;from?:{place:Place;x:number;z:number;size:number}}[]=[]
+  private readonly drawings:{x:number;z:number;lift:number;draw:Draw;r:number;top:number;own?:boolean;from?:{place:Place;x:number;z:number;size:number}}[]=[]
   readonly isles:Isle[]=[]
+  /** The hard parts of the finished scenery. The painter hands them in, because it has built the map anyway. */
+  solids?:Solids
+  /** The land as it is drawn. Its slopes lean out a little over the exact outlines of the chart, and nobody may get below them. */
+  earth?:Solids
   constructor(readonly region:Region){
     this.random=seeded(region.seed)
     region.decorate(this)
@@ -161,10 +168,10 @@ export class Place {
   /** Pets fly over trees, and around anything taller. */
   open(x:number,z:number,radius=1){return (hypot(x,z)<this.radius*.86-radius*.4||this.isles.some(i=>hypot(x-i.x,z-i.z)<i.r+3))&&!this.blocked(x,z,radius*.8,7.5)}
   /** The highest thing a flyer has to clear here. */
-  clearance(x:number,z:number,radius=1){
+  clearance(x:number,z:number,radius=1,isles=true){
     let top=max(LEVEL,this.height(x,z))
     // They begin to climb a good way before they reach a floating island.
-    for(const i of this.isles){const near=max(4,i.y*.95);top=max(top,(i.y+1)*(1-smooth(i.r,i.r+near,hypot(x-i.x,z-i.z))))}
+    if(isles)for(const i of this.isles){const near=max(4,i.y*.95);top=max(top,(i.y+1)*(1-smooth(i.r,i.r+near,hypot(x-i.x,z-i.z))))}
     for(const o of this.obstacles)if(o.top<=7.5&&!o.aloft&&hypot(o.x-x,o.z-z)<o.r+radius)top=max(top,this.height(o.x,o.z)+o.top*.8)
     return top
   }
@@ -195,16 +202,33 @@ export class Place {
   }
   /** An island that floats. Pets that fly land on it, and spirits live there. */
   float(x:number,z:number,y:number,r:number,chart:Chart){const isle:Isle={x,z,y,r,chart};this.isles.push(isle);return isle}
+  /** While this is on, what is put down belongs to this map alone and is not copied to another. */
+  apart=false
   put(x:number,z:number,r:number,top:number,draw:Draw,lift=0){
     if(r)this.obstacles.push({x,z,r,top})
-    this.drawings.push({x,z,lift,draw,r,top})
+    this.drawings.push({x,z,lift,draw,r,top,own:this.apart})
+  }
+  /** Takes away the scenery that is in the way of something greater. */
+  clear(gone:(o:{x:number;z:number;r:number;top:number})=>boolean){
+    for(const list of [this.obstacles,this.drawings] as {x:number;z:number;r:number;top:number;aloft?:boolean;isle?:Isle}[][])for(let i=list.length;i--;)if(!list[i].aloft&&!list[i].isle&&gone(list[i]))list.splice(i,1)
+  }
+  /** How much of a small thing at this point is hidden behind scenery, as the camera opens. Trees are far wider above than what blocks the way. */
+  cover(x:number,z:number){
+    const u=sin(OPENING),w=cos(OPENING);let much=0
+    for(const d of this.drawings){
+      const p=d.x-x,q=d.z-z,near=p*u+q*w,side=abs(p*w-q*u),wide=d.top>2.2&&d.r<1.3?.75+.42*d.top:max(.35,d.r+.2)
+      if(near>-wide*.8&&near<d.top*1.75+2&&side<wide&&d.top>.7+.55*max(0,near-wide*.5))much+=1-.4*side/wide
+    }
+    // Land that rises on the way to the viewer hides it as well.
+    const y=this.surface(x,z)+.45;for(let i=1;i<=20;i++){const l=i*.8;if(this.surface(x+u*l,z+w*l)>y+l*.58){much+=1.5;break}}
+    return much
   }
   /** The tower with the bell. Every map has its own. */
   temple?:Temple
   /** Copy scenery of another map. `move` answers where something goes and how large it is there, or nothing to leave it out. */
   graft(place:Place,move:(x:number,z:number,r:number,top:number)=>{x:number;z:number;size:number}|undefined){
     for(const d of place.drawings){
-      if(place.temple&&d.x===place.temple.x&&d.z===place.temple.z)continue
+      if(d.own)continue
       const to=move(d.x,d.z,d.r,d.top)
       if(!to)continue
       if(d.r)this.obstacles.push({x:to.x,z:to.z,r:d.r*to.size,top:d.top*to.size})

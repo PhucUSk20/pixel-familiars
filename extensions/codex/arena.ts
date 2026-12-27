@@ -1,8 +1,15 @@
+import {settingsPage,settingsCSS} from './settings-page'
+import {review} from './spark-review'
+import {blank,journal,type Journal} from './spark-journal'
+import {rules,snapshot,writeBackup,restoreBackup,pathOf,defaultPrefs,type Snapshot} from './spark-backup'
+import {bells,channels,channelKeys,isBell,isMode,modes,type Settings as SoundSettings} from './spark-mix'
+import {modes as graphicsModes,graphics,labels} from './world3d/graphics'
 import {active,checkGLB,maxModelBytes,OWN_MODELS,slots,type Slot} from './spark-glb'
 import {checkCry,cryFile,maxCryBytes} from './spark-cry'
 import {mkdir,readFile,rename,rm,writeFile} from 'node:fs/promises'
 import { SparkOwner } from './spark-owner'
 import { SparkTasks } from './spark-tasks'
+import { OwnLoad, type OwnReading } from './own-load'
 import { existsSync } from 'node:fs'
 import {SystemMeter} from './system-meter'
 import {SparkWindow} from './spark-window'
@@ -24,7 +31,7 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
     codex: '<svg class="quota-provider-icon" viewBox="1.68 1.75 16.65 16.5" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11.248 18.25q-.825 0-1.568-.314a4.3 4.3 0 0 1-1.32-.874 4 4 0 0 1-1.304.214 4 4 0 0 1-2.046-.544 4.27 4.27 0 0 1-1.518-1.485 4 4 0 0 1-.56-2.095q0-.48.131-1.04A4.4 4.4 0 0 1 2.04 10.71a4.07 4.07 0 0 1 .017-3.4 4.2 4.2 0 0 1 1.056-1.418 3.8 3.8 0 0 1 1.6-.842 3.9 3.9 0 0 1 .76-1.683q.593-.759 1.451-1.188a4.04 4.04 0 0 1 1.832-.429q.825 0 1.567.313.742.314 1.32.875a4 4 0 0 1 1.304-.215q1.106 0 2.046.545a4.14 4.14 0 0 1 1.501 1.485q.578.941.578 2.095 0 .48-.132 1.04.66.61 1.023 1.419.363.792.363 1.666 0 .892-.38 1.717a4.3 4.3 0 0 1-1.072 1.435 3.8 3.8 0 0 1-1.584.825 3.8 3.8 0 0 1-.775 1.683 4.06 4.06 0 0 1-1.436 1.188 4.04 4.04 0 0 1-1.832.429m-4.076-2.062q.825 0 1.435-.347l3.103-1.782a.36.36 0 0 0 .164-.313v-1.42L7.881 14.62a.67.67 0 0 1-.726 0l-3.118-1.798a.5.5 0 0 1-.017.115v.198q0 .841.396 1.551.413.693 1.139 1.089a3.2 3.2 0 0 0 1.617.412m.165-2.69a.4.4 0 0 0 .181.05q.083 0 .165-.05l1.238-.71-3.977-2.31a.7.7 0 0 1-.363-.643v-3.58q-.825.362-1.32 1.122a2.9 2.9 0 0 0-.495 1.65q0 .809.413 1.55.412.743 1.072 1.123zm3.91 3.663q.875 0 1.585-.396a2.96 2.96 0 0 0 1.534-2.64v-3.564a.32.32 0 0 0-.165-.297l-1.254-.726v4.604a.7.7 0 0 1-.363.643l-3.119 1.799a3 3 0 0 0 1.783.577m.627-6.039V8.878L10.01 7.822 8.129 8.878v2.244l1.881 1.056zM7.057 5.859a.7.7 0 0 1 .363-.644l3.119-1.798a3 3 0 0 0-1.782-.578q-.874 0-1.584.396A2.96 2.96 0 0 0 6.05 4.324a3.07 3.07 0 0 0-.396 1.551v3.547q0 .199.165.314l1.237.726zm8.383 7.887q.825-.364 1.303-1.123.495-.758.495-1.65a3.15 3.15 0 0 0-.412-1.55q-.413-.743-1.073-1.123l-3.086-1.782q-.099-.065-.181-.049a.3.3 0 0 0-.165.05l-1.238.692 3.993 2.327a.6.6 0 0 1 .264.264.64.64 0 0 1 .1.363zm-3.317-8.382a.63.63 0 0 1 .726 0l3.135 1.831v-.297q0-.792-.396-1.501a2.86 2.86 0 0 0-1.105-1.155q-.71-.43-1.65-.43-.825 0-1.436.347L8.294 5.941a.36.36 0 0 0-.165.314v1.418z"/></svg>',
     claude: '<svg class="quota-provider-icon" viewBox="0 0 248 248" aria-hidden="true" focusable="false"><path fill="#D97757" d="M52.4285 162.873L98.7844 136.879L99.5485 134.602L98.7844 133.334H96.4921L88.7237 132.862L62.2346 132.153L39.3113 131.207L17.0249 130.026L11.4214 128.844L6.2 121.873L6.7094 118.447L11.4214 115.257L18.171 115.847L33.0711 116.911L55.485 118.447L71.6586 119.392L95.728 121.873H99.5485L100.058 120.337L98.7844 119.392L97.7656 118.447L74.5877 102.732L49.4995 86.1905L36.3823 76.62L29.3779 71.7757L25.8121 67.2858L24.2839 57.3608L30.6515 50.2716L39.3113 50.8623L41.4763 51.4531L50.2636 58.1879L68.9842 72.7209L93.4357 90.6804L97.0015 93.6343L98.4374 92.6652L98.6571 91.9801L97.0015 89.2625L83.757 65.2772L69.621 40.8192L63.2534 30.6579L61.5978 24.632C60.9565 22.1032 60.579 20.0111 60.579 17.4246L67.8381 7.49965L71.9133 6.19995L81.7193 7.49965L85.7946 11.0443L91.9074 24.9865L101.714 46.8451L116.996 76.62L121.453 85.4816L123.873 93.6343L124.764 96.1155H126.292V94.6976L127.566 77.9197L129.858 57.3608L132.15 30.8942L132.915 23.4505L136.608 14.4708L143.994 9.62643L149.725 12.344L154.437 19.0788L153.8 23.4505L150.998 41.6463L145.522 70.1215L141.957 89.2625H143.994L146.414 86.7813L156.093 74.0206L172.266 53.698L179.398 45.6635L187.803 36.802L193.152 32.5484H203.34L210.726 43.6549L207.415 55.1159L196.972 68.3492L188.312 79.5739L175.896 96.2095L168.191 109.585L168.882 110.689L170.738 110.53L198.755 104.504L213.91 101.787L231.994 98.7149L240.144 102.496L241.036 106.395L237.852 114.311L218.495 119.037L195.826 123.645L162.07 131.592L161.696 131.893L162.137 132.547L177.36 133.925L183.855 134.279H199.774L229.447 136.524L237.215 141.605L241.8 147.867L241.036 152.711L229.065 158.737L213.019 154.956L175.45 145.977L162.587 142.787H160.805V143.85L171.502 154.366L191.242 172.089L215.82 195.011L217.094 200.682L213.91 205.172L210.599 204.699L188.949 188.394L180.544 181.069L161.696 165.118H160.422V166.772L164.752 173.152L187.803 207.771L188.949 218.405L187.294 221.832L181.308 223.959L174.813 222.777L161.187 203.754L147.305 182.486L136.098 163.345L134.745 164.2L128.075 235.42L125.019 239.082L117.887 241.8L111.902 237.31L108.718 229.984L111.902 215.452L115.722 196.547L118.779 181.541L121.58 162.873L123.291 156.636L123.14 156.219L121.773 156.449L107.699 175.752L86.304 204.699L69.3663 222.777L65.291 224.431L58.2867 220.768L58.9235 214.27L62.8713 208.48L86.304 178.705L100.44 160.155L109.551 149.507L109.462 147.967L108.959 147.924L46.6977 188.512L35.6182 189.93L30.7788 185.44L31.4156 178.115L33.7079 175.752L52.4285 162.873Z"/></svg>',
   } as const
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${csp} data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'"><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; worker-src blob:; img-src ${csp} data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'"><style>
   html,body{margin:0;height:100%;background:var(--vscode-editor-background,#111111);color:var(--vscode-foreground,#e5eef5);font:12px sans-serif}body{display:flex;flex-direction:column}footer{padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}main{position:relative;background:#000;flex:1;min-height:80px;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated}button{background:#263b4e;color:#eee;border:1px solid #405369;padding:5px 9px;border-radius:4px;cursor:pointer}button[aria-pressed=true]{border-color:#ffc978}button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px solid #5aa9ff}#arena-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
   #arena-hud{
@@ -140,9 +147,9 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   #mini-tools #mini-grip{flex:1;cursor:move;border:none;background:transparent;display:grid;place-content:center}
   #mini-grip:after{content:'';width:38px;height:4px;border-radius:3px;background:#ffffffb5;box-shadow:0 1px 4px #0007}
   body[data-native=true] #spark-pin,body[data-clean=true] #spark-meter,body[data-clean=true] #arena-hud{display:none}
-  #spark-meter{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:clamp(8px,3vw,20px);padding:3px 10px;background:var(--vscode-sideBar-background,#17181c);font:11px/1.2 var(--vscode-font-family,sans-serif);font-variant-numeric:tabular-nums;border-top:1px solid #8883;flex:none}
+  #spark-meter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto auto;align-items:center;gap:clamp(7px,2vw,20px);padding:3px 10px;background:var(--vscode-sideBar-background,#17181c);font:11px/1.2 var(--vscode-font-family,sans-serif);font-variant-numeric:tabular-nums;border-top:1px solid #8883;flex:none}
   #spark-meter span{display:flex;gap:5px;align-items:center;min-width:0}
-  #spark-meter strong{font-weight:650;min-width:4.2ch}
+  #spark-meter strong{font-weight:600;white-space:nowrap}
   #spark-meter canvas{position:static;image-rendering:auto;width:0;flex:1;min-width:0;height:16px}
   #spark-meter small{font-size:10px;color:var(--vscode-descriptionForeground,#adb5c0);white-space:nowrap}
   #spark-meter b{grid-column:1/-1;font-size:10px;line-height:1;margin-bottom:-5px}
@@ -165,33 +172,57 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   #spark-grip:before{content:'';position:absolute;inset:-6px 0 -4px}
   #spark-grip:after{content:'';position:absolute;left:50%;top:-1px;width:34px;height:3px;margin-left:-17px;border-radius:3px;background:var(--vscode-descriptionForeground,#adb5c0);opacity:.55;transition:width .15s,margin .15s,opacity .15s,background .15s}
   #spark-grip:is(:hover,:focus-visible,[data-held]):after{width:72px;margin-left:-36px;opacity:1;background:var(--vscode-sash-hoverBorder,var(--vscode-focusBorder,#83d9c7))}
-  body[data-grown=true]{--f:1;--name:62px;--ctx:minmax(calc(56px*var(--bar-type)),.48fr)}
-  @media(max-width:490px){body[data-grown=true]{--name:14px;--ctx:calc(52px*var(--bar-type))}}
-  @media(max-width:345px){body[data-grown=true]{--f:.84;--name:13px;--ctx:calc(42px*var(--bar-type))}}
-  @media(max-width:284px){body[data-grown=true]{--ctx:calc(36px*var(--bar-type))}}
-  body[data-grown=true] #spark-meter{box-sizing:border-box;font-size:calc(11px*var(--f)*var(--bar-type))}
-  body[data-grown=true] #spark-meter span{height:100%;min-height:0}
-  body[data-grown=true] #spark-meter canvas{height:calc(100% - 4px)}
-  body[data-grown=true] #spark-meter small{font-size:calc(10px*var(--f)*var(--bar-type))}
-  body[data-grown=true] #arena-hud{max-height:none;grid-template-columns:1fr calc(26px*var(--bar-type))}
-  body[data-grown=true] #arena-hud:is([data-rows="1"],[data-rows="0"]){grid-template-columns:minmax(0,1fr) auto}
-  body[data-grown=true] #arena-hud .quota-provider{grid-template-columns:calc(var(--name)*var(--bar-type)) 1fr 1fr var(--ctx)}
-  body[data-grown=true] .quota-provider-name{font-size:calc(11px*var(--bar-type));line-height:1.25}
-  body[data-grown=true] .quota-provider-icon{width:calc(13px*var(--bar-type));height:calc(13px*var(--bar-type))}
-  body[data-grown=true] #arena-hud .quota{line-height:1.12;row-gap:calc(1.5px*var(--bar-grow))}
-  body[data-grown=true] #arena-hud output,body[data-grown=true] #hydrogen-link{font-size:calc(12px*var(--f)*var(--bar-type))}
-  body[data-grown=true] #arena-hud .quota:before,body[data-grown=true] #arena-hud [data-key=hp] output,body[data-grown=true] #hydrogen-link span{font-size:calc(10px*var(--f)*var(--bar-type))}
-  body[data-grown=true] #arena-hud .reset{font-size:calc(11px*var(--f)*var(--bar-type))}
-  body[data-grown=true] #arena-hud .meter,body[data-grown=true] #arena-hud [data-key=hp] .meter{height:min(8px,calc(2px*var(--bar-grow)))}
-  body[data-grown=true] #spark-tools button{width:calc(23px*var(--bar-type));height:calc(23px*var(--bar-type))}
-  body[data-grown=true] #spark-tools svg{width:calc(17px*var(--bar-type));height:calc(17px*var(--bar-type))}
+  #spark-detail{--type:1;flex:none;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:var(--vscode-sideBar-background,#17181c);border-top:1px solid #8883;font:calc(11px*var(--type))/1.35 var(--vscode-font-family,sans-serif);font-variant-numeric:tabular-nums;outline:none}
+  #spark-detail[hidden],body[data-clean=true] #spark-detail,body[data-settings=true] #spark-detail{display:none}
+  #spark-detail:focus-visible{box-shadow:inset 0 0 0 1px var(--vscode-focusBorder,#83d9c7)}
+  #spark-detail .cards{columns:calc(236px*var(--type));column-gap:1px;column-rule:1px solid #8883}
+  #spark-detail .card{padding:.65em .9em .75em;min-width:0;display:flex;flex-direction:column;gap:.5em;break-inside:avoid;box-shadow:0 1px 0 #8883}
+  #spark-detail header{display:flex;flex-wrap:wrap;align-items:center;gap:.1em .5em}
+  #spark-detail header .quota-provider-icon{width:1.2em;height:1.2em;flex:none}
+  #spark-detail header strong{font-weight:650;overflow-wrap:anywhere}
+  #spark-detail header span{margin-left:auto}
+  #spark-detail :is(header span,p,small){color:var(--vscode-descriptionForeground,#adb5c0);margin-block:0}
+  #spark-detail p{font-size:.94em}
+  #spark-detail .stack{position:relative;display:flex;height:.72em;border-radius:.2em;background:#8883;overflow:hidden}
+  #spark-detail .stack i{flex:none;height:100%;box-shadow:inset -1px 0 0 #0003}
+  #spark-detail .stack b{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--vscode-foreground,#fff)}
+  #spark-detail .parts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(calc(178px*var(--type)),100%),1fr));gap:.15em 1.4em}
+  #spark-detail li{display:grid;grid-template-columns:.65em minmax(0,1fr) auto 3.3em;align-items:center;gap:.5em}
+  #spark-detail li i{width:.65em;height:.65em;border-radius:.15em;box-sizing:border-box;border:1px solid #8888}
+  #spark-detail li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #spark-detail li :is(b,small){text-align:right;font-weight:600;font-size:1em}
+  #spark-detail li small{font-weight:400}
+  #spark-detail .limit{display:grid;grid-template-columns:3.4em minmax(20px,1fr) auto;align-items:center;gap:.1em .6em}
+  #spark-detail .limit b{font-weight:600}
+  #spark-detail .limit small{grid-column:2/-1;font-size:.94em}
+  #spark-detail .loads{display:grid;grid-template-columns:auto minmax(0,.6fr) minmax(0,1.4fr);gap:.35em .8em;align-items:center}
+  #spark-detail .loads div:not(.stack){min-width:0;display:grid;gap:.15em}
+  #spark-detail .loads b{font-weight:600}
+  #spark-detail .loads .stack{height:.4em}
+  #spark-meter .own{font-style:normal;font-weight:600;white-space:nowrap}
+  #spark-meter .own:after{content:" /";font-weight:400;opacity:.65}
+  #spark-meter #fps{justify-self:end;white-space:nowrap}
+  @media(max-width:420px){#spark-meter{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:3px}#spark-meter #ram-size{display:block}}
+  @media(max-width:224px){#spark-meter{grid-template-columns:1fr}#spark-meter #ram-size{display:none}}
   #spark-display{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:12px 0;border-bottom:1px solid var(--edge)}
   #spark-display span{margin-right:auto}
   #spark-display label{display:flex;gap:5px;align-items:center;cursor:pointer}
-  #spark-world{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:12px 0;border-bottom:1px solid var(--edge)}
-  #spark-world label{display:flex;gap:5px;align-items:center;cursor:pointer}
-  #spark-world input{accent-color:var(--accent);margin:0}
-  #spark-world small{opacity:.75}
+  #spark-collection{padding:14px 0;border-bottom:1px solid var(--edge);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #spark-collection b{margin-right:auto}
+  #spark-collection details{width:100%;line-height:1.6}
+  #spark-collection summary{color:var(--accent);cursor:pointer}
+  #spark-collection ul{max-height:12rem;overflow:auto;padding-left:18px}
+  #spark-graphics-note{flex:1 1 230px}
+  #spark-mix{box-sizing:border-box;width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,266px),1fr));gap:9px 22px;padding:14px 0 6px;border-top:1px solid var(--edge);margin-top:12px}
+  #spark-mix .mix-title,#spark-mix small{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  #spark-mix label{justify-content:space-between;min-width:0;margin:0}
+  #spark-mix label:has(>input[type=checkbox]){justify-content:flex-start;gap:7px}
+  #spark-mix .mix-title b{font-weight:600;letter-spacing:.015em}
+  #spark-mix select{min-width:0;max-width:64%}
+  #spark-mix input[type=range]{min-width:36px;flex:1;width:60px}
+  #spark-mix output{text-align:right;font-variant-numeric:tabular-nums}
+  #spark-mix .spark-level span{min-width:95px}
+  #spark-mix small{line-height:1.45}
   #spark-display input{accent-color:var(--accent);margin:0}
   body:not([data-tasks=true]) #task-option{display:none}
   #top-task:not([hidden]){
@@ -260,7 +291,46 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   @media(max-width:290px){#spark-form{top:38px!important;left:6px!important}#spark-duel{top:38px!important;left:70px!important}}
   #spark-party,#spark-form,#spark-duel,#spark-group,#spark-3d{position:absolute;top:8px;right:8px;z-index:1;padding:3px 9px;border-radius:7px;font:700 11px/1.4 var(--vscode-font-family,system-ui);background:#0b1423b8;color:#eef5ff;border:1px solid #ffffff38}
   #spark-loading{position:absolute;inset:0;z-index:0;display:grid;place-content:center;justify-items:center;gap:7px;padding:20px;box-sizing:border-box;text-align:center;overflow:hidden;color:#eef5ff;font:12px/1.5 var(--vscode-font-family,system-ui);background:linear-gradient(#5f7288,#93a5b8 46%,#2f7c80 46.3%,#143f4b);transition:opacity .45s,visibility .45s}
-  #spark-party:empty,#spark-group:empty,body:has(#spark-loading[data-state=busy]) :is(#spark-form,#spark-duel,#spark-side,#spark-card,#spark-watching){visibility:hidden;transition:none!important}
+  #spark-party:empty,#spark-group:empty,body:has(#spark-loading[data-state=busy]) :is(#spark-form,#spark-duel,#spark-side,#spark-card,#spark-watching,#spark-walking){visibility:hidden;transition:none!important}
+  #spark-sessions{position:absolute;z-index:2;top:40px;left:7px;max-width:calc(100% - 52px);color:#f0f6ff;background:rgba(14,27,43,.92);border:1px solid #bce7ff36;border-radius:10px;font:500 12px/1.45 var(--vscode-font-family,system-ui);box-shadow:0 3px 14px #07152728}
+  #spark-sessions summary{cursor:pointer;list-style:none;padding:5px 9px;font-weight:650;color:#ffedbc;white-space:nowrap}
+  #spark-sessions summary::-webkit-details-marker{display:none}
+  #spark-sessions summary:after{content:'⌄';float:right;margin-left:9px;color:#c0cfdf}
+  #spark-sessions[open] summary:after{content:'⌃'}
+  #spark-sessions summary:focus-visible{outline:2px solid #8ff0db;border-radius:9px}
+  #spark-sessions summary b{margin-left:8px;color:#ffdc77}
+  #spark-sessions ul{margin:0;padding:0 9px;box-sizing:border-box;width:min(296px,calc(100vw - 58px));max-height:min(48vh,298px);overflow:auto;overscroll-behavior:contain}
+  #spark-sessions li{display:grid;grid-template-columns:12px auto minmax(0,1fr) auto 18px;align-items:center;gap:1px 6px;padding:6px 0;border-top:1px solid #cfeeff20;--light:#b6c9e3}
+  #spark-sessions i{font:700 12px/1 system-ui;color:var(--light);text-align:center}
+  #spark-sessions li span{grid-column:2/3;color:var(--light);font-size:11px}
+  #spark-sessions li strong{font:600 12px/1.4 system-ui}
+  #spark-sessions li time{font-variant-numeric:tabular-nums;color:#d3e1ec;font-size:11px}
+  #spark-sessions li small{grid-column:3/-1;color:#b2c2d7;font-size:11px;text-align:right}
+  #spark-sessions li small,#spark-sessions .nickname{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #spark-sessions li button,#spark-sessions li input{font:inherit;background:none;min-width:0;border:0;padding:1px;color:#cfdeee;cursor:pointer}
+  #spark-sessions li input{background:#0e1c2a;cursor:text}
+  #spark-sessions li .nickname{text-align:left}
+  #spark-sessions li .pin{font:16px/1 system-ui;color:#a2b4c6}
+  #spark-sessions li .pin[aria-pressed=true]{color:#ffe09b}
+  #spark-sessions li button:hover{background:#ffffff1a;border-radius:4px}
+  #spark-sessions li :focus-visible{outline:1px solid #81edbb}
+  @media(min-width:740px){
+    #spark-sessions ul{width:498px}
+    #spark-sessions li{grid-template-columns:12px 64px minmax(0,1fr) 90px 40px 122px 18px;gap:4px}
+    #spark-sessions li span{grid-area:1/4}
+    #spark-sessions li time{grid-area:1/5;text-align:right}
+    #spark-sessions li small{grid-area:1/6}
+    #spark-sessions li .pin{grid-area:1/7}
+  }
+  @media(max-width:315px){#spark-sessions li span{grid-column:2/-1}#spark-sessions li small{grid-column:2/-1;text-align:left}}
+  #spark-sessions [data-state=working]{--light:#81edbb}
+  #spark-sessions [data-state=approval]{--light:#ffdc77}
+  #spark-sessions [data-state=testing]{--light:#91caff}
+  #spark-sessions [data-state=completed]{--light:#c4efdb}
+  #spark-sessions [data-state=failed]{--light:#ffb47e}
+  body[data-native=true] #spark-sessions,body[data-clean=true] #spark-sessions,body:has(#spark-loading[data-state=busy]) #spark-sessions{display:none}
+  @media(max-width:290px){body[data-spark-tools=open] #spark-sessions{top:68px}}
+  @media(max-height:165px),(max-width:204px){#spark-sessions{display:none}}
   #spark-side{position:absolute;top:36px;right:8px;z-index:1;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
   #spark-side>*{pointer-events:auto}
   #spark-camera{display:grid;grid-template-columns:repeat(3,28px);gap:3px;padding:4px;border-radius:10px;background:#0b142380;border:1px solid #ffffff24;transition:opacity .2s,transform .2s;transform-origin:top right}
@@ -276,14 +346,20 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   :is(#spark-form,#spark-duel)[aria-busy=true]{background:#7a5a1e!important;border-color:#ffd98a!important;animation:spark-wait 1.3s ease-in-out infinite}
   @keyframes spark-wait{50%{box-shadow:0 0 0 3px #ffd98a55}}
   #spark-sound[aria-pressed=true] .off,#spark-sound[aria-pressed=false] .on{display:none}
-  @media(max-height:270px){#spark-extras{flex-direction:row}}
+  @media(max-height:420px){#spark-extras{flex-direction:row}}
+  @media(max-height:320px){body[data-spark-camera=open] #spark-extras{display:none}}
+  @media(max-height:290px){#spark-side button{height:19px}#spark-side,#spark-camera{gap:2px}}
+  @media(max-height:245px){#spark-side{transform:scale(.82);transform-origin:top right}#spark-camera>:nth-child(n+10){display:none}}
   @media(max-height:210px){#spark-side{display:none}}
-  #spark-watching{position:absolute;left:50%;bottom:36px;z-index:1;transform:translateX(-50%);display:flex;align-items:center;gap:4px;max-width:calc(100% - 20px);box-sizing:border-box;padding:4px;border-radius:16px;background:#0b1423d9;color:#eef5ff;border:1px solid #ffffff38;font:600 12px/1.3 var(--vscode-font-family,system-ui)}
-  #spark-watching[hidden]{display:none}
-  #spark-watching span{min-width:0;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #spark-watching button{flex:none;width:24px;height:24px;padding:0;border-radius:50%;font:700 15px/1 var(--vscode-font-family,system-ui);background:#1c2c45;color:#eef5ff;border:1px solid #ffffff30;cursor:pointer}
-  #spark-watching button:hover{background:#2a4166}
-  #spark-watching button:focus-visible{outline:2px solid #8ff0db;outline-offset:1px}
+  :is(#spark-watching,#spark-walking){position:absolute;left:50%;bottom:36px;z-index:1;transform:translateX(-50%);display:flex;align-items:center;gap:4px;max-width:calc(100% - 20px);box-sizing:border-box;padding:4px;border-radius:16px;background:#0b1423d9;color:#eef5ff;border:1px solid #ffffff38;font:600 12px/1.3 var(--vscode-font-family,system-ui)}
+  :is(#spark-watching,#spark-walking)[hidden]{display:none}
+  :is(#spark-watching,#spark-walking) span{min-width:0;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  :is(#spark-watching,#spark-walking) button{flex:none;width:24px;height:24px;padding:0;border-radius:50%;font:700 15px/1 var(--vscode-font-family,system-ui);background:#1c2c45;color:#eef5ff;border:1px solid #ffffff30;cursor:pointer}
+  #spark-walking button[aria-pressed=true]{background:#238b7a;border-color:#7fe3cf}
+  body[data-spark-walk=on] :is(#spark-form,#spark-duel){visibility:hidden}
+  #spark-walking button.wide{width:auto;padding:0 10px;border-radius:12px;font-size:12px;background:#1f6d60;border-color:#8ff0db66}#spark-walking button.wide:hover{background:#2a8a79}#spark-walking button[hidden]{display:none}
+  :is(#spark-watching,#spark-walking) button:hover{background:#2a4166}
+  :is(#spark-watching,#spark-walking) button:focus-visible{outline:2px solid #8ff0db;outline-offset:1px}
   #spark-volume,.spark-slider{display:flex;align-items:center;gap:8px;margin-top:6px}
   #spark-volume input,.spark-slider input{width:140px}
   .spark-level{white-space:nowrap}.spark-level span{min-width:84px}.spark-level output{min-width:3.2em}label:has(>input:disabled){opacity:.5}
@@ -345,7 +421,8 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   #spark-3d:disabled{opacity:.6}
   body[data-native=true] #spark-3d,body[data-clean=true] #spark-3d{display:none}
 
-  img{display:none}</style></head><body data-hidden-pets="${hidden.join(',')}">
+  img{display:none}
+  ${settingsCSS}</style></head><body data-hidden-pets="${hidden.join(',')}">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <filter id="terrain-detail" color-interpolation-filters="sRGB">
       <feConvolveMatrix order="3" kernelMatrix="0 -0.18 0 -0.18 1.72 -0.18 0 -0.18 0" preserveAlpha="true"/>
@@ -364,8 +441,8 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
     </div>
   </main>
   <div id="spark-meter" role="group" aria-label="System usage">
-    <span>CPU <strong id="cpu-value">&mdash;</strong><canvas id="cpu-plot" width="240" height="32" aria-hidden="true"></canvas></span>
-    <span>RAM <strong id="ram-value">&mdash;</strong><canvas id="ram-plot" width="240" height="32" aria-hidden="true"></canvas></span><small id="ram-size"></small>
+    <span>CPU <em class="own" id="cpu-own">&mdash;</em><strong id="cpu-value">&mdash;</strong><canvas id="cpu-plot" width="240" height="32" aria-hidden="true"></canvas></span>
+    <span>RAM <em class="own" id="ram-own">&mdash;</em><strong id="ram-value">&mdash;</strong><canvas id="ram-plot" width="240" height="32" aria-hidden="true"></canvas></span><small id="ram-size"></small><span id="fps" title="Frames per second · measured / target">FPS <strong id="fps-value">&mdash;</strong></span>
   </div>
   <footer id="arena-hud" role="group" aria-label="Usage and settings">
     <div class="quota-head" aria-hidden="true"><span></span><span>5h</span><span>Week</span></div>
@@ -382,13 +459,47 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
     </div>
     <div id="spark-tools">
     <button id="spark-pin" title="Pin Spark miniplayer" aria-label="Pin Spark miniplayer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="11" y="11" width="8" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M5 7l4 4M5 11h4V7"/></svg></button>
-    <button id="arena-options" aria-label="Pet settings" title="Open pet settings in a new tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="4" cy="10" rx="2.4" ry="3"/><ellipse cx="9" cy="5.5" rx="2.4" ry="3.3"/><ellipse cx="15" cy="5.5" rx="2.4" ry="3.3"/><ellipse cx="20" cy="10" rx="2.4" ry="3"/><path d="M5 18Q5 16 9 12Q12 9 15 12Q19 16 19 18Q19 22 15 21Q12 20 9 21Q5 22 5 18"/></svg></button>
+    <button id="arena-options" aria-label="Pet settings" title="Open Spark settings in a new tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="4" cy="10" rx="2.4" ry="3"/><ellipse cx="9" cy="5.5" rx="2.4" ry="3.3"/><ellipse cx="15" cy="5.5" rx="2.4" ry="3.3"/><ellipse cx="20" cy="10" rx="2.4" ry="3"/><path d="M5 18Q5 16 9 12Q12 9 15 12Q19 16 19 18Q19 22 15 21Q12 20 9 21Q5 22 5 18"/></svg></button>
     </div>
   </footer>
   <div id="arena-controls" hidden>
-    <header><small>SPARK</small><h1>Pets</h1><p>Choose who visits your island. The house beside a pet makes the 3D island its home: it never leaves. Changes apply automatically.</p></header>
-    <div id="arena-zoom" role="group" aria-label="Pet size"><span>Pet size</span><input id="arena-pet-scale" aria-label="Pet size in percent" type="range" min="25" max="250" step="5" value="100"><button id="arena-zoom-out" aria-label="Smaller pets" title="Smaller pets (minimum 25%)">-</button><button id="arena-zoom-reset" aria-label="Reset pet size to 100%" title="Reset pet size to 100%">100%</button><button id="arena-zoom-in" aria-label="Larger pets" title="Larger pets (maximum 250%)">+</button></div>
-    <div id="spark-display" role="group" aria-label="Show in Spark">
+${settingsPage({
+      pets:`<h2>Pet appearance</h2>
+      <div id="arena-zoom" role="group" aria-label="Pet size"><span>Pet size</span><input id="arena-pet-scale" aria-label="Pet size in percent" type="range" min="25" max="250" step="5" value="100"><button id="arena-zoom-out" aria-label="Smaller pets" title="Smaller pets (minimum 25%)">-</button><button id="arena-zoom-reset" aria-label="Reset pet size to 100%" title="Reset pet size to 100%">100%</button><button id="arena-zoom-in" aria-label="Larger pets" title="Larger pets (maximum 250%)">+</button></div>
+      <label class="spark-slider"><span>Pet aura</span><input id="spark-aura-option" type="range" min="0" max="150" step="10" value="100"><output>100%</output></label>
+      <h2>Island visitors</h2>
+      <p>Choose pets for both islands. Select the house to keep a pet on the 3D island.</p>
+      <div id="arena-pets"></div>`,
+      world:`<h2>Island &amp; seasons</h2>
+      <label><input id="spark-3d-option" type="checkbox">3D island (preview)</label>
+      <label class="spark-choice"><span>Season</span><select id="spark-season-option">${choices(SEASON_CHOICES,SEASON_NAMES)}</select></label>
+      <label><input id="spark-festivals-option" type="checkbox" checked>Festivals and rare nights</label>
+      <p>Special events follow your calendar. Use “Preview a Spark 3D Festival” to see one now.</p>
+      <h2>Exploration</h2>
+      <label><input id="spark-roam-option" type="checkbox">Pets roam the whole map</label>
+      <label><input id="spark-through-option" type="checkbox">See through scenery</label>
+      <details><summary>Camera &amp; island shortcuts</summary>
+        <p>Drag to turn, swipe with two fingers to move and pinch to zoom. W and S move forward and back. Press R to rotate or 0 to reset.</p>
+        <p>T toggles tools. K opens camera controls. C starts or stops a tour. F switches roaming. Double-click a pet for details.</p>
+      </details>`,
+      spirits:`<h2>Island spirits</h2>
+      <p>Set the number of spirits in the 3D world to 0% to hide them.</p>
+      <label class="spark-choice"><span>Spirit style</span><select id="spark-spirit-style-option">${choices(SOUL_STYLES,SOUL_NAMES)}</select></label>
+      <label class="spark-slider"><span>Population</span><input id="spark-spirits-option" type="range" min="0" max="200" step="25" value="100"><output>100%</output></label>
+      <label class="spark-slider"><span>Spirit size</span><input id="spark-spirit-size-option" type="range" min="60" max="200" step="10" value="100"><output>100%</output></label>`,
+      audio:`<section id="spark-mix" aria-label="Sound mixer">
+      <div class="mix-title"><b>Island audio</b><label><input id="spark-sound-option" type="checkbox">Sound</label></div>
+      <label class="spark-choice"><span>Mode</span><select id="spark-sound-mode">${choices(Object.keys(modes) as (keyof typeof modes)[],modes)}<option value="silent">Silent</option></select></label>
+      <label class="spark-choice"><span>Bell</span><select id="spark-bell-events">${choices(Object.keys(bells) as (keyof typeof bells)[],bells)}</select></label>
+      <small id="spark-mix-note" aria-live="polite"></small>
+      ${channelKeys.map(k=>{const [,label,value]=channels[k],id=k==='volume'?'volume-option':k==='petVolume'?'pet-volume':k+'-volume'
+        return '<label class="spark-slider spark-level"><span>'+label+'</span><input id="spark-'+id+'" data-channel="'+k+'" type="range" min="0" max="100" step="1" value="'+value+'"><output>'+value+'%</output></label>'
+      }).join('')}
+      <label><input id="spark-pet-sound-option" type="checkbox" checked>Pet voices &amp; steps</label>
+      <small>Walk closer to hear the landscape. Click the island to start audio. M mutes everything, including the bell.</small>
+    </section>`,
+      activity:`<h2>Activity monitor</h2>
+      <div id="spark-display" role="group" aria-label="Show in Spark">
       <span>Show in Spark</span>
       <label><input type="checkbox" value="system" checked>CPU &amp; RAM</label>
       <label id="task-option"><input type="checkbox" value="tasks" checked>Top RAM app</label>
@@ -396,15 +507,26 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
       <label><input type="checkbox" value="claude" checked>Claude</label>
       <label><input type="checkbox" value="google" checked>Gemini</label>
     </div>
-    <div id="spark-world"><label><input id="spark-3d-option" type="checkbox">3D island (preview)</label><small>Opens in Lantern Valley, the 2D island in 3D. Choose Arena or a generation for other maps. The button in the corner, or T, shows and hides the tools. The camera button, or K, opens the camera controls. Swipe with two fingers to move the camera, pinch to zoom, drag to turn, and press 0 to reset the view. Hold W or S to travel forward or back; R or ⟳ turns the camera slowly. Press ⇄ for the next group. Double-click a pet to read about it. C or the camera button starts a slow tour over the whole island; pinch to zoom on the way, and press C or move the camera to stop. The pet list below applies to both islands, Skills to the 2D island.</small><label><input id="spark-through-option" type="checkbox">See through scenery (3D)</label><small>Trees and buildings in front of a pet open up in a circle.</small><label class="spark-choice"><span>Season (3D)</span><select id="spark-season-option">${choices(SEASON_CHOICES,SEASON_NAMES)}</select></label><small>Blossoms, deep green, red leaves, or snow on ground and roofs with ice on parts of the ponds. The spirits have other things to do in each season.</small><label><input id="spark-festivals-option" type="checkbox" checked>Festivals and rare nights (3D)</label><small>Lanterns over the whole island on New Year’s Eve, peach blossoms at the Lunar New Year, a shower of meteors or, in winter, northern lights. They follow your calendar and luck. To see one now, run <b>Pixel Familiars: Preview a Spark 3D Festival</b>.</small><label class="spark-slider"><span>Pet aura (3D)</span><input id="spark-aura-option" type="range" min="0" max="150" step="10" value="100"><output>100%</output></label><label class="spark-slider"><span>Spirits (3D)</span><input id="spark-spirits-option" type="range" min="0" max="200" step="25" value="100"><output>100%</output></label><label class="spark-slider"><span>Spirit size (3D)</span><input id="spark-spirit-size-option" type="range" min="60" max="200" step="10" value="100"><output>100%</output></label><label class="spark-choice"><span>Spirit style (3D)</span><select id="spark-spirit-style-option">${choices(SOUL_STYLES,SOUL_NAMES)}</select></label><small>The small spirits live at fixed homes all over the map. Drag Spirits to the left end for none.</small><label><input id="spark-reactions-option" type="checkbox" checked>React to my work (3D)</label><small>Light gathers while Codex or Claude works. Pets roar when your checks pass, and clouds gather when one fails. The temple bell rings either way.</small><label class="spark-slider spark-level"><span>Temple bell</span><input id="spark-bell-volume" type="range" min="10" max="300" step="5" value="50"><output>50%</output></label><small>It always rings when a task ends and when you send a prompt, even when the other sound is off. Let go of the slider to hear it. Spark has to be visible, and needs one click on the island first.</small><label><input id="spark-sound-option" type="checkbox">Sound (3D)</label><small>Pets, wind, rain and water. It starts with your first click or key on the island and pauses while Spark is hidden.</small><label id="spark-volume" class="spark-level"><span>All sound</span><input id="spark-volume-option" type="range" min="0" max="100" step="5" value="50"><output>50%</output></label><label><input id="spark-pet-sound-option" type="checkbox" checked>Pet sounds (3D)</label><small>Cries, steps and moves. Without them you still hear the island.</small><label class="spark-slider spark-level"><span>Pets</span><input id="spark-pet-volume" type="range" min="0" max="100" step="5" value="100"><output>100%</output></label></div>
-    <div id="arena-pets"></div>
+      <h2>Island reactions</h2>
+      <label><input id="spark-reactions-option" type="checkbox" checked>React to my work</label>
+      <p>The 3D island responds to Claude and Codex activity and test results. Adjust the completion bell in Audio.</p>`,
+      system:`<h2>3D performance</h2>
+      <label class="spark-choice"><span>Graphics</span><select id="spark-graphics-option">${choices(graphicsModes,labels)}</select></label>
+      <small id="spark-graphics-note"></small>
+      <section id="spark-collection" aria-label="Spark collection">
+      <b>My collection</b>
+      <button id="spark-export">Export backup</button>
+      <button id="spark-restore">Restore backup…</button>
+      <details><summary>Relic memories</summary><ul id="spark-history"></ul></details>
+    </section>`
+    })}
   </div><div id="arena-details" hidden></div><div id="arena-status" role="status">Loading pets...</div>
   <img id="arena-regigigas" src="${regigigas}" alt="">${portal.map((url,i)=>`<img id="arena-${['hoopa-unbound','mega-latias','mega-latios','koraidon','miraidon'][i]}" src="${url}" alt="">`).join('')}${riders.map((url,i)=>`<img id="arena-${['calyrex-ice-rider','calyrex-shadow-rider','mega-heatran','terapagos-stellar'][i]}" src="${url}" alt="">`).join('')}${avian.map((url,i)=>`<img id="arena-${['ho-oh','lugia','mega-mewtwo-x','mega-mewtwo-y'][i]}" src="${url}" alt="">`).join('')}${galar.map((url,i)=>`<img id="arena-${['zacian-crowned','zamazenta-crowned','eternatus','eternatus-eternamax'][i]}" src="${url}" alt="">`).join('')}${kalos.map((url,i)=>`<img id="arena-${['xerneas','yveltal','zygarde-complete','mega-zygarde-complete'][i]}" src="${url}" alt="">`).join('')}${unova.map((url,i)=>`<img id="arena-${['reshiram','zekrom','kyurem','kyurem-white','kyurem-black'][i]}" src="${url}" alt="">`).join('')}${necrozma.map((url,i)=>`<img id="arena-necrozma-${['normal','dawn','dusk','ultra'][i]}" src="${url}" alt="">`).join('')}${celestial.map((url,i)=>`<img id="arena-${['lunala','solgaleo'][i]}" src="${url}" alt="">`).join('')}${creation.map((url,i)=>`<img id="arena-${['palkia','dialga','giratina'][i]}" src="${url}" alt="">`).join('')}<img id="arena-arceus" src="${arceus}" alt=""><img id="valley-gardens" src="${gardens}" alt=""><img id="valley-isles" src="${isles}" alt=""><img id="valley-image" src="${valleyImage}" alt=""><img id="arena-ray" src="${ray}" alt=""><img id="arena-groudon" src="${groudon}" alt=""><img id="arena-kyogre" src="${kyogre}" alt="">${deoxys.map((url,i)=>`<img id="arena-deoxys-${['normal','attack','defense','speed'][i]}" src="${url}" alt="">`).join('')}<script nonce="${nonce}" src="${script}"></script></body></html>`
 }
 
 /** Defer sprite sheets until the 2D fallback starts. Keep their addresses for a computer that has to fall back to 2D. */
 export function with3D(markup:string,script:string){
-  return markup.replace("default-src 'none';", "default-src 'none'; connect-src blob:; worker-src blob:;").replace(/(<img [^>]*?)\bsrc="/g,'$1data-src="').replace('<body ',()=>'<body data-world3d="'+script+'" ')
+  return markup.replace("default-src 'none';", "default-src 'none'; connect-src blob:;").replace(/(<img [^>]*?)\bsrc="/g,'$1data-src="').replace('<body ',()=>'<body data-world3d="'+script+'" ')
 }
 
 const miniType='pixelPet.sparkMini'
@@ -414,13 +536,23 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
   private selection?:SparkOwner
   private ownerUpdate:Thenable<unknown>=Promise.resolve()
   private tasks?:SparkTasks
-  private meter=new SystemMeter(data=>this.broadcast({type:'system',remote:vscode.env.remoteName,...data}))
+  private meter=new SystemMeter(data=>{
+    this.broadcast({type:'system',remote:vscode.env.remoteName,...data,...this.reading})
+    // What Spark itself takes. On another host its page cannot be seen from here.
+    if(!vscode.env.remoteName)void this.measured?.load.sample().then(reading=>{this.reading=reading})
+  })
+  private reading?:OwnReading
+  /** The page whose process is measured. */
+  private measured?:{view:Surface;load:OwnLoad;reply?:(n:unknown)=>void}
   private panel?:vscode.WebviewPanel
   private mini?:vscode.WebviewPanel|SparkWindow
   private density?:number
   private opening=false
   private sidebarUpdate:Thenable<unknown>=Promise.resolve()
   private readonly views=new Set<Surface>()
+  private readonly journalKey='spark.journal.v1'
+  private collecting=false
+  private restoring=false
   private readonly prefsKey='spark.preferences.v1'
   private readonly options:vscode.WebviewOptions
 
@@ -544,6 +676,8 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
       if((await vscode.workspace.fs.stat(uri)).size>maxCryBytes)throw Error('Choose a sound up to 2 MiB.')
       const bytes=await vscode.workspace.fs.readFile(uri)
       checkCry(bytes)
+      const action=existsSync(file)?'Replace cry':'Save cry'
+      if(!await review(action+' for '+name+'?',[{slot:name,read:async()=>bytes}],action))return
       await mkdir(dirname(file),{recursive:true})
       const temp=file+'.'+randomBytes(6).toString('hex')
       try{await writeFile(temp,bytes,{flag:'wx'});await rename(temp,file)}
@@ -551,6 +685,71 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
       if(this.spark3D())for(const view of this.views)await this.sendCries(view,true)
       void vscode.window.showInformationMessage('Spark 3D · The cry of '+name+' is saved locally.')
     }catch(e){void vscode.window.showErrorMessage('Spark 3D · '+String(e))}
+  }
+
+  private async applyCollection(state:Snapshot){
+    const undo:(()=>Thenable<void>)[]=[]
+    this.restoring=true
+    try{
+      for(const [key,value] of Object.entries(state.config)){
+        const config=vscode.workspace.getConfiguration('pixelPet')
+        if(JSON.stringify(config.get(key))===JSON.stringify(value))continue
+        const original=config.inspect(key),workspace=original?.workspaceValue!==undefined
+        const target=workspace?vscode.ConfigurationTarget.Workspace:vscode.ConfigurationTarget.Global
+        const before=workspace?original.workspaceValue:original?.globalValue
+        await config.update(key,value,target)
+        undo.push(()=>config.update(key,before,target))
+      }
+      for(const [key,value] of [[this.prefsKey,state.prefs],[this.journalKey,state.journal]] as const){
+        const before=this.context.globalState.get(key)
+        await this.context.globalState.update(key,value)
+        undo.push(()=>this.context.globalState.update(key,before))
+      }
+    }catch(error){
+      const failures=[]
+      for(const reverse of undo.reverse())try{await reverse()}catch(e){failures.push(e)}
+      if(failures.length)throw Error('Restore failed. Some Spark settings could not be rolled back.')
+      throw error
+    }finally{this.restoring=false}
+  }
+
+  async collection(action:'export'|'restore'){
+    if(this.collecting)return
+    this.collecting=true
+    try{
+      const root=this.context.globalStorageUri.fsPath,pkg=this.context.extension.packageJSON
+      const schema=rules(pkg.contributes.configuration.properties)
+      const filters={'Spark collection':['spark']}
+      if(action==='export'){
+        const uri=await vscode.window.showSaveDialog({title:'Export Spark collection',filters})
+        if(!uri)return
+        const config=vscode.workspace.getConfiguration('pixelPet')
+        const state=snapshot({
+          config:Object.fromEntries(Object.entries(schema).map(([key,rule])=>[key,config.get(key,rule.default)])),
+          prefs:this.context.globalState.get(this.prefsKey,defaultPrefs),
+          journal:this.context.globalState.get(this.journalKey,blank())
+        },schema)
+        const files=await writeBackup(root,uri.fsPath,state,pkg.version)
+        void vscode.window.showInformationMessage('Spark backup saved · '+files.length+' files · '+state.journal.relics.length+' relics.')
+        return
+      }
+      const [uri]=await vscode.window.showOpenDialog({title:'Restore Spark collection',filters,canSelectMany:false})??[]
+      if(!uri)return
+      const restored=await restoreBackup(root,uri.fsPath,schema,async({files,state,dir,version})=>{
+        const clips=files.filter(a=>a.kind==='cry').map(a=>({slot:a.slot,read:()=>readFile(pathOf(dir,a))}))
+        const changes=files.filter(a=>existsSync(pathOf(root,a))).length
+        return review('Spark '+version+' · '+(files.length-clips.length)+' models · '+clips.length+' recordings · '+
+          state.journal.relics.length+' relics · '+state.journal.memories.length+' memories. Restore replaces your Spark settings, progress and '+
+          changes+' matching files. Other files stay on this device.',clips,'Restore collection')
+      },state=>this.applyCollection(state))
+      if(!restored)return
+      this.mini?.dispose()
+      const prefs=this.context.globalState.get(this.prefsKey)
+      if(this.panel)this.panel.webview.html=this.html(this.panel.webview,prefs,'settings')
+      for(const view of this.views)if(view!==this.mini&&!(view instanceof SparkWindow))view.webview.html=this.html(view.webview,prefs,'spark')
+      void vscode.window.showInformationMessage('Spark collection restored.')
+    }catch(e){void vscode.window.showErrorMessage('Spark · '+String(e))}
+    finally{this.collecting=false}
   }
 
   private async sendModel(view:Surface,slot:Slot){
@@ -568,6 +767,9 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
 
   private spark3D(){
     return vscode.workspace.getConfiguration('pixelPet').get<boolean>('spark3d',false)
+  }
+  private roams(){
+    return vscode.workspace.getConfiguration('pixelPet').get<boolean>('spark3dRoam',false)===true
   }
   private seeThrough(){
     return vscode.workspace.getConfiguration('pixelPet').get<boolean>('spark3dSeeThrough',false)
@@ -589,17 +791,29 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
   private reactions(){
     return vscode.workspace.getConfiguration('pixelPet').get<boolean>('spark3dReactions',true)
   }
-  private sound(){
-    const config=vscode.workspace.getConfiguration('pixelPet'),level=(key:string,usual:number,least=0,most=100)=>{const v=Number(config.get(key,usual));return Number.isFinite(v)?Math.max(least,Math.min(most,v)):usual}
-    return {on:config.get<boolean>('spark3dSound',false)===true,volume:level('spark3dVolume',50),bell:level('spark3dBellVolume',50,10,300),pets:config.get<boolean>('spark3dPetSound',true)!==false,petVolume:level('spark3dPetVolume',100)}
+  private sound():SoundSettings{
+    const config=vscode.workspace.getConfiguration('pixelPet')
+    const mode=config.get('spark3dSoundMode'),events=config.get('spark3dBellEvents')
+    const values={} as Record<keyof typeof channels,number>
+    for(const key of channelKeys){
+      const [setting,,usual]=channels[key],v=config.get<number>('spark3d'+setting,usual)
+      values[key]=Number.isFinite(v)?Math.max(0,Math.min(100,v)):usual
+    }
+    return {...values,on:config.get<boolean>('spark3dSound',false)===true,pets:config.get<boolean>('spark3dPetSound',true)!==false,
+      mode:isMode(mode)?mode:'living',events:isBell(events)?events:'all'}
   }
-  private soundChanged(e:vscode.ConfigurationChangeEvent){return ['Sound','Volume','BellVolume','PetSound','PetVolume'].some(k=>e.affectsConfiguration('pixelPet.spark3d'+k))}
-  /** The sound switches and their levels, from either page. */
-  private async setSound(m:{on?:unknown;volume?:unknown;bell?:unknown;pets?:unknown;petVolume?:unknown}){
+  private soundChanged(e:vscode.ConfigurationChangeEvent){
+    return ['Sound','SoundMode','BellEvents','PetSound',...channelKeys.map(k=>channels[k][0])].some(k=>e.affectsConfiguration('pixelPet.spark3d'+k))
+  }
+  private async setSound(m:Record<string,unknown>){
+    if(isMode(m.mode))await this.setSpark3D(m.mode,'spark3dSoundMode')
+    if(isBell(m.events))await this.setSpark3D(m.events,'spark3dBellEvents')
     if(typeof m.pets==='boolean')await this.setSpark3D(m.pets,'spark3dPetSound')
     if(typeof m.on==='boolean')await this.setSpark3D(m.on,'spark3dSound')
-    for(const [value,key,least,most] of [[m.volume,'spark3dVolume',0,100],[m.bell,'spark3dBellVolume',10,300],[m.petVolume,'spark3dPetVolume',0,100]] as const)
-      if(typeof value==='number'&&value>=least&&value<=most)await this.setSpark3D(Math.round(value),key)
+    for(const key of channelKeys){
+      const value=m[key]
+      if(typeof value==='number'&&value>=0&&value<=100)await this.setSpark3D(Math.round(value),'spark3d'+channels[key][0])
+    }
   }
   /** Saves the choice where it already has a value for this workspace, else for the user. Open panels follow the setting. */
   private async setSpark3D(on:boolean|number|string,key='spark3d'){
@@ -612,9 +826,12 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const hiddenPets=()=>this.hiddenPets()
     const asset=(folder:string,name:string)=>webview.asWebviewUri(vscode.Uri.joinPath(root,folder,name)).toString()
     const markup=arenaHtml(asset('dist', 'arena.js'), asset('extensions/codex', 'legendary-128px-atlas.png'), asset('extensions/codex', 'groudon-primal-128px-atlas.png'), webview.cspSource, randomBytes(16).toString('hex'), asset('extensions/codex','kyogre-primal-128px-atlas.png'), ['normal','attack','defense','speed'].map(form=>asset('extensions/codex',`deoxys-${form}-128px-atlas.png`)),asset('extensions/codex','arceus-128px-atlas.png'),['palkia','dialga','giratina'].map(name=>asset('extensions/codex',`${name}-128px-atlas.png`)),['lunala','solgaleo'].map(name=>asset('extensions/codex',`${name}-128px-atlas.png`)),['normal','dawn','dusk','ultra'].map(form=>asset('extensions/codex',`necrozma-${form}-128px-atlas.png`)),['reshiram','zekrom','kyurem','kyurem-white','kyurem-black'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),['xerneas','yveltal','zygarde-complete','mega-zygarde-complete'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),['zacian-crowned','zamazenta-crowned','eternatus','eternatus-eternamax'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),['ho-oh','lugia','mega-mewtwo-x','mega-mewtwo-y'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),['calyrex-ice-rider','calyrex-shadow-rider','mega-heatran','terapagos-stellar'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),['hoopa-unbound','mega-latias','mega-latios','koraidon','miraidon'].map(form=>asset('extensions/codex',`${form}-128px-atlas.png`)),asset('extensions/codex','valley.png'),asset('extensions/codex','valley-isles.png'),asset('extensions/codex','valley-gardens.png'),hiddenPets(),asset('extensions/codex','regigigas-128px-atlas.png'))
+    const mix=this.sound()
     const chosen=this.spark3D(),world3d=mode!=='settings'&&chosen
     const page=world3d?with3D(markup,asset('dist','spark3d.js')):markup
-    return page.replace('<body ', '<body data-resident-pets="'+this.residents().join(',')+'" data-spark3d="'+chosen+'" data-spark-through="'+this.seeThrough()+'" data-spark-spirits="'+this.spirits().count+'" data-spark-spirit-size="'+this.spirits().size+'" data-spark-aura="'+this.spirits().aura+'" data-spark-festivals="'+this.spirits().festivals+'" data-spark-season="'+this.spirits().season+'" data-spark-spirit-style="'+this.spirits().style+'" data-spark-pet-sound="'+this.sound().pets+'" data-spark-pet-volume="'+this.sound().petVolume+'" data-spark-reactions="'+this.reactions()+'" data-spark-sound="'+this.sound().on+'" data-spark-bell="'+this.sound().bell+'" data-spark-volume="'+this.sound().volume+'" data-tasks="'+!!this.tasks+'" data-native="'+(webview instanceof SparkWindow)+'" data-mini="'+(mode==='mini')+'" data-settings="'+(mode==='settings')+'" data-preferences="'+encodeURIComponent(JSON.stringify(preferences??null))+'" ')
+    const book=this.context.globalState.get<Journal>(this.journalKey)
+    const focus=webview instanceof SparkWindow?'':' data-focused="'+vscode.window.state.focused+'"'
+    return page.replace('<body ', '<body'+focus+' data-journal="'+(book?encodeURIComponent(JSON.stringify(book)):'')+'" data-resident-pets="'+this.residents().join(',')+'" data-spark3d="'+chosen+'" data-spark-through="'+this.seeThrough()+'" data-spark-graphics="'+graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))+'" data-spark-roam="'+this.roams()+'" data-spark-spirits="'+this.spirits().count+'" data-spark-spirit-size="'+this.spirits().size+'" data-spark-aura="'+this.spirits().aura+'" data-spark-festivals="'+this.spirits().festivals+'" data-spark-season="'+this.spirits().season+'" data-spark-spirit-style="'+this.spirits().style+'" data-spark-pet-sound="'+mix.pets+'" data-spark-pet-volume="'+mix.petVolume+'" data-spark-reactions="'+this.reactions()+'" data-spark-sound="'+mix.on+'" data-spark-bell="'+mix.bell+'" data-spark-volume="'+mix.volume+'" data-spark-mix="'+encodeURIComponent(JSON.stringify(mix))+'" data-tasks="'+!!this.tasks+'" data-native="'+(webview instanceof SparkWindow)+'" data-mini="'+(mode==='mini')+'" data-settings="'+(mode==='settings')+'" data-preferences="'+encodeURIComponent(JSON.stringify(preferences??null))+'" ')
   }
 
   private broadcast(message:unknown){
@@ -623,21 +840,26 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
 
   private openPets(initial:unknown){
       if(this.panel){this.panel.reveal();return}
-      const panel=this.panel=vscode.window.createWebviewPanel('pixelPet.sparkPets','Spark · Pets',vscode.ViewColumn.Active,
+      const panel=this.panel=vscode.window.createWebviewPanel('pixelPet.sparkPets','Spark · Settings',vscode.ViewColumn.Active,
         {enableScripts:true,localResourceRoots:this.options.localResourceRoots,retainContextWhenHidden:true})
       const configListener=vscode.workspace.onDidChangeConfiguration(e=>{
         if(e.affectsConfiguration('pixelPet.hiddenPets'))void panel.webview.postMessage({type:'hidden-pets',ids:this.hiddenPets()})
         if(e.affectsConfiguration('pixelPet.residentPets'))void panel.webview.postMessage({type:'resident-pets',ids:this.residents()})
         if(e.affectsConfiguration('pixelPet.spark3d'))void panel.webview.postMessage({type:'spark-3d',on:this.spark3D()})
         if(e.affectsConfiguration('pixelPet.spark3dSpirits')||e.affectsConfiguration('pixelPet.spark3dSpiritSize')||e.affectsConfiguration('pixelPet.spark3dAura')||e.affectsConfiguration('pixelPet.spark3dSeason')||e.affectsConfiguration('pixelPet.spark3dFestivals')||e.affectsConfiguration('pixelPet.spark3dSpiritStyle'))void panel.webview.postMessage({type:'spark-spirits',...this.spirits()})
+        if(e.affectsConfiguration('pixelPet.spark3dGraphics'))void panel.webview.postMessage({type:'spark-graphics',mode:graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))})
+        if(e.affectsConfiguration('pixelPet.spark3dRoam'))void panel.webview.postMessage({type:'spark-roam',on:this.roams()})
         if(e.affectsConfiguration('pixelPet.spark3dSeeThrough'))void panel.webview.postMessage({type:'spark-through',on:this.seeThrough()})
         if(e.affectsConfiguration('pixelPet.spark3dReactions'))void panel.webview.postMessage({type:'spark-reactions',on:this.reactions()})
         if(this.soundChanged(e))void panel.webview.postMessage({type:'spark-sound',...this.sound()})
       })
       panel.onDidDispose(()=>{this.panel=undefined;configListener.dispose()})
       panel.webview.onDidReceiveMessage(async m=>{
+        if(m?.type==='spark-collection'&&(m.action==='export'||m.action==='restore'))await this.collection(m.action)
         if(m?.type==='spark-3d-set'&&typeof m.on==='boolean')await this.setSpark3D(m.on)
         if(m?.type==='spark-spirits-set')await this.setSpirits(m)
+        if(m?.type==='spark-graphics-set'&&graphics(m.mode)===m.mode)void this.setSpark3D(m.mode,'spark3dGraphics')
+        if(m?.type==='spark-roam-set'&&typeof m.on==='boolean')await this.setSpark3D(m.on,'spark3dRoam')
         if(m?.type==='spark-through-set'&&typeof m.on==='boolean')await this.setSpark3D(m.on,'spark3dSeeThrough')
         if(m?.type==='spark-reactions-set'&&typeof m.on==='boolean')await this.setSpark3D(m.on,'spark3dReactions')
         if(m?.type==='spark-sound-set')await this.setSound(m)
@@ -673,8 +895,19 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const visible=!!this.selection?.active&&[...this.views].some(view=>view.visible)
     this.observer?.visible(visible)
     const active=visible&&!this.hiddenRows().includes('system')
-    this.meter.visible(active)
+    this.meter.visible(active||visible&&this.spark3D()&&vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics')==='adaptive')
     this.tasks?.visible(active&&!this.hiddenRows().includes('tasks'))
+  }
+
+  /** Ask the page to hold some idle workers, by which its process can be told from the others. */
+  private measure(view:Surface){
+    if(this.measured?.view===view){this.measured.load.reset();this.reading=undefined;return}
+    const measured:NonNullable<Arena['measured']>={view,load:new OwnLoad(n=>new Promise(done=>{
+      const late=setTimeout(()=>{measured.reply=undefined;done(false)},4000)
+      measured.reply=got=>{if(got!==n)return;clearTimeout(late);measured.reply=undefined;done(true)}
+      if(view.visible&&this.views.has(view))void view.webview.postMessage({type:'spark-workers',n});else{clearTimeout(late);done(false)}
+    }))}
+    measured.load.reset();this.measured=measured;this.reading=undefined
   }
 
   private attach(view:Surface,mode:'spark'|'mini',initial?:unknown){
@@ -693,8 +926,13 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
         if(!disposed&&view.visible)void view.webview.postMessage({type:'hydrogen',stats:stats??{reset:dailyWindow(Date.now()).reset}})
       }finally{busy=false}
     }
+    let lastEdit=0
+    const activity=()=>{
+      if(ready&&view.visible)void view.webview.postMessage({type:'spark-activity',edited:lastEdit,building:vscode.tasks.taskExecutions.some(e=>e.task.group?.id==='build')})
+    }
     const restore=()=>{
       this.sync()
+      activity()
       if(!ready||!view.visible)return
       const prefs=this.context.globalState.get<object>(this.prefsKey)
       if(prefs)void view.webview.postMessage({type:'preferences',...prefs})
@@ -706,15 +944,28 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const labour=this.observer?.work?.(value=>{mood=value;tell()})
     const listeners=vscode.Disposable.from(
       {dispose:()=>{clearInterval(timer);subscription?.dispose();labour?.dispose()}},
+      vscode.workspace.onDidChangeTextDocument(e=>{
+        if(!e.contentChanges.length||e.document!==vscode.window.activeTextEditor?.document||Date.now()-lastEdit<1000)return
+        lastEdit=Date.now()
+        activity()
+      }),
+      vscode.tasks.onDidStartTask(activity),
+      vscode.tasks.onDidEndTask(activity),
+      vscode.window.onDidChangeWindowState(state=>{
+        if(!(view instanceof SparkWindow))void view.webview.postMessage({type:'spark-focus',on:state.focused})
+      }),
       vscode.workspace.onDidChangeConfiguration(event=>{
         if(ready&&view.visible&&event.affectsConfiguration('pixelPet.hiddenPets'))void view.webview.postMessage({type:'hidden-pets',ids:this.hiddenPets()})
         if(event.affectsConfiguration('pixelPet.residentPets'))void view.webview.postMessage({type:'resident-pets',ids:this.residents()})
         if(event.affectsConfiguration('pixelPet.spark3dSpirits')||event.affectsConfiguration('pixelPet.spark3dSpiritSize')||event.affectsConfiguration('pixelPet.spark3dAura')||event.affectsConfiguration('pixelPet.spark3dSeason')||event.affectsConfiguration('pixelPet.spark3dFestivals')||event.affectsConfiguration('pixelPet.spark3dSpiritStyle'))void view.webview.postMessage({type:'spark-spirits',...this.spirits()})
+        if(event.affectsConfiguration('pixelPet.spark3dGraphics')||event.affectsConfiguration('pixelPet.spark3d'))this.sync()
+        if(event.affectsConfiguration('pixelPet.spark3dGraphics'))void view.webview.postMessage({type:'spark-graphics',mode:graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))})
+        if(event.affectsConfiguration('pixelPet.spark3dRoam'))void view.webview.postMessage({type:'spark-roam',on:this.roams()})
         if(event.affectsConfiguration('pixelPet.spark3dSeeThrough'))void view.webview.postMessage({type:'spark-through',on:this.seeThrough()})
         if(event.affectsConfiguration('pixelPet.spark3dReactions'))void view.webview.postMessage({type:'spark-reactions',on:this.reactions()})
         if(this.soundChanged(event))void view.webview.postMessage({type:'spark-sound',...this.sound()})
         // The native miniplayer reads the setting the next time it opens.
-        if(event.affectsConfiguration('pixelPet.spark3d')&&!(view instanceof SparkWindow)){
+        if(!this.restoring&&event.affectsConfiguration('pixelPet.spark3d')&&!(view instanceof SparkWindow)){
           ready=false
           view.webview.html=this.html(view.webview,this.context.globalState.get(this.prefsKey),mode)
         }
@@ -727,10 +978,12 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
         }
         if(m?.type==='arena-ready'){
           ready=true
+          if(!(view instanceof SparkWindow))this.measure(view)
           restore()
           if(view===this.mini)this.setMiniActive(true)
         }
         if(m?.type==='spark-models-ready'&&this.spark3D()){
+          tell()
           void this.sendRoster(view).then(()=>this.sendCries(view))
         }
         if(m?.type==='spark-load'&&this.spark3D()&&slots.includes(m.slot))void this.sendModel(view,m.slot)
@@ -738,9 +991,19 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
           this.mini.dispose()
           void vscode.window.showErrorMessage('Spark Mini could not load the island. Reinstall the extension.')
         }
+        if(m?.type==='spark-journal'&&!this.restoring){
+          try{
+            const book=journal(m.book)
+            void this.context.globalState.update(this.journalKey,book)
+            void this.panel?.webview.postMessage({type:'spark-journal',book})
+          }catch{/* Ignore malformed page state. */}
+        }
         if(m?.type==='open-pets')this.openPets(m)
         if(m?.type==='spark-3d-set'&&typeof m.on==='boolean')void this.setSpark3D(m.on)
         if(m?.type==='spark-spirits-set')void this.setSpirits(m)
+        if(m?.type==='spark-graphics-set'&&graphics(m.mode)===m.mode)void this.setSpark3D(m.mode,'spark3dGraphics')
+        if(m?.type==='spark-roam-set'&&typeof m.on==='boolean')void this.setSpark3D(m.on,'spark3dRoam')
+        if(m?.type==='spark-workers'&&view===this.measured?.view)this.measured?.reply?.(m.n)
         if(m?.type==='spark-through-set'&&typeof m.on==='boolean')void this.setSpark3D(m.on,'spark3dSeeThrough')
         if(m?.type==='spark-reactions-set'&&typeof m.on==='boolean')void this.setSpark3D(m.on,'spark3dReactions')
         if(m?.type==='spark-sound-set')void this.setSound(m)
@@ -754,6 +1017,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     view.onDidDispose(()=>{
       disposed=true
       this.views.delete(view)
+      if(view===this.measured?.view)this.measured=this.reading=undefined
       if(view===this.mini){
         this.mini=undefined
         this.setMiniActive(false)

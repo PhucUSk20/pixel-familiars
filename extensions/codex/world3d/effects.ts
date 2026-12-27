@@ -82,7 +82,7 @@ export class Effects {
 
     const {stage}=this
     const cast=(user:Creature,to:Vec3,foe:number,p:number,t:number,age:number,seed:number):Cast=>
-      ({...stage,from:user.muzzle,body:user.center,to,k:scaleOf(user),foe,p,t,age,seed})
+      ({...stage,from:user.muzzle,tips:user.tips,body:user.center,to,k:scaleOf(user),foe,p,t,age,seed})
     const glare=(at:Vec3,k:number,color:Vec3,strength=1)=>{this.light={at,radius:3+2.2*k,color:color.map(v=>v*1.25*strength) as Vec3}}
     for(const spell of spells){
       const user=find(spell.owner),target=find(spell.aim),name=moveOf(spell)
@@ -101,7 +101,7 @@ export class Effects {
         const move=MOVES[name],target=find((b as Spell).aim)
         this.after.push({name,move,user:user.id,to:move.self?user.center:fromSim(b),foe:move.self?scaleOf(user):target?scaleOf(target):1,age:0,seed:this.after.length+time,wait:move.self?move.ms/1000:0})
         if(this.after.length>8)this.after.shift()
-        if(!move.self)this.landed.push({name,kind:move.kind,at:fromSim(b),user:scaleOf(user),foe:target?scaleOf(target):1,self:false})
+        if(!move.self)this.landed.push({name,kind:move.kind,at:fromSim(b),user:scaleOf(user),foe:target?scaleOf(target):1,self:false,hit:target?.id,from:user.center})
       }else this.burst(fromSim(b),b.kind==='light'?[1,.8,.5]:[1,.86,.6],b.kind==='light'?26:12,b.kind==='light'?2.4:1.3,.6)
     }
     // A move for the user itself plays here; every other one has landed and leaves its mark.

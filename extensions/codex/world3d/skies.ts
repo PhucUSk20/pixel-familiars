@@ -31,7 +31,7 @@ export const BRINGERS:Partial<Record<Slot,Bringer>>={
   'Necrozma Dawn Wings':{dark:.75,call:'swallows the moon'},
   'Ultra Necrozma':{sun:.3,call:'gives the light back'},
   'Eternatus':{dark:.4,tint:[1,.42,.5],call:'darkens the day'},
-  'Eternamax Eternatus':{dark:.7,tint:[1,.3,.42],call:'brings the Darkest Day'},
+  'Eternamax Eternatus':{dark:.7,storm:.8,tint:[1,.3,.42],call:'brings the Darkest Day'},
   'Terapagos Stellar':{call:'clears the sky with Teraform Zero'},
   'Koraidon':{sun:.75,call:'awakens the sun'},
   'Koraidon Apex Build':{sun:1,call:'awakens the sun'},
@@ -94,7 +94,7 @@ export class Skies {
     const tint=lead?.of.tint??[1,1,1]
     this.tint=this.tint.map((v,i)=>v+(tint[i]-v)*ease) as Vec3
     // A signature move of the story, on its way.
-    const great=world.social.spells.some(s=>s.moveIndex===0)||!!world.clash?.firing||!!world.terastal.rising
+    const great=world.social.spells.some(s=>s.moveIndex===0)||!!world.clash?.firing||!!world.terastal.rising||world.creatures.some(c=>c.passage?.advent&&!c.passage.out)
     this.awe+=((great?1:0)-this.awe)*(1-exp(-dt*(great?1.7:.8)));if(this.awe<.004&&!great)this.awe=0
     this.thunder(world,dt)
     this.wet(world,dt)
@@ -107,7 +107,7 @@ export class Skies {
     if(this.bolt){
       const b=this.bolt,p=(b.t+=dt)/.34
       if(p>=1)this.bolt=undefined
-      else vfx.bolt(b.from,b.to,.1,[.78,.86,1],b.seed,1-p)
+      else vfx.bolt(b.from,b.to,.1,this.tint[1]<.6?[1,.12,.18]:[.78,.86,1],b.seed,1-p)
     }
     if(this.now.storm<.12){this.strike=max(this.strike,world.time+4);return}
     if(world.time<this.strike)return
@@ -155,7 +155,7 @@ export class Skies {
 }
 
 /** What the project is doing. Only these few facts reach the island: no names, no text. */
-export type Work={busy:boolean;running:boolean;failing:boolean;
+export type Work={sessions?: import('../session-state').SessionLight[];busy:boolean;running:boolean;failing:boolean;
   /** Counts up each time everything passed. */
   passed:number;
   /** Whether that was a moment ago. */

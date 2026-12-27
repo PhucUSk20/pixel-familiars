@@ -22,4 +22,8 @@ jobs:
       # Some tests read the built files.
       - run: npm run build
       - run: npm test
+      - run: npx playwright install chromium
+      - run: npm run test:spark
+        env:
+          SPARK_SOFTWARE: '1'
       - run: npm run package

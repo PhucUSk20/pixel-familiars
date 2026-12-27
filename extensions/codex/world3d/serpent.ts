@@ -54,15 +54,15 @@ export class Serpent {
   play(){this.trick??={t:0,roll:this.random()<.5}}
   get looping(){return !!this.trick}
 
-  step(dt:number,guide:Vec3,yaw:number,length:number,m:{pace:number;charge:number;release:number;roar:number},aim:Vec3|undefined,floor:(x:number,z:number)=>number,diving=false){
+  step(dt:number,guide:Vec3,yaw:number,length:number,m:{pace:number;charge:number;release:number;roar:number;/** With a rider it flies calmly: no loops, no circles. */rein?:unknown},aim:Vec3|undefined,floor:(x:number,z:number)=>number,diving=false){
     this.length=length
-    const calm=1-min(1,m.pace*1.15),forward:Vec3=[sin(yaw),0,cos(yaw)],side:Vec3=[cos(yaw),0,-sin(yaw)]
+    const calm=(1-min(1,m.pace*1.15))*(m.rein?.12:1),forward:Vec3=[sin(yaw),0,cos(yaw)],side:Vec3=[cos(yaw),0,-sin(yaw)]
     this.phase+=dt*(1.5+1.5*m.pace)
     this.orbit+=dt*1.45
-    this.rest-=dt
+    if(!m.rein)this.rest-=dt
     if(this.rest<0&&m.pace>.6&&m.charge<.05&&!diving){this.play();this.rest=8+this.random()*8}
     // On the way it weaves; without a destination it circles, so the body never hangs still.
-    let head=add(guide,side,length*.12*sin(this.phase)*(1-calm))
+    let head=add(guide,side,length*(m.rein?.035:.12)*sin(this.phase)*(1-calm))
     const r=length*.2*calm
     head=add(head,[cos(this.orbit)*r,length*(.08*sin(this.phase*.83)+.035*calm*sin(this.orbit*.6)),sin(this.orbit)*r])
     // It corkscrews up into the sky and then falls straight on its goal.

@@ -22,6 +22,7 @@ import { Deoxys } from './deoxys'
 import { TurnWatch } from './turns'
 import { ClaudeReducer, describeAssistant, discoverClaudeSessions } from './claude'
 import { ClaudeLimits } from './claude-usage'
+import type { ContextDetail } from './context-detail'
 import { arenaHudState, type ArenaUsage } from './arena-hud'
 
 const config = () => vscode.workspace.getConfiguration('pixelPet')
@@ -55,7 +56,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   }
 
   private moods = new WorkMoods()
-  private turns = new TurnWatch()
+  private turns = new TurnWatch(id=>eventPath(home(),id))
   private everySession: Session[] = []
   private moodListeners = new Set<(mood: WorkMood) => void>()
   private lastMood = ''
@@ -67,7 +68,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   }
   /** A visible 3D island always hears when a turn starts or ends, for its bell. */
   private get listens(): boolean { return this.arenaVisible && config().get('spark3d', false) }
-  private mood(): WorkMood { return this.reacts ? this.moods.current() : this.listens ? onlyBell(this.moods.current()) : quietMood() }
+  private mood(): WorkMood { return this.reacts ? {...this.moods.current(),sessions:this.turns.lights} : this.listens ? onlyBell(this.moods.current()) : quietMood() }
   /** Only a visible 3D island that may react needs the results of checks. */
   private get reacts(): boolean { return this.listens && config().get('spark3dReactions', true) }
   private shareMood(): void {
@@ -81,7 +82,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     if (this.arenaVisible === visible) return
     this.arenaVisible = visible
     this.nextScan = 0
-    if (!visible) this.clearArenaUsage()
+    if (!visible) { this.clearArenaUsage(); this.turns.lights=[] }
     this.updateVisibility()
   }
 
@@ -94,7 +95,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     for (const listener of this.usageListeners) listener(this.observedUsage)
   }
 
-  private async updateArenaUsage(active: Usage): Promise<void> {
+  private async updateArenaUsage(active: Usage, context?: ContextDetail): Promise<void> {
     if (!this.arenaVisible || this.disposed) return
     const claudeEnabled = config().get('claudeRateLimits', false)
     const claude = claudeEnabled ? this.claudeLimits.current() : {}
@@ -111,19 +112,20 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     if (!this.arenaVisible || this.disposed) return
     let claudeHp:number|undefined
     const other=this.arenaClaude
-    if(this.followed?.kind==='claude')claudeHp=active.hp
+    let claudeContext:ContextDetail|undefined
+    if(this.followed?.kind==='claude'){claudeHp=active.hp;claudeContext=context}
     else if(other){
       try{
         if(this.arenaClaudeTail?.path!==other.path)this.arenaClaudeTail=new SessionTail(other.path,()=>new ClaudeReducer(config().get<number>('claudeContextWindow',0)))
         const snapshot=await this.arenaClaudeTail.poll()
-        if(this.arenaClaude===other)claudeHp=snapshot.usage.hp
+        if(this.arenaClaude===other){claudeHp=snapshot.usage.hp;claudeContext=snapshot.assistant?.context}
       }catch(error){
         if(object(error).code!=='ENOENT')this.reportOnce('Spark could not read Claude context.')
       }
     }
     if(!this.arenaVisible||this.disposed)return
     const codexHp=this.followed?.kind==='codex'?active.hp??codex.hp:codex.hp
-    const usage = arenaHudState({ active, codex:{...codex,hp:codexHp}, claude:{...claude,hp:claudeHp}, claudeEnabled })
+    const usage = arenaHudState({ active, codex:{...codex,hp:codexHp}, claude:{...claude,hp:claudeHp}, claudeEnabled, detail:{claude:claudeContext,codex:sessions.length?this.arenaCodexQuota.context:undefined} })
     this.observedUsage = usage
     for (const listener of this.usageListeners) listener(usage)
   }
@@ -332,10 +334,11 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     if (this.busy || this.disposed || !vscode.workspace.isTrusted) return
     if (!this.view?.visible && !this.arenaVisible) return
     this.busy = true
-    let arenaActive: Usage = {}
+    let arenaActive: Usage = {}, arenaContext: ContextDetail | undefined
     try {
       if (Date.now() >= this.nextScan || force) {
-        await this.scan(); this.nextScan = Date.now() + 2000
+        try { await this.scan() } catch (error) { this.turns.lights=[]; this.shareMood(); throw error }
+        this.nextScan = Date.now() + 2000
         if (this.listens) {
           try { const news = await this.turns.poll(this.everySession); this.moods.finish(news.finished); this.moods.ask(news.asked) }
           catch { this.reportOnce('Spark could not see when a turn of Claude or Codex starts or ends.') }
@@ -362,6 +365,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
       // Transcripts carry no 5-hour or weekly limits; the opt-in reader supplies MP and ST.
       if (claude && config().get('claudeRateLimits', false)) snapshot.usage = { ...snapshot.usage, ...this.claudeLimits.current() }
       const summary = describeAssistant(snapshot.assistant)
+      arenaContext = snapshot.assistant?.context
       arenaActive = { hp: snapshot.usage.hp, label: this.tail ? summary || kindName(this.followed) : undefined }
       if (!preferences().targets) snapshot.target = ''
       if (!preferences().targets) snapshot.toolStates = snapshot.toolStates?.map(tool => ({ ...tool, target: '' }))
@@ -375,7 +379,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
       if (message !== this.error) { this.output.appendLine(message); this.error = message }
       await this.view?.webview.postMessage({ type: 'activity', snapshot: emptySnapshot(), demo: this.demo, preferences: preferences(), connection: message })
     } finally {
-      try { await this.updateArenaUsage(arenaActive) }
+      try { await this.updateArenaUsage(arenaActive, arenaContext) }
       finally { this.busy = false }
     }
   }
@@ -454,6 +458,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     if (homeChanged || !this.pinned) { this.tail = undefined; this.hookTail = undefined; this.followed = undefined }
     this.clearArenaUsage()
     this.claudeLimits.reset() // A new Claude home or a switched-off reader must not keep old limits.
+    if (homeChanged || resetProject) this.turns=new TurnWatch(id=>eventPath(home(),id))
     if (homeChanged) { this.pinned = undefined; this.savedRevision = '' }
     else if (this.followed) this.follow(this.followed)
     this.updateVisibility() // Reactions of the 3D island may have been switched on or off.
@@ -507,6 +512,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider('pixelPet.arena',spark),
     vscode.commands.registerCommand('pixelPet.hideSpark',()=>spark.hide()),
     vscode.commands.registerCommand('pixelPet.pinSpark',()=>spark.pin()),
+    vscode.commands.registerCommand('pixelPet.exportSparkCollection',()=>spark.collection('export')),
+    vscode.commands.registerCommand('pixelPet.restoreSparkCollection',()=>spark.collection('restore')),
     vscode.commands.registerCommand('pixelPet.importSparkModel', () => spark.chooseModel()),
     vscode.commands.registerCommand('pixelPet.importSparkCry', () => spark.chooseCry()),
     vscode.commands.registerCommand('pixelPet.previewSparkFeast', () => spark.previewFeast()),

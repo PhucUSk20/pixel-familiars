@@ -4,14 +4,17 @@ import {rigMotion,type Layer} from './rig-motion'
 import {originRig} from './origin-rig'
 import {floats as floating,serpentine,statureOf} from './stature'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {palmRig} from './palm-rig'
+import {HANDED} from './palm'
 import {serpentMotion} from './serpent-motion'
+import {rideable,seatOf} from './ride'
 import {hoennMotion} from './hoenn-motion'
 import {sinnohMotion} from './sinnoh-motion'
 import {AnimationMixer,Bone,Box3,Color,Group,LoadingManager,LoopOnce,Quaternion,Matrix3,Matrix4,Mesh as ObjectMesh,SkinnedMesh,Vector3,
   type AnimationAction,type AnimationClip,type Object3D,type MeshStandardMaterial,type BufferAttribute,type InterleavedBufferAttribute} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js'
-import {Mesh,Shader,type GL} from './gl'
+import {Mesh,Shader,type GL,type Vec3} from './gl'
 import type {Creature} from './world'
 import type {WorldModel} from './scene'
 import {DRIVES,HEAT,TONES,VEIL,heatOf,rolesOf,shows,type Role} from './overdrive'
@@ -111,15 +114,17 @@ async function paint(gl:GL,image:ImageBitmap){
   const texture=gl.createTexture()!,{width,height}=image
   const bind=()=>{gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texture)}
   const free=()=>{gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0)}
-  bind();gl.texStorage2D(gl.TEXTURE_2D,Math.floor(Math.log2(Math.max(width,height)))+1,gl.RGBA8,width,height);free()
-  const rows=Math.max(1,Math.min(height,Math.floor(STRIP*2048/width)))
-  for(let y=0;y<height;y+=rows){
-    const tall=Math.min(rows,height-y),strip=tall===height?image:await createImageBitmap(image,0,y,width,tall,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
-    bind();gl.texSubImage2D(gl.TEXTURE_2D,0,0,y,gl.RGBA,gl.UNSIGNED_BYTE,strip);free()
-    if(strip!==image){strip.close();await breathe()}
-  }
-  bind();gl.generateMipmap(gl.TEXTURE_2D);free()
-  return texture
+  try{
+    bind();gl.texStorage2D(gl.TEXTURE_2D,Math.floor(Math.log2(Math.max(width,height)))+1,gl.RGBA8,width,height);free()
+    const rows=Math.max(1,Math.min(height,Math.floor(STRIP*2048/width)))
+    for(let y=0;y<height;y+=rows){
+      const tall=Math.min(rows,height-y),strip=tall===height?image:await createImageBitmap(image,0,y,width,tall,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+      bind();gl.texSubImage2D(gl.TEXTURE_2D,0,0,y,gl.RGBA,gl.UNSIGNED_BYTE,strip);free()
+      if(strip!==image){strip.close();await breathe()}
+    }
+    bind();gl.generateMipmap(gl.TEXTURE_2D);free()
+    return texture
+  }catch(error){free();gl.deleteTexture(texture);throw error}
 }
 type State={power:number;time:number}
 function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture,role?:Role,box?:readonly [number,number]){
@@ -252,6 +257,21 @@ function shadersOf(gl:GL,lighting:string){
   if(!pair)shaders.set(gl,pair={lit:new Shader(gl,vertex,lighting+fragment,attributes),depth:new Shader(gl,vertex,cutout+'}',attributes)})
   return pair
 }
+const point=new Vector3()
+/** The point of the skin on which a rider sits: the highest one over the middle of the back. It then moves with its bone. */
+function saddleOf(slot:Slot,nodes:ObjectMesh[],group:Group,size:Vector3,low:number){
+  const {x=0,z,top=1}=seatOf(slot),all=nodes.reduce((n,m)=>n+m.geometry.attributes.position.count,0),step=Math.ceil(all/50000)
+  group.updateMatrixWorld(true)
+  let best:{node:ObjectMesh;i:number}|undefined
+  for(const room of [.035,.08,.2]){
+    let high=-1e9
+    for(const node of nodes)for(let i=0,n=node.geometry.attributes.position.count;i<n;i+=step){
+      node.getVertexPosition(i,point).applyMatrix4(node.matrixWorld)
+      if(Math.abs(point.x-x*size.x)<room*size.x&&Math.abs(point.z-z*size.z)<room*size.z&&point.y>high&&point.y<=low+top*size.y){high=point.y;best={node,i}}
+    }
+    if(best)return best
+  }
+}
 export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Promise<WorldModel>{
   const {json,data}=checkGLB(bytes),listed=trimClips(slot,json)
   const manager=new LoadingManager()
@@ -276,6 +296,7 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
     const turned=new Group()
     turned.add(...root.children);turned.rotation.y=Math.PI/2;root.add(turned)
   }
+  const palm=slot===HANDED?palmRig(root):undefined
   const mixer=new AnimationMixer(root),group=new Group()
   const clips=files.animations.filter(c=>c.duration>0)
   const total=listed??clips.length,{idle,...acts}=chooseClips(slot,clips)
@@ -387,6 +408,7 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
   }
   if(snake)anchor.position.set(0,0,0)
   group.add(anchor)
+  const saddle=!snake&&rideable(slot)?saddleOf(slot,nodes,group,size,flying?-size.y/2:0):undefined
   const parts:ReturnType<typeof part>[]=[]
   const drive=DRIVES[slot],roles=drive&&rolesOf(slot,nodes.map(n=>n.geometry.index?.count??n.geometry.attributes.position.count))
   const tone=drive&&new Float32Array(Object.values(TONES[drive]).flat()),state={power:0,time:0}
@@ -406,8 +428,10 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
     }
   }
   catch(e){dispose();throw e}
-  const images=new Set(nodes.map(n=>(n.material as MeshStandardMaterial).map?.image as ImageBitmap|undefined))
-  for(const image of images)image?.close?.()
+  finally{
+    const images=new Set(nodes.map(n=>(n.material as MeshStandardMaterial).map?.image as ImageBitmap|undefined))
+    for(const image of images)image?.close?.()
+  }
   return {
     lit,depth,dispose,triangles:count/3,clips:total,
     update(c:Creature,time:number,power=0){
@@ -450,18 +474,26 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
       }
       const s=scale*c.shown
       layer?.apply(m,scale)
+      palm?.(m,c.palm)
       beat?.apply(time,c.air,c.effort)
       const breath=.012*Math.sin(time*3)+(rig?0:.045*m.charge)
       group.scale.set(s,s*(1+(clip?0:breath)),s)
       group.position.set(...c.origin)
       if(beat)group.position.y+=beat.heave*.045*c.height
-      group.rotation.set((pose||rig&&!flying?0:.09*m.charge-.16*m.release)-c.look+tip*(m.air??0)*(.45+.55*m.pace),c.yaw,.053*m.pace*Math.sin(m.stride*5)+.12*m.bank,'YXZ')
+      group.rotation.set((pose||rig&&!flying?0:.09*m.charge-.16*m.release)-c.look+tip*(m.air??0)*(.45+.55*m.pace)+c.reel.lean[0],c.yaw,.053*m.pace*Math.sin(m.stride*5)+.12*m.bank+c.reel.lean[1],'YXZ')
+      // Its body rests in the air as it does in the story. Only the hand moves.
+      if(slot===HANDED){group.scale.setScalar(s);group.rotation.set(0,c.yaw,0)}
       if(snake&&c.serpent){
         // The spine carries position and heading itself.
         group.scale.setScalar(s);group.rotation.set(0,0,0)
         snake.pose(c,time,s)
       }
       group.updateMatrixWorld(true)
+    },
+    back(){
+      if(!saddle)return
+      const {x,y,z}=saddle.node.getVertexPosition(saddle.i,point).applyMatrix4(saddle.node.matrixWorld)
+      return [x,y+(seatOf(slot).y??0),z] as Vec3
     },
     draw(shadow){
       if(!shadow&&tone)lit.vec3s('tone',tone).float('volt',drive==='volt'?1:drive==='life'?-1:0)

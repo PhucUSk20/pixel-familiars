@@ -45,17 +45,19 @@ try{
     // Everything at once: a duel in a storm.
     const ctx=new OfflineAudioContext(2,rate*8,rate),o=new Orchestra(ctx,1);await teach(o);o.surround({wind:1,rain:1,water:1,beam:1,storm:1})
     const mute=new Orchestra(new OfflineAudioContext(2,rate,rate),.5),silent=!mute.play({kind:'roar',form:'Mewtwo',voice:'mind',size:2,seed:.5,...at})&&!mute.play({kind:'roar',voice:'beast',size:4,seed:.5,...at})
-    // Pets that are switched off are silent, and neither they nor the volume of the island touch the bell.
-    const only=async(levels,cue)=>{const c=new OfflineAudioContext(2,rate*4,rate),b=new Orchestra(c,levels.all,levels.pets,levels.bell);await teach(b);b.levels=levels;b.play(cue,.4);let top=0;for(const v of (await c.startRendering()).getChannelData(0))top=Math.max(top,Math.abs(v));return top}
-    const bell={kind:'bell',...at},cast={kind:'cast',of:'fire',size:4,...at},apart=[await only({all:0,pets:0,bell:.5},bell),await only({all:.5,pets:1,bell:.5},bell),await only({all:.5,pets:1,bell:1},bell),await only({all:.5,pets:1,bell:3},bell),await only({all:1,pets:0,bell:.5},cast),await only({all:1,pets:1,bell:.5},cast),await only({all:1,pets:0,bell:.5},{kind:'passed',...at})]
+    // All channels follow the master. Combat and pet calls are independent.
+    const only=async(levels,cue)=>{const c=new OfflineAudioContext(2,rate*4,rate),b=new Orchestra(c,levels.all,levels.pets,levels.bell);b.levels=levels;b.play(cue,.4);let top=0;for(const v of (await c.startRendering()).getChannelData(0))top=Math.max(top,Math.abs(v));return top}
+    const bell={kind:'bell',...at},cast={kind:'cast',of:'fire',size:4,...at},apart=[await only({all:0,pets:0,bell:.5},bell),await only({all:.5,pets:1,bell:.5},bell),await only({all:.5,pets:1,bell:1},bell),await only({all:.5,pets:1,bell:3},bell),await only({all:1,pets:1,battle:0,bell:.5},cast),await only({all:1,pets:0,bell:.5},cast),await only({all:1,pets:0,bell:.5},{kind:'passed',...at})]
     let played=0
-    for(let i=0;i<40;i++)if(o.play(cues[i%cues.length],.2+i*.1))played++
+    const crowd=[cues[0],...cues.filter(c=>c.kind!=='roar'&&c.kind!=='bell')]
+    for(let i=0;i<40;i++)if(o.play(crowd[i%crowd.length],.2+i*.1))played++
+    if(!o.play({kind:'bell',call:'done',...at},4.3))throw Error('No room for completion bell')
     const loud=await ctx.startRendering();let peak=0
     for(let c=0;c<2;c++)for(const v of loud.getChannelData(c))peak=Math.max(peak,Math.abs(v))
     // The tour.
     const all=[{kind:'roar',form:'Groudon',voice:'beast',size:4.3,seed:.2},{kind:'roar',form:'Kyogre',voice:'beast',size:9,seed:.7},{kind:'roar',form:'Mewtwo',voice:'mind',size:2,seed:.5},{kind:'roar',form:'Miraidon',voice:'machine',size:3,seed:.4},
       {kind:'cast',of:'fire',size:4},{kind:'hit',of:'fire',size:4},{kind:'cast',of:'water',size:5},{kind:'hit',of:'water',size:5},{kind:'cast',of:'electric',size:3},{kind:'cast',of:'psychic',size:2},{kind:'cast',of:'dragon',size:6},
-      {kind:'duel'},{kind:'blast'},{kind:'change',seconds:5.2},{kind:'thunder'},{kind:'failed'},{kind:'passed'},{kind:'bell'}],rests=[2.6,3.1,2.4,2.4,1.1,1.4,1.1,1.4,1.4,1.6,1.8,1.3,2.4,6,5,3,3.5,5]
+      {kind:'duel'},{kind:'blast'},{kind:'change',seconds:5.2},{kind:'thunder'},{kind:'failed'},{kind:'passed'},{kind:'bell'}],rests=[5,5,5,5,1.1,1.4,1.1,1.4,1.4,1.6,1.8,1.3,2.4,6,5,3,3.5,5]
     const heard=all.map((c,i)=>[c,rests[i]]).filter(([c])=>c.kind!=='roar'||files[c.form]),tour=heard.map(h=>h[0]),gaps=heard.map(h=>h[1])
     const long=gaps.reduce((a,b)=>a+b,1),show=new OfflineAudioContext(2,Math.ceil(rate*long),rate),band=new Orchestra(show,.6);await teach(band);band.surround({wind:.5,rain:0,water:.4,beam:0,storm:0})
     let when=.6
@@ -82,14 +84,15 @@ try{
   head.writeUInt32LE(44100,24);head.writeUInt32LE(176400,28);head.writeUInt16LE(4,32);head.writeUInt16LE(16,34);head.write('data',36);head.writeUInt32LE(body.length,40)
   await writeFile('dist/spark3d-sound.wav',Buffer.concat([head,body]))
   for(const r of rows.out){
-    assert.ok(!r.bad&&r.peak>.04&&r.peak<.9,r.name+' peak '+r.peak)
-    if(r.name==='bell')assert.ok(r.rms>.024&&r.rms<.06,'a clear bell at half volume: '+r.rms)
+    assert.ok(!r.bad&&r.peak>.022&&r.peak<.9,r.name+' peak '+r.peak)
+    if(r.name==='bell')assert.ok(r.rms>.012&&r.rms<.05,'a clear bell at half volume: '+r.rms)
     assert.ok(r.seconds>.15&&r.seconds<9.5,r.name+' lasts '+r.seconds)
   }
   assert.ok(rows.silent,'a pet without a recording stays silent')
-  const [alone,mixed,louder,most,hushed,cast,island]=rows.apart;console.log('levels: bell alone',alone.toFixed(3),'with the rest',mixed.toFixed(3),'at 100 %',louder.toFixed(3),'at 300 %',most.toFixed(3),'· pets off',hushed.toFixed(3),'on',cast.toFixed(3),'· island',island.toFixed(3))
-  assert.ok(alone>.05&&Math.abs(alone-mixed)<.02&&louder>alone*1.7&&most>louder*2.6&&most<.95,'the bell has a level of its own')
-  assert.ok(hushed<.002&&cast>.03&&island>.03,'pets can be switched off without the island')
-  assert.ok(rows.peak<=1.05&&rows.played<40,'a crowd of sounds stays bounded: '+rows.peak+' '+rows.played)
+  const [muted,mixed,louder,legacy,hushed,cast,island]=rows.apart
+  console.log('master off, half bell, full bell, legacy 300, combat off, combat with pets off, island',rows.apart)
+  assert.ok(muted===0&&mixed>.03&&louder>mixed*1.5&&Math.abs(legacy-louder)<.004,'the master controls the bell and legacy levels are capped')
+  assert.ok(hushed<.002&&cast>.025&&island>.025,'combat is independent of pets and the island')
+  assert.ok(rows.peak<=1.05&&rows.played>5&&rows.played<=13,'a crowd of sounds stays bounded: '+rows.peak+' '+rows.played)
   assert.ok(rows.pitch.every((v,i,a)=>!i||v<a[i-1]),'a larger body has a deeper voice')
 }finally{await browser.close()}

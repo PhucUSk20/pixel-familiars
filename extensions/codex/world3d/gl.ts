@@ -126,6 +126,19 @@ export function orthographic(toward:Vec3,target:Vec3,halfWidth:number,halfHeight
   ])
   return {matrix,right,up}
 }
+/** The same camera with a real lens: `lens` is half the width of the picture for each unit of distance. At the target the picture
+    is as wide as the orthographic one, so a very long lens shows the same as that. */
+export function perspective(toward:Vec3,target:Vec3,halfWidth:number,halfHeight:number,lens:number,range:number){
+  const {right,up}=orthographic(toward,target,1,1,1),l=Math.hypot(...toward),z=toward.map(v=>v/l) as Vec3,far=halfWidth/lens
+  const near=Math.max(.07,far-range),deep=far+range*1.45,a=(deep+near)/(deep-near),b=2*deep*near/(deep-near),tall=lens*halfHeight/halfWidth
+  const dot=(a:Vec3)=>a[0]*target[0]+a[1]*target[1]+a[2]*target[2],w=dot(z)+far
+  const matrix=new Float32Array([...[0,1,2].flatMap(i=>[right[i]/lens,up[i]/tall,-z[i]*a,-z[i]]),-dot(right)/lens,-dot(up)/tall,w*a-b,w])
+  return {matrix,right,up,near,deep}
+}
+/** How far a point lies ahead of the lens; 1 for the orthographic camera. */
+export const ahead=(m:Float32Array,p:Vec3)=>m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15]
 export function project(m:Float32Array,p:Vec3):[number,number]{
-  return [m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13]]
+  const w=ahead(m,p),x=m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],y=m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13]
+  // Behind the camera nothing is in the picture.
+  return w>.01?[x/w,y/w]:[x<0?-9:9,9]
 }

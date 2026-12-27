@@ -2,6 +2,36 @@
 
 `pixelPet.spark3d` (off by default; the **3D** button on the island and the checkbox in **Spark · Pets** change it) swaps the 2D island for a real-time 3D one. The code is in `extensions/codex/world3d` and builds to `dist/spark3d.js`. A pet appears only with its own model from your collection. The procedural bodies stand in only while the collection is empty. An optional bundle loads Three.js GLTFLoader and the Draco decoder only when a local GLB is present.
 
+## Graphics and resource use
+
+Choose **Graphics (3D)** in **Spark · Pets**, or set `pixelPet.spark3dGraphics`. Changes apply live. Rates are targets and depend on the GPU and display.
+
+| Mode | Frames per second | Rendering |
+| --- | --- | --- |
+| Eco | 12 | 768 px shadows, smaller frame buffer, fewer particles, no decorative drift or aura overlays |
+| Balanced | 24 | 1536 px shadows and a smaller pixel budget while coding |
+| High (default) | 30 | Original detail and 2048 px shadows |
+| Cinematic | Up to 60 | Full effects and up to two million art pixels on large panels |
+| Adaptive | 8–60 | 60 during interaction, 30 for viewing, 15 while editing, 12 during unattended AI work or builds and 8 under heavy load. |
+
+The meter shows Spark / computer for CPU and RAM. The yellow trace tracks Spark. Hover for details including estimates. FPS is measured / target over approximately one second. An em dash means there is no sample yet.
+
+Adaptive responds to edits in the active text editor for five seconds and island input for three seconds. It reads no source text. VS Code tasks in the build group and running AI commands reduce particles and shadows. At 85% system CPU, elevated macOS memory pressure or 94% used memory on other local hosts it caps rendering at 8 FPS for at least 6.5 seconds. Remote host pressure is ignored. Sustained slow frames also lower quality. At 15 FPS or below Adaptive skips shadow rendering and reuses the background meshes between updates. With spare capacity, detail returns one step every six seconds.
+
+Run `node tools/codex/spark3d-performance.mjs` after building to compare High and simulated typing in Adaptive in an isolated Chromium window. The renderer measurement is a percentage of the whole CPU. The graphics process is listed separately.
+
+A visible island in an unfocused editor window targets 5 FPS. Typing in that editor still counts as focused. A hidden page skips drawing and simulation. Map changes release unneeded models before loading new ones. The old particle buffers can be collected as soon as their world is gone.
+
+## My collection
+
+Open Spark once after upgrading so that local relics and camera settings reach the extension host. Choose **Export backup** in **Spark · Pets**, or run **Pixel Familiars: Export Spark Collection**. Keep dated copies of the resulting `.spark` file. It contains your imported GLBs and recordings, Spark settings, pet selection, skills, size, display rows, per-map views, relics and their discovery dates and locations. Older finds without a known date count towards progress. **Relic memories** shows discoveries made since this update.
+
+The backup is unencrypted. Keep it private. Bundled models and sounds come with the extension. Session logs, prompts, usage and credentials are outside the backup.
+
+To recover an older copy, use **Restore backup…** or **Pixel Familiars: Restore Spark Collection**. Choose a trusted backup, review the counts and use **Play** to hear the incoming cries before confirming. Closing the review cancels. Single-file cry import also uses this review. Restore replaces matching local files and the saved settings and progress. Files for other slots stay in place. Export your current collection first to preserve newer progress.
+
+The host checks the manifest and file hashes, fixed slot names, sizes, GLB structure and settings before replacing anything. The preview decodes recordings and rejects those over 12 seconds. A model can still fail to render on a particular GPU. Assets are staged individually. Errors while applying settings trigger rollback. The file format is versioned independently of the extension. Format 2 writes named slots. The format 1 reader accepts numeric slots and defaults missing memories and graphics settings. Unknown formats are rejected.
+
 ## Local models
 
 1. Run **Pixel Familiars: Import Spark 3D Model (GLB)** from the Command Palette.
@@ -27,8 +57,16 @@ Run `node tools/codex/spark3d-smoke.mjs` after building to generate an original 
 | `garden.ts` | Trees, gates, lanterns, bridges and houses of the valley |
 | `curtain.ts` | The loading screen |
 | `lore.ts`, `card.ts` | What is known about each pet, and the card that shows it |
+| `hero.ts`, `traveller.ts` | The traveller: how it walks, swims, climbs, flies and rides; how it looks |
+| `solids.ts` | What the traveller can stand on or bump into, taken from the drawn triangles |
+| `ride.ts` | Where a rider sits on each pet, and who carries nobody |
+| `altar.ts` | The rocky mountain with its stair, and the altar on top |
+| `prayer.ts`, `advents.ts` | The prayer at the altar, and the arrival of each legend after its own story |
+| `palm.ts`, `palm-rig.ts` | The hand of Eternamax Eternatus: how it aims, and the joints added to its model |
+| `thunderhead.ts` | Black clouds with red lightning |
+| `stroll.ts` | The camera in the eyes of the traveller or close behind, and the glide there and back |
 | `director.ts` | The camera of the slow tour, and its way home |
-| `bell.ts` | The temple tower of every map, its bell, and the light that runs over the island |
+| `bell.ts` | The holy bell above the altar of every map, and the light that runs over the island |
 | `listener.ts`, `sound.ts` | What can be heard in the world, and the synthesizer that plays it |
 | `grand.ts` | The Grand Arena, assembled from slices of the nine maps |
 | `gathering.ts` | Who comes to the arena and who leaves |
@@ -65,7 +103,7 @@ Run `node tools/codex/spark3d-smoke.mjs` after building to generate an original 
 | `effects.ts` | Runs the moves; bounded particles and moving light |
 | `world.ts` | Steering and `SocialWorld`; it draws nothing, so tests run it in Node |
 | `scene.ts` | Shadow, scene, water, glow and outline passes |
-| `index.ts` | Canvas, input, 30 fps loop and disposal |
+| `index.ts` | Canvas, input, frame pacing and disposal |
 
 ## Loading and fallback
 
@@ -103,7 +141,7 @@ The scenery is original and procedural. It follows the setting of each story and
 
 Choose **Arena** in the menu. The map is 88 units across. `SECTORS` in `grand.ts` cuts one 40° slice from each map: `Place.graft` copies its scenery and the terrain uses the same height, water and colour functions, moved by one shift, so moats and cliffs still fit their landmarks. A few landmarks have a place of their own. The middle is a level battleground with one emblem for each region. Kyogre has a bay. Snow, leaves, petals, embers and mist fall only over their own slice.
 
-Three pets open the arena and up to eight share it. `Gathering` draws the next guest from a shuffled bag of everybody in the collection, so all of them have a turn; one time in three it prefers a companion or rival of a pet that is present. A guest stays about 45 to 100 seconds. Flyers come through a gate in the sky, swimmers rise from the deep, and walkers step out of a column of light. The page loads the model of the next guest in the background and releases the models of those who left, so memory stays bounded. The pet in the close-up is never sent home.
+Three pets open the arena and up to eight visitors share it. Those who live there and those who came for a prayer have no limit; visitors only fill up the rest. `Gathering` draws the next guest from a shuffled bag of everybody in the collection, so all of them have a turn; one time in three it prefers a companion or rival of a pet that is present. A guest stays about 45 to 100 seconds. Flyers come through a gate in the sky, swimmers rise from the deep, and walkers step out of a column of light. The page loads the model of the next guest in the background and releases the models of those who left, so memory stays bounded. The pet in the close-up is never sent home.
 
 About every 20 seconds two pets settle things beam against beam. **Duel** or D calls one now. Both use a beam they know (`BEAMS`); Zekrom and Mega Mewtwo X, who know none, send lightning or aura as a stream. The meeting point is pushed to and fro for three to five seconds. Up to two friends join each side. The losing side is thrown back and the winner roars; sometimes both are thrown back. Rivals of the stories meet more often (`RIVALS`). Duels, transformations, arrivals and farewells never overlap.
 
@@ -123,7 +161,7 @@ Positions, poses and heights follow springs or limited rates. A pet picks the sp
 | `air` | Flies anywhere over the map, above trees and around towers |
 | `hover` | Floats close to the ground |
 | `sea` | Swims at the surface (Kyogre, Primal Kyogre) |
-| `both` | Walks, takes off and lands. Reshiram, Zekrom and Giratina are in the air most of the time (`soars`). Kyurem walks, as in its film; White and Black Kyurem, Dialga, Palkia, Arceus, Mewtwo, Koraidon and Miraidon rise now and then |
+| `both` | Walks, takes off and lands as it likes (`moodOf`). Those with wings are in the air most of the time. Those that fly without any, such as Arceus, Dialga, Palkia and Mewtwo, spend about as long on their feet. Kyurem walks, as in its film; White and Black Kyurem, Solgaleo, Koraidon and Miraidon rise now and then |
 | `sky` | Stays high above the map (Eternamax Eternatus) |
 
 `trails.ts` lays a net of standing points over each map, one per body size, and finds a way through it. A pet walks up a step that it can climb and leaps where a terrace is higher. Lava, buildings and the void stay out of bounds. The net is filled a few points per frame, so a new map does not stop the picture.
@@ -142,6 +180,8 @@ An aura lifts each pet off the land (`AURAS` in `aura.ts`). Every one of the 55 
 
 Every form has a light, a trace on the ground and motes of its own (`NATURES` in `presence.ts`), after its story. Flowers open where Xerneas stands and wither around Yveltal. Frost follows Kyurem, embers follow Heatran, the seventeen plates circle Arceus, clock hands turn under Dialga and bubbles of space float by Palkia. On water the prints stay away and only light and motes remain.
 
+Beside that, 44 forms have one great scene on the scale of the sky (`spectacle.ts`): storm clouds in the colours of Zekrom, Mewtwo or Yveltal (`thunderhead.ts`), a gale of snow for Kyurem, cracks of fire for Groudon, the clock of Dialga, a wound in space for Palkia and Giratina. It comes and goes slowly, at most three at a time (`TURNS`), and opens at once when a legend fights. Clouds stay thin in front of the body.
+
 ## Haunts
 
 `survey` lists the places of a map where something can be done: hearths, banks, waterfalls, rice fields, flower beds, trees, shrines, crystals, a frozen pond, lava and ruins. A map names some itself (`Place.haunt`, `NAMED`); the others are found by looking around, the same every time.
@@ -151,6 +191,8 @@ Every form has a light, a trace on the ground and motes of its own (`NATURES` in
 ## In the picture
 
 `Company` keeps the pets where the viewer looks. The scene passes on what it shows as `World.frame`; in a close-up it is not set, and while one pet is watched only spirits and boats follow it. Pets choose haunts, goals and new arrivals inside that frame. When the camera moves on, those left behind follow once it has been still for half a second: out of sight they are put just beyond the edge of the picture and walk or fly in from there, and nobody fights on the way. If the picture is empty, or no way leads in, one steps out of light at once. A close view cannot hold eight giants at their true size, so `wanted` admits as many as fit, and always at least two.
+
+**F** or the button with four arrows (`World.roam`, saved as `pixelPet.spark3dRoam`) turns this off: there is no frame any more, so pets choose among all places of the map and stay behind when the camera moves on. In walk mode this is always so, and the choice from before returns afterwards. A pet called by a prayer stays until you choose another map or close the island; a visitor called by a finished task makes room for another one after 45 to 100 seconds. Residents always stay.
 
 Spirits do not follow the camera. `Wilds.explore` gives every map a fixed list of homes, each as far as possible from all before it, isles included. Who lives at a home depends only on the map, so they are at the same places every time it opens. A troop stays within reach of its home except for a visit to the other side of a bridge or a ferry, and returns there when it gets stuck. **Spirits (3D)** (`pixelPet.spark3dSpirits`, 0–200 %) uses more or fewer homes of that list and leaves everybody else in place; **Spirit size (3D)** (`pixelPet.spark3dSpiritSize`, 60–200 %) scales their bodies. **Spirit style (3D)** (`pixelPet.spark3dSpiritStyle`) gives all of them one look, or a different one to each troop (`mixed`). All three are in **Spark · Pets** and work at once.
 
@@ -182,6 +224,12 @@ None of them can be hit, and pets do not run into them.
 
 `Ground` keeps a picture of the map from above with 256 × 256 cells: where snow is trodden down, where water freezes, where snow stays and where leaves lie. Pets leave tracks and break the ice, fires and scorched ground melt it, and new snow fills the tracks. Near falling water, whirlpools and lava nothing freezes. Frogs sleep in winter, butterflies stay away, and koi swim dimly below the ice. The drought of Groudon thins the snow of the whole map a little and melts it around itself.
 
+### Small changes on the island
+
+At dusk look for fireflies along the water. Butterflies stay by flower beds and take shelter in heavy rain. Koi swim and dive in the shallows. In Lantern Valley leaves drift along seven stretches of the stream and smoke curls above the houses. Walking on settled snow leaves alternating tracks which fill in over time. After a shower the temple bell roof drips for up to 16 seconds. A daylight rainbow fades over about half a minute. Loading a dry map does not trigger either effect.
+
+The frame budget samples rendering cost and throughput every two seconds. Small details thin out under load, even on a fixed graphics preset. They return gradually after sustained headroom. Eco, reduced motion and background views use the smallest density. Session indicators stay visible.
+
 ## Reactions to the work
 
 With **React to my work (3D)** (`pixelPet.spark3dReactions`, on by default) the island follows the project:
@@ -192,26 +240,51 @@ With **React to my work (3D)** (`pixelPet.spark3dReactions`, on by default) the 
 | Checks are running | A blue seal turns on the ground |
 | Everything that ran has passed | A pillar of light; every pet that is free roars once |
 | You send a prompt to Codex or Claude | The temple bell answers with one soft stroke and blue light |
-| Codex or Claude has finished a task | The temple bell rings in gold |
+| Codex or Claude has finished a task | The circles above the altar call a legend, and the wave of its arrival rings the temple bell in gold |
 | A check failed | Clouds cover the sky until the checks pass, at most ten minutes |
 
-Without it only the bell is left, which always rings.
+The island can still show a pulse at the temple when reactions are off. The mixer controls whether you hear it.
 
 `ProjectMonitor` sees VS Code build and test tasks and the checks that Codex or Claude run (`checks.ts` lists the commands). A command with a pipe or `;`, or one that Claude runs in the background, does not prove its result and is ignored. `work-mood.ts` turns this into a few flags and three counters, and only those reach the page: no names, commands or output. Nothing is watched while Spark is hidden, and Spark never starts a task.
 
-### The temple bell
+### AI Sessions
 
-Every map has a tower with a bell under its roof; in the valley it stands on the hill behind the great hall, elsewhere `site` finds a free spot near the middle that hides no landmark. When a turn of Codex or Claude ends, the bell sounds once, softly. A ring of gold runs over land, water and houses to the far shore. The spirits bow and then let their lanterns go. Another task that ends meanwhile adds one more stroke. A tap on the bell rings it as well.
+Expand **✦ AI Sessions** on the 3D island to see recent activity for this trusted workspace. **React to my work (3D)** controls both this list and its lantern carriers. The panel folds on narrow screens and disappears when there is no evidence to show. A gold diamond counts requests that need your attention in the original assistant.
+
+| Signal | Guide |
+| --- | --- |
+| Working | Walking with a green lantern |
+| Testing | Blue rings around the guide during a recognised test command |
+| Needs approval | Waiting by the temple with a gold light |
+| Completed | One lantern rises for a newly observed completion |
+| Failed | Soft orange light after a reported error or failed test |
+| Idle | Seated near the water when the map has a shore |
+
+Spark samples the 12 most recently modified Claude Code and Codex logs discovered in the workspace, including terminal sessions. Numbers are local labels. Entries expire after five minutes without a recognised event. This is recent activity, not a count of running processes. A quiet log is never enough to infer idle or approval. Some versions omit permission events, especially Claude transcripts. Codex can also report them through existing Direct hooks. Spark installs no new hooks and cannot approve or reject anything. The panel receives the provider, number, state, a completion counter, an opaque local key, timing and recognised model and effort metadata. Opening it does not replay old completions.
+
+After building, run `node tools/codex/spark3d-sessions.mjs` to check the real webview with **Demo** data.
+
+Select **Set name** or click an existing nickname to edit it. Enter saves, Escape cancels, and clearing the name restores the default. Select the star to pin a row above other recent sessions. The last 100 nickname and pin preferences stay in this webview’s local storage. They are associated with the session, even when its display number changes. A pin does not keep an inactive session alive.
+
+Working and testing clocks show time since the start of the current turn. Approval and idle clocks show time in that state. A completion or failure freezes the turn duration. The model and reasoning effort come from structured session events. Missing details stay blank or show a dash, including when the turn started outside the recent log window (up to 4 MiB on opening). Spark does not generate task names from chat text.
+
+### The altar, the circles and the bell
+
+Every map has a rocky mountain with an altar on top. A stair winds up around the rock, and broken pieces of an older temple float around it (`debris.ts`). In the valley the mountain stands on the hill behind the great hall, elsewhere `site` finds a free spot near the middle that hides no landmark; `raise` clears trees and stones from the way up. Two troops of spirits live at its foot, climb, kneel and come down again (`pilgrims.ts`). `divine.ts` adds the light: shafts of sun or moon that wander over the land with feathers in them, a halo and clouds.
+
+A seal sleeps on the altar. When a turn of Codex or Claude ends, or when somebody prays, the circles of magic open (`magic.ts`, `CARD.circle`): nine lie one above the other up into the sky, three around the mountain, eight stand around the altar, and small ones come and go everywhere between them. They take the colours of the legend that is called. It is born in the middle of them in the way of its story (`advents.ts`), hangs there for a moment and comes down in one long arc. The wave of its birth runs over the whole island and strikes the bell, which hangs in a gate on a floating rock beside the altar. A finished task calls a visitor. On a map where everybody is present, one of them leaves and comes again.
+
+The bell sounds once for each task. A ring of gold runs over land, water and houses to the far shore; the spirits bow and then let their lanterns go. When no legend is ready within nine seconds, for example because its model still loads, the circles break without one, so the news is never late. A tap on the bell rings it as well.
 
 When you send a prompt, the bell answers with one stroke, too: its light is blue and a little fainter, and the spirits listen but keep their lanterns for the end of the task.
 
 `turns.ts` reads what is added to the session logs of this workspace every two seconds, for up to twelve sessions at once and also for those in a terminal, not only for the one the pet follows. It looks only at the kind of each record: what a person sent, not results of tools, notes of the program or tasks of subagents. No text is kept. A turn that was interrupted, failed or belongs to a subagent does not count, nor does one that ended more than 90 seconds ago. Nothing is read while Spark is hidden, so the bell rings only while the island can be seen.
 
-The bell cannot be switched off. **Temple bell** in **Spark · Pets** (`pixelPet.spark3dBellVolume`, 10 to 300, 50 by default) sets how loud it is, apart from all other sound and past the limiter, so 300 is really three times 100, and rings it once at the new level. It needs one click on the island first, because browsers keep a page silent until then, and Spark has to be visible.
+**Bell** in **Spark · Pets → Sound · 3D** chooses All events, AI completion only, or Off. The blue prompt stroke is softer than the golden completion stroke. Completion only excludes prompts, prayers, manual taps, celebrations and discoveries. Changing a slider never triggers a bell. Silent preserves the visual cues.
 
 ## Choosing pets
 
-The house beside a pet in **Spark · Pets**, or **Keep here** on its card, makes it a resident (`pixelPet.residentPets`, up to six). Residents arrive before any visitor in the valley and the arena, never travel home, and do not merge into another pet by themselves or on request. Their own changes of form go on.
+The house beside a pet in **Spark · Pets**, or **Keep here** on its card, makes it a resident (`pixelPet.residentPets`). There is no limit, and **Keep all** settles everybody who is shown. Residents arrive before any visitor in the valley and the arena, never travel home, and do not merge into another pet by themselves or on request. Their own changes of form go on.
 
 The picker in **Spark · Pets** (`pixelPet.hiddenPets`) applies to both islands. `catalogId` in `lore.ts` maps the pets of the 3D maps to its entries; both Mewtwo and both Calyrex riders share one. In the valley and the arena a pet that is switched off walks away when it is free, and the others stay. A generation opens anew without it. A map without pets leaves the menu; the valley and the arena need at least three.
 
@@ -242,26 +315,43 @@ It starts from rest where the camera is and joins its path over some seconds. **
 
 ## Sound
 
-**Sound (3D)** in **Spark · Pets**, **M** or the speaker button (`pixelPet.spark3dSound`, off by default; `pixelPet.spark3dVolume`) turns on everything but the bell: roars, moves, hits, steps, transformations, duels, thunder, wind, rain and water. `Listener` names each event once and says where on screen it happens; `Orchestra` plays procedural effects, a bell and a looped brook. Cries of the pets are not part of Spark. Choose your own recording for a pet or form with **Pixel Familiars: Import Spark 3D Cry**; the copy stays in the storage folder of the extension, beside your models, and is never packaged. A pet without a recording keeps silent, because nothing is made up for it. The two bundled assets in `world3d/audio` are mono PCM16 WAVs. Playback needs no network connection. At most 14 sounds play at once, behind a limiter.
+Open **Spark · Pets → Sound · 3D**. Choose a listening mode, then click the island if your browser needs a gesture to start playback. Press **M** or the speaker button to silence the entire mix, including the bell. Press it again to restore the last listening mode and your levels. The island pauses audio when hidden. The sound switch starts off.
 
-**Pet sounds (3D)** (`pixelPet.spark3dPetSound`, on by default; `pixelPet.spark3dPetVolume`) switches the cries, steps and moves of the pets and sets their level. Without them wind, rain, water and thunder are still heard.
+| Mode | What you hear |
+| --- | --- |
+| Living World | Weather, wildlife, pets, combat and project events |
+| Zen | A stream and light wind, with calls spaced at least 22 seconds apart |
+| Deep Focus | Gentle surroundings and the completion bell if enabled |
+| Rainy Day | Persistent rain and water with occasional distant thunder |
+| Night | Insects, wind, quiet calls and a faint temple bell |
+| Silent | Nothing, even when a task ends |
 
-Browsers allow sound only after a click or a key, so after opening Spark it starts with the first one on the island. It pauses while Spark is hidden. `node tools/codex/spark3d-sound.mjs` measures every sound offline and writes `dist/spark3d-sound.wav` to listen to.
+**Master** controls everything. Adjust Brook & sea, Wind & leaves, Rain & storm, Wildlife, Pets, Combat and Temple bell independently. Wildlife includes birds, insects and wind chimes. Turn off Combat for peaceful listening in Living World. The other listening modes already suppress combat. These are audio settings only, so Rainy Day does not change the sky. Each mode scales the saved levels. Older bell settings above 100% are capped at playback and the mixer adjusts the bell for quiet pet levels.
+
+Walking and riding use the traveller's position and heading. Streams, waterfalls and woodland sounds move across the stereo field. Shrines have occasional wind chimes. Coastal maps add surf near the sea. Snow dampens the landscape. Overhead solid surfaces give short reflections and the mouths of the caves in Kanto and Johto give longer reflections. These locations use the existing scenery without adding rooms or walkable cave interiors.
+
+Audio runs locally via Web Audio. The bundled recordings are the bell and brook. Use **Pixel Familiars: Import Spark 3D Cry** to choose local pet voices. Missing recordings stay silent. All channels share a compressor and soft peak limit. A reserved notification slot keeps combat from blocking a bell.
+
+Run `node tools/codex/spark3d-mixer.mjs` after the build for the panel checks and offline listening examples under `dist/Spark-Audio`. Pass a single local cry file as the optional argument to include it in the examples. `node tools/codex/spark3d-sound.mjs` checks individual sounds, optionally with a folder of imported cries.
 
 ## Camera
 
 The camera has a block of buttons of its own. The camera button or **K** folds and unfolds it, and the page remembers which. It holds turn, forward and back, zoom, tilt, slow turn, tour, watch and home. Turn, travel, zoom and tilt go on while you hold the button. **T** hides the other tools and leaves this block alone.
 
-The pets come to the camera instead; see [In the picture](#in-the-picture). The camera stands still, as in 2D: the map fills the height of the panel, and neither pets nor duels move it. Only you do, unless you start the tour.
+The pets come to the camera instead, unless you let them roam the whole map; see [In the picture](#in-the-picture). The camera stands still, as in 2D: the map fills the height of the panel, and neither pets nor duels move it. Only you do, unless you start the tour.
 
 | Input | Effect |
 | --- | --- |
 | Drag, arrow keys | Turn and tilt |
-| Two fingers in one direction, Shift-drag, middle-drag, Shift and arrow keys | Move the camera in that direction |
+| Two-finger trackpad swipe | Swipe down to move the view up, up to move it down. Horizontal swipes move the view in the same direction. |
+| Two-finger touchscreen drag, Shift-drag, middle-drag, Shift and arrow keys | Move the camera in that direction |
 | Pinch, Ctrl or Cmd and wheel, mouse wheel, **+** and **-** | Fingers together zoom out, apart zoom in, towards the pointer |
 | Hold **W** / **S** or **▲** / **▼**; Option (Alt) and two fingers up or down | Travel forward or back |
+| Hold **A** / **D** | Move the view to the left or to the right; around the pet in a close-up or while watching |
+| **X** or **Duel** | Start a duel |
 | **R** or **⟳** | Turn slowly around the spot in the middle, or stop |
 | **V** or the eye button | Watch one pet, or stop |
+| **F** or the four arrows | Let the pets roam the whole map, or call them back into the picture (`pixelPet.spark3dRoam`, off by default) |
 | **T** or the button in the top right corner | Show or hide the map picker and all other buttons. They start hidden, and the choice is remembered. Every key works either way |
 | **C** or the camera button | Tour the island slowly, or stop |
 | **0**, Escape, Home | Back to the opening view |
@@ -274,6 +364,34 @@ Travelling forward first brings the middle of the picture closer, then carries t
 **V** or the eye button lets the camera float along with one pet, as in an aquarium. The bar at the bottom names it: **‹** and **›** (or **B** and **N**) go to the previous and next pet, and a tap on any other pet goes over to that one. Drag to look around it and zoom as usual. When a tree or a building covers the pet for a while, the camera floats slowly round to an open side, unless you turned it yourself in the last ten seconds. When the pet leaves the island or is absorbed, the camera drifts on to another one. **V**, Escape or **×** glides back to the view from before; moving the camera away with two fingers ends it and leaves the picture where it is.
 
 Each map remembers its own view in the storage of the page (`spark-3d-views`).
+
+### Walking on the island
+
+A small traveller stands on every map. The walking button, **P**, or a click on the traveller brings the camera down into its eyes; **Esc** or **P** flies back to the view from before.
+
+| Input | On foot |
+| --- | --- |
+| **W A S D**, **↑ ↓** | Walk; with **Shift** run |
+| **← →**, drag, two fingers | Look around |
+| **Space** | Jump; hold it to rise under the paper umbrella, let go to float down |
+| **R** or a click on a pet nearby | Ride it, or get off |
+| **G** at the altar | Pray |
+| **F**, pinch, wheel | Through its own eyes, or from behind and how far |
+| **E**, **Enter** | Call to the closest pet within 22 m, which turns and answers |
+
+The camera buttons work as well: forward and back walk, turn and tilt look. The bar at the bottom names the closest pet, its distance and its direction. The traveller is 1.6 m tall on the scale of the pets, so a giant looks like one.
+
+`Hero` climbs ledges up to 3.4 units by itself, swims, slides past trunks and walls, and is pushed aside gently by pets. `Solids` is built from the triangles that are drawn, so bridges, beams of gates, roofs and stairs carry it, and it can walk through a gate. Where nothing leaves a way out it is lifted on top after a moment. Over the void and over lava the air carries it and blows it home, so it cannot fall off the map.
+
+**Riding.** **R**, or **Ride** in the bar at the bottom, takes the traveller up on a pet that is a few steps away. The pet goes where you look: **W** forward, **Shift** faster, **Space** up and **Q** down for those that fly, a leap for those on land. Kyogre stays in the water. **E** lets it roar. It neither fights nor leaves meanwhile. Mewtwo, Deoxys, Hoopa, Necrozma in its own form, Terapagos, Eternamax and both Calyrex riders carry nobody. `node tools/codex/spark3d-ride.mjs <models dir> <output.png> [pets]` draws riders in their seats.
+
+**Praying.** Climb the stair and press **G** before the altar. The traveller kneels, the circles open, and a legend that is away comes through them. It stays for good. Pray again as soon as it is there, as often as you like; a prayer that is said earlier follows by itself. When everybody is there already, one of them leaves and comes again. `node tools/codex/spark3d-stage.mjs` draws arrivals, the circles, relics, moves and the altar as contact sheets.
+
+**Relics.** Every legend has left something on the island (`relics.ts`): the Rusted Sword of Zacian in its stone, the Azure Flute of Arceus, the Light Stone, a broken capsule. All 34 lie in the valley and in the arena, and each generation has those of its own pets. Walk up to one and press **G**, or click it from above, to wake it: the circle of its legend opens around it, and its legend answers with a roar, or comes through the circles above the altar when it is away. The page remembers which ones you have found. The star button, or **L**, sets a light over the next one that is missing. Whoever finds the last one lights all of them.
+
+While somebody walks, the pets no longer keep to the picture (`World.roam`): one after the other they step into light and appear somewhere on the map, far from each other, and then prefer distant places. When fewer than two are within 24 units of the traveller, the next one appears nearby, so nobody walks for long without meeting anyone. Back above the map they gather in the picture again.
+
+The camera over the map is orthographic; the traveller sees through a lens (`perspective`). `Shot.lens` joins the two: a very long lens shows the same as the still camera, so the glide only shortens it. Outlines, sky, rain and light columns have their own rules through a lens. `node tools/codex/spark3d-walk.mjs [models dir] [party] [season]` walks through the built page and takes pictures in `dist/`.
 
 ## Who lives where
 
@@ -316,6 +434,8 @@ The parts are found by their number of corners, because the files do not name th
 
 ## Moves
 
+A pet that is hit shows it (`reel.ts`): it is bent away from the blow, swings back on its feet and comes to rest, the air cracks like glass where it was struck, light in the colour of the move runs over the body, and dust is thrown up behind it. `Vfx.wound` draws space that breaks: cracks, then a gash with another sky behind it, then splinters. Spacial Rend, the scenes of Palkia and Giratina, and every transformation use it.
+
 A pet first turns until it faces its target, keeps facing it while the move lasts, and the target looks back. It picks only a target in its line of sight that nobody else is busy with, and only a move that can reach it: blades of rock do not chase a pet high in the air. A target may step aside. The move then flies on past it, strikes the ground behind, and leaves the target alone. `world3d-calm.test.ts` fails when a move starts off its line or a dodged one hurts.
 
 Moves touch the island. Fire scorches, ice freezes ground and water, blows crack the earth and throw stones, beams draw dust or spray along their way, wind bends grass, and some moves let plants bloom or wither. The marks (`Scars`, at most six) fade after a while and answer each other: water puts out embers, fire melts frost, lightning runs through wet ground, and Roar of Time turns them back.
@@ -323,6 +443,8 @@ Moves touch the island. Fire scorches, ice freezes ground and water, blows crack
 Each form knows the same moves as in 2D ([list](SPARK-SKILLS.md)); a test compares the two. The first move is the signature and comes up most often. A move is a function of its progress, so it looks the same at any frame rate: `fly` draws it on the way and `hit` after it lands. `touch` moves the user: it rushes, leaps, dives, vanishes and comes back behind the target, or steps back to make room for a beam. The camera comes closer for signature moves and transformations unless you have zoomed.
 
 `node tools/codex/spark3d-show.mjs <models folder> <output.jpg> moves|forms <page> <pet id|all>` draws film strips of moves or transformations.
+
+Eternamax Eternatus does not move its body in a fight, as in the story. It stays level in black clouds with red lightning, and only the hand with five fingers turns to the target, closes around the light in its palm and opens to fire.
 
 ## Pet geometry
 
@@ -339,6 +461,8 @@ The renderer builds closed cross sections and smooths shared normals on curved p
 Run `node tools/codex/spark3d-review.mjs groudon.jpg kyogre.jpg --video` with two local reference images to capture the comparison and a scripted motion study. Neither the reference images nor the study are packaged.
 
 ## Check it
+
+After building, run `npm run test:spark` for offline audio, the Chromium island, repeated map swaps, collection settings and audio preview. CI runs these checks with Playwright Chromium. For a longer run, use `node tools/codex/spark3d-memory.mjs 60`. Each cycle loads the fixture twice on different maps, checks the live WebGL object counts and samples collected JS heap plus backing storage. The final sample must be within 12 MiB of the second cycle. This checks retained memory, not peak GPU bytes.
 
 Run `node tools/codex/spark3d-poses.mjs <models folder> <output.png> [slot numbers] [yaw]` to draw imported pets in seven fixed poses. It only reads the GLB files.
 

@@ -36,8 +36,8 @@ const rays=(tone:Tone,n=11,long=.75,turn=.05,wide=.16):Scene=>c=>{
 /** A picture in the air behind it, and a ring that turns the other way. */
 const sign=(style:number,tone:Vec3,ring:Vec3=tone,size=1.45,turn=.08):Scene=>c=>{
   const at=c.frame(0,0,.95),open=.92+.08*sin(c.t*.6)
-  c.v.card(at,c.b*size*open,tone,.62*c.k,style,{spin:style===CARD.clock?0:c.t*turn,t:style===CARD.clock?.12:1,seed:c.seed})
-  c.v.card(at,c.b*size*1.2*(2-open),ring,.42*c.k,CARD.ring)
+  c.v.card(at,c.b*size*open,tone,.62*c.k,style,{spin:style===CARD.clock?0:c.t*turn,t:style===CARD.clock?.12:1,seed:c.seed,floor:[c.foot[1],.6*c.b]})
+  c.v.card(at,c.b*size*1.2*(2-open),ring,.42*c.k,CARD.ring,{floor:[c.foot[1],.6*c.b]})
 }
 /** Lights that fly around it and draw their way through the air. */
 const comets=(tone:Tone,n=3,pace=.55,tilt=.34,long=9,wide=.05):Scene=>c=>{
@@ -117,6 +117,10 @@ const bow=(size=1.35):Scene=>c=>{for(let i=0;i<7;i++)c.v.card(c.frame(0,0,.9),c.
 const pillar=(tone:Vec3,wide=.75):Scene=>c=>{c.v.pipe(c.foot,add(c.foot,[0,c.b*3.4,0]),c.b*wide,tone,.34*(.8+.2*sin(c.t*.6))*c.k,PIPE.column);for(let i=0;i<7;i++){const u=fract(c.t*.1+i/7);c.v.card(c.round(i*2.4,.8,2.4*u-.9),.08+.04*c.b,mix(tone,WHITE,.4),.85*sin(u*PI)*c.k,CARD.glow)}}
 /** Windows to somewhere else. */
 const windows=(tone:Vec3,style:number,n=3,size=.42):Scene=>c=>{for(let i=0;i<n;i++){const u=fract(c.t*.06+i/n),p=c.frame(i*PI*2/n+.6+c.t*.03,1.3,.7);c.v.card(p,c.b*size*sin(u*PI)**.5,tone,.8*sin(u*PI)*c.k,style,{spin:.4+i,seed:i+c.seed})}}
+/** Space tears beside it: the air cracks like glass, a gash opens on another sky, and all of it closes again. */
+const wounds=(tone:Tone,n=3,size=.7):Scene=>c=>{
+  for(let i=0;i<n;i++){const v=c.t*.055+i/n,u=fract(v),turn=v-u;c.v.wound(c.frame(i*PI*2/n+.6+turn*.9,1.3,.7),c.b*size,dye(tone,i),ramp(u,0,.34)*(1-ramp(u,.72,1)),{spin:.5+i*1.1+turn*.7,seed:i*3+turn%40+c.seed,alpha:c.k,floor:[c.foot[1],.5*c.b]})}
+}
 /** The two strands of a gene, upright behind it. */
 const helix=(a:Vec3,b:Vec3,pace=.5):Scene=>c=>{for(let i=0;i<10;i++){const h=i/9*2.5-1.05,q=i*.6+c.t*pace,p=c.round(q,1.12,h),o=c.round(q+PI,1.12,h),k=sin((i+.7)/10.4*PI)*c.k;c.v.card(p,.08+.04*c.b,a,.85*k,CARD.glow);c.v.card(o,.08+.04*c.b,b,.85*k,CARD.glow);if(i%2)c.v.pipe(p,o,.008+.004*c.b,mix(a,b,.5),.22*k,PIPE.beam)}}
 /** Several scenes at the same time. */
@@ -134,11 +138,11 @@ export const AURAS:Record<Slot,Aura>={
   'Dialga':{tone:[.45,.78,1],scenes:[sign(CARD.clock,[.55,.85,1],steel),stars([.7,.9,1],9,[.45,.75,1]),shells([.4,.75,1],2,.08),swirl(CARD.star,[.6,.88,1],12,.12,.06,true)]},
   'Dialga Origin':{tone:[.5,.8,1],scenes:[both(sign(CARD.clock,[.55,.85,1],gold,1.6),shards([.5,.85,1],6,.6,.22)),stars([.8,.92,1],11,gold),shells([.45,.8,1],3,.08),rays([.5,.82,1],12,.9,-.05)]},
   // Space: windows, pearls on their way, a world that breathes.
-  'Palkia':{tone:[1,.62,.9],scenes:[windows(rose,CARD.rift),comets(rose,3,.42,.4),shells(rose,3,.09),sign(CARD.portal,[.9,.55,.95],rose,1.3,.05)]},
-  'Palkia Origin':{tone:[1,.62,.92],scenes:[both(sign(CARD.portal,[.9,.5,.95],rose,1.5,.05),windows(rose,CARD.rift,2)),comets(rose,4,.42,.45),shells(rose,3,.09),veils([rose,violet],1.6)]},
+  'Palkia':{tone:[1,.62,.9],scenes:[wounds(rose),comets(rose,3,.42,.4),shells(rose,3,.09),sign(CARD.portal,[.9,.55,.95],rose,1.3,.05)]},
+  'Palkia Origin':{tone:[1,.62,.92],scenes:[both(sign(CARD.portal,[.9,.5,.95],rose,1.5,.05),wounds(rose,2)),comets(rose,4,.42,.45),shells(rose,3,.09),veils([rose,violet],1.6)]},
   // The world behind the mirror: shadow with a red eye in it.
-  'Giratina':{tone:[.78,.32,.5],scenes:[arms([.4,.12,.36],PIPE.dark,7),both(shells([.5,.16,.4],2,.07,BALL.dome,true),shards([.38,.3,.44],7,.05,.24,-.07)),windows([.8,.2,.4],CARD.rift,2,.5),comets([.85,.25,.4],3,.3,.6)]},
-  'Giratina Origin':{tone:[.85,.3,.45],scenes:[wings([.5,.12,.34],[1,.3,.35],3,1.3),windows([.85,.2,.4],CARD.rift,3,.45),shards([.38,.28,.42],9,.05,.26,-.07),arms([.42,.1,.34],PIPE.dark,7)]},
+  'Giratina':{tone:[.78,.32,.5],scenes:[arms([.4,.12,.36],PIPE.dark,7),both(shells([.5,.16,.4],2,.07,BALL.dome,true),shards([.38,.3,.44],7,.05,.24,-.07)),wounds([.85,.2,.42],2,.6),comets([.85,.25,.4],3,.3,.6)]},
+  'Giratina Origin':{tone:[.85,.3,.45],scenes:[wings([.5,.12,.34],[1,.3,.35],3,1.3),wounds([.9,.2,.42],3,.56),shards([.38,.28,.42],9,.05,.26,-.07),arms([.42,.1,.34],PIPE.dark,7)]},
   // The one that shaped all there is.
   'Arceus':{tone:[1,.88,.55],scenes:[both(sign(CARD.seal,gold,[1,.93,.7],1.55,.04),rays([1,.9,.6],12,.8,.03)),pillar([1,.92,.66]),stars([1,.93,.7],12,gold),comets(spectrum,4,.34,.4)]},
   'Regigigas':{tone:[1,.86,.5],scenes:[both(sign(CARD.hex,[1,.84,.45],gold,1.35,.03),shards([.56,.52,.44],7,.05,.26,.05)),pillar([.95,.85,.5],.9),swirl(CARD.fern,leaf,11,.16,.06),shells(gold,2,.07)]},
@@ -189,7 +193,7 @@ export const AURAS:Record<Slot,Aura>={
   'Zamazenta':{tone:[1,.66,.46],scenes:[sign(CARD.shield,[1,.6,.4],gold,1.35,0),shells([1,.62,.4],2,.08,BALL.cells),swirl(CARD.star,i=>i%2?gold:[1,.55,.42],11,.12,.06),rays([1,.72,.42],8,.8,.02,.12)]},
   // The darkest day: a core that drinks what the land has.
   'Eternatus':{tone:[1,.36,.62],scenes:[shells([1,.25,.5],3,.1,BALL.dome,true),swirl(CARD.glow,[1,.3,.55],15,.1,.12,true),arms([.5,.08,.32],PIPE.dark,7),comets([1,.32,.6],4,.45,.55)]},
-  'Eternamax Eternatus':{tone:[1,.3,.52],scenes:[both(sign(CARD.seal,[1,.25,.5],blood,1.5,-.05),shells([1,.22,.45],2,.08,BALL.dome,true)),arms([.5,.06,.3],PIPE.dark,9,1.5),veils([[1,.2,.45],[.5,.1,.6]],1.8),rays([1,.25,.48],13,1,-.04)]},
+  'Eternamax Eternatus':{tone:[1,.2,.36],scenes:[arcs([1,.12,.2],4,.5),both(arms([.42,.03,.14],PIPE.dark,9,1.5),arcs([1,.12,.2],2)),swirl(CARD.glow,[1,.16,.28],14,.1,.1,true)]},
   // The king of harvests on the steed of snow, or on the one of the graves.
   'Calyrex Ice Rider':{tone:[.82,.95,1],scenes:[sign(CARD.flake,WHITE,[.6,1,.72],1.4,.05),swirl(CARD.flake,WHITE,14,.13,.06,true),shards(ice,8,.4,.28,.06),both(swirl(CARD.blossom,bloom,8,.13,.05),swirl(CARD.fern,leaf,6,.13,.05))]},
   'Calyrex Shadow Rider':{tone:[.74,.5,1],scenes:[blaze([.55,.32,1],11,1.15),arms([.3,.14,.52],PIPE.dark,6),both(swirl(CARD.blossom,i=>i%2?violet:[.6,.85,.95],10,.13,.05),disc([.8,.75,1],night,true)),comets([.7,.45,1],4,.5,.5)]},

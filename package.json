@@ -4,7 +4,7 @@
   "description": "Animated pixel companions, magical summons and legendary pets for your AI workspace.",
   "author": "PhucUSk20",
   "publisher": "pixel-pet-local",
-  "version": "0.42.46",
+  "version": "0.42.52",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -40,6 +40,14 @@
       {
         "command": "pixelPet.openKyogre",
         "title": "Pixel Familiars: Open Primal Kyogre"
+      },
+      {
+        "command": "pixelPet.exportSparkCollection",
+        "title": "Pixel Familiars: Export Spark Collection"
+      },
+      {
+        "command": "pixelPet.restoreSparkCollection",
+        "title": "Pixel Familiars: Restore Spark Collection"
       },
       {
         "command": "pixelPet.importSparkModel",
@@ -296,6 +304,17 @@
           "default": false,
           "description": "Preview: show Spark as a 3D island. Drag to turn it, swipe with two fingers to move, pinch to zoom, click a pet to greet it. Needs WebGL2; other computers keep the 2D island."
         },
+        "pixelPet.spark3dGraphics": {
+          "type": "string",
+          "enum": ["eco", "balanced", "high", "cinematic", "adaptive"],
+          "default": "high",
+          "description": "Spark 3D graphics and target FPS. Eco 12, Balanced 24, High 30, Cinematic up to 60, Adaptive follows load."
+        },
+        "pixelPet.spark3dRoam": {
+          "type": "boolean",
+          "default": false,
+          "description": "Spark 3D: let the pets roam the whole map. Off, they keep to the part of the map that you look at. The arrows button on the island, or F, switches it."
+        },
         "pixelPet.spark3dSeeThrough": {
           "type": "boolean",
           "default": false,
@@ -344,19 +363,76 @@
         "pixelPet.spark3dReactions": {
           "type": "boolean",
           "default": true,
-          "description": "Spark 3D: gather light while Codex or Claude works, let pets roar when your checks pass and cloud the sky when one fails. The temple bell rings either way. Spark only watches results; it never starts a task."
+          "description": "Spark 3D: gather light while Codex or Claude works, let pets roar when your checks pass and cloud the sky when one fails. Bell notifications follow your sound settings. Spark only watches results; it never starts a task."
+        },
+        "pixelPet.spark3dSoundMode": {
+          "type": "string",
+          "default": "living",
+          "enum": [
+            "living",
+            "zen",
+            "focus",
+            "rainy",
+            "night"
+          ],
+          "description": "Spark 3D listening mode. Switch Sound off for Silent."
+        },
+        "pixelPet.spark3dBellEvents": {
+          "type": "string",
+          "default": "all",
+          "enum": [
+            "all",
+            "done",
+            "off"
+          ],
+          "description": "Play the temple bell for all events, only when AI work finishes, or never. Deep Focus skips prompts."
+        },
+        "pixelPet.spark3dWaterVolume": {
+          "type": "number",
+          "default": 100,
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Spark 3D volume for brook and sea, before master volume and mode adjustments."
+        },
+        "pixelPet.spark3dWindVolume": {
+          "type": "number",
+          "default": 100,
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Spark 3D volume for wind and foliage, before master volume and mode adjustments."
+        },
+        "pixelPet.spark3dRainVolume": {
+          "type": "number",
+          "default": 100,
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Spark 3D volume for rain and distant thunder, before master volume and mode adjustments."
+        },
+        "pixelPet.spark3dNatureVolume": {
+          "type": "number",
+          "default": 100,
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Spark 3D volume for birds, insects and wind chimes, before master volume and mode adjustments."
+        },
+        "pixelPet.spark3dBattleVolume": {
+          "type": "number",
+          "default": 75,
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Spark 3D volume for combat moves, blasts and duels, before master volume and mode adjustments."
         },
         "pixelPet.spark3dBellVolume": {
           "type": "number",
           "default": 50,
-          "minimum": 10,
-          "maximum": 300,
-          "description": "Spark 3D: volume of the temple bell, in percent, up to 300. The bell always rings when Codex or Claude has finished a task and when you send a prompt, even while other sound is off. It needs one click on the island first, and Spark has to be visible."
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Spark 3D volume for temple bell, before master volume and mode adjustments."
         },
         "pixelPet.spark3dPetSound": {
           "type": "boolean",
           "default": true,
-          "description": "Spark 3D: let the pets be heard: their cries, steps and moves. Needs Spark 3D: Sound."
+          "description": "Spark 3D: let the pets be heard: their cries, steps and transformations. Needs Spark 3D: Sound."
         },
         "pixelPet.spark3dPetVolume": {
           "type": "number",
@@ -368,14 +444,14 @@
         "pixelPet.spark3dSound": {
           "type": "boolean",
           "default": false,
-          "description": "Spark 3D: play the sounds of pets, wind, rain and water. They start with your first click or key on the island and pause while Spark is hidden."
+          "description": "Spark 3D: enable all channels including the bell. Turn off for complete silence. They start with your first click or key on the island and pause while Spark is hidden."
         },
         "pixelPet.spark3dVolume": {
           "type": "number",
           "default": 50,
           "minimum": 0,
           "maximum": 100,
-          "description": "Spark 3D: volume of all sound except the temple bell, in percent."
+          "description": "Spark 3D: master volume including the temple bell, in percent."
         },
         "pixelPet.hiddenPets": {
           "type": "array",
@@ -461,8 +537,7 @@
           },
           "uniqueItems": true,
           "default": [],
-          "markdownDescription": "Spark 3D: pets that live on the island for good. They never leave Lantern Valley or the Arena, while the others come and go. Up to six.",
-          "maxItems": 6
+          "markdownDescription": "Spark 3D: pets that live on the island for good. They never leave Lantern Valley or the Arena, while the others come and go. There is no limit."
         }
       }
     }
@@ -478,6 +553,7 @@
     "vscode:prepublish": "npm run typecheck && npm run build",
     "prepackage": "npm run typecheck && npm run build",
     "package": "node tools/codex/package.mjs",
+    "test:spark": "node tools/codex/spark3d-sound.mjs && node tools/codex/spark3d-smoke.mjs && node tools/codex/spark3d-memory.mjs && node tools/codex/spark3d-collection-ui.mjs",
     "test:ui": "node tools/codex/smoke.mjs",
     "record:codex-pets": "node tools/codex/record-pets.mjs",
     "record:legendary": "node tools/codex/record-legendary.mjs",

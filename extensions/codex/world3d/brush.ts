@@ -23,6 +23,8 @@ export type Stage={
 export type Cast=Stage&{
   /** The mouth or hand it leaves from, the middle of the user and the middle of the target. */
   from:Vec3;body:Vec3;to:Vec3
+  /** The five fingertips of a user that fights with its hand. */
+  tips?:Vec3[]
   /** Size of the user and of the target; 1 is a pet five units long. */
   k:number;foe:number
   /** 0 at the start of the move and 1 when it lands. After that `t` counts 0..1 through the aftermath. */

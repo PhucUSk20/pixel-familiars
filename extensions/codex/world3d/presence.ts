@@ -1,6 +1,8 @@
 import type {Slot} from '../spark-glb'
 import type {Vec3} from './gl'
 import {BALL,CARD,PIPE,TAPER,Vfx,add,mix} from './vfx'
+import {thunderhead} from './thunderhead'
+import {SPECTACLES} from './spectacle'
 import type {Creature,World} from './world'
 
 const {sin,cos,PI,min,max,floor,hypot,exp,abs}=Math
@@ -23,6 +25,10 @@ type Brush={
   b:number;r:number;on:number
   /** 1 near the ground, 0 high above it. */
   low:number;wet:boolean;seed:number
+  /** The viewer asked for less motion. */
+  still:boolean
+  /** Strength that does not fade in a fight. */
+  stay:number
   /** One slow breath, 0..1. */
   breath:number
   /** Now and then: true about `rate` times a second. */
@@ -185,8 +191,10 @@ const deoxys=(curtains:Vec3[],a:Vec3,b:Vec3,pace:number,more?:Nature['draw']):Na
 }
 const eternatus=(max:boolean):Nature['draw']=>c=>{
   // The core in its chest drinks the energy of the land.
-  drawIn(c,[1,.3,.55],max?7:4.5,.09,'ground');fog(c,[.55,.12,.38],.24,5,.5,max?1.3:1);soak(c,[.28,.05,.22],.34)
-  if(max)for(let i=0;i<2;i++){const s=fract(c.time*.06+i/2);c.vfx.card(c.at,c.b*(1.7-1.1*s),[1,.25,.5],.26*sin(s*PI)*c.on,CARD.ring,{flat:true})}
+  drawIn(c,[1,.3,.55],max?7:4.5,.09,'ground');soak(c,[.28,.05,.22],.34)
+  // At its full power it hides in black clouds, and they never stop flashing red.
+  thunderhead(c.vfx,{at:c.at,b:c.pet.length*c.pet.swell*.4,time:c.time,k:c.stay*(max?1:.62),bolts:max?5:2,seed:c.seed,foot:c.foot,still:c.still})
+  if(!max)fog(c,[.55,.12,.38],.24,5,.5)
 }
 
 /** Crystals of the area below the crater stand around it, and a light of every type goes round. */
@@ -217,10 +225,10 @@ export const NATURES:Record<Slot,Nature>={
   'Palkia':{light:[1,.6,.9],draw(c){
     // Space ripples, and pearls of it drift by. Now and then a window opens to somewhere else.
     ripples(c,[1,.72,.93],.42,3,.09);bubbles(c,6,[1,.66,.92],.2+.02*c.b,.6);pool(c,[.9,.4,.8],.2)
-    const gate=max(0,sin(c.time*.23+c.seed))**10;if(gate>.03)c.vfx.card(circle(c,c.r*1.5,c.seed+floor((c.time*.23+c.seed)/(PI*2))*2.1,c.b*.4),c.b*.55*gate,[1,.6,.9],.8*gate*c.on,CARD.rift,{seed:c.seed,spin:.5})}},
+    const turn=floor((c.time*.23+c.seed)/(PI*2)),gate=max(0,sin(c.time*.23+c.seed))**5;if(gate>.03)c.vfx.wound(circle(c,c.r*1.5,c.seed+turn*2.1,c.b*.4),c.b*.75,[1,.6,.9],gate,{seed:c.seed+turn%30,spin:.5+turn,alpha:.95*c.on,floor:[c.foot[1],.5*c.b]})}},
   'Palkia Origin':{light:[1,.6,.9],draw(c){
     ripples(c,[1,.72,.93],.5,4,.08,1.2);bubbles(c,9,[1,.66,.92],.24+.02*c.b,.62);pool(c,[.9,.4,.8],.26)
-    for(let i=0;i<2;i++){const gate=max(0,sin(c.time*.2+c.seed+i*PI))**8;if(gate>.03)c.vfx.card(circle(c,c.r*1.45,c.seed+i*2.6,c.b*.45),c.b*.6*gate,[1,.6,.9],.8*gate*c.on,CARD.rift,{seed:i,spin:.5+i})}}},
+    for(let i=0;i<2;i++){const gate=max(0,sin(c.time*.2+c.seed+i*PI))**5;if(gate>.03)c.vfx.wound(circle(c,c.r*1.45,c.seed+i*2.6,c.b*.45),c.b*.8,[1,.6,.9],gate,{seed:i*7,spin:.5+i,alpha:.95*c.on,floor:[c.foot[1],.5*c.b]})}}},
   'Giratina':{light:[.5,.2,.45],draw(c){
     // The Distortion World shows through: shadow on the ground, and stones that fall upwards.
     soak(c,[.09,.03,.14],.62,1.15);stones(c,6,[.32,.26,.38],.24,1.7,.07);fog(c,[.2,.08,.28],.26,4)
@@ -332,7 +340,9 @@ export const NATURES:Record<Slot,Nature>={
 
 /** At most this many prints of one pet, and of all together. */
 const PRINTS=10,ALL=54
-type State={on:number;rest:number;last:Vec3;next:number;prints:Print[];seen:boolean}
+/** How many great scenes are open at the same time while nobody fights. */
+export const TURNS=3
+type State={on:number;/** How much of its great scene shows. */surge:number;/** The same without the pause for fights. */stay:number;rest:number;last:Vec3;next:number;prints:Print[];seen:boolean}
 
 /** The quiet part of a legend: what surrounds its body, what it does to the ground it stands on, and what it leaves behind.
     It fades while a move is made, so the two never compete. */
@@ -343,6 +353,12 @@ export class Presence {
   light?:{at:Vec3;radius:number;color:Vec3}
   private readonly states=new Map<string,State>()
   private shining?:{id:string;power:number}
+  /** Those whose great scene is open while nobody fights. They take turns, so the island stays calm and light to draw. */
+  private readonly open=new Set<string>()
+  private turn(id:string,wants:boolean){
+    if(!wants)this.open.delete(id);else if(this.open.size<TURNS)this.open.add(id)
+    return this.open.has(id)
+  }
   constructor(private random:()=>number=Math.random){}
   get prints(){let n=0;for(const s of this.states.values())n+=s.prints.length;return n}
 
@@ -354,23 +370,31 @@ export class Presence {
     for(const pet of world.creatures){
       const form=pet.species.name as Slot,nature=NATURES[form],actor=world.social.actors.get(pet.id)
       let state=this.states.get(pet.id)
-      if(!state)this.states.set(pet.id,state={on:0,rest:0,last:[...pet.position],next:time+1+random()*2,prints:[],seen:true})
+      if(!state)this.states.set(pet.id,state={on:0,stay:0,surge:0,rest:0,last:[...pet.position],next:time+1+random()*2,prints:[],seen:true})
       state.seen=true
       const busy=pet.hold||!!pet.passage||pet.glow>.05||pet.veil>.05,fights=pet.firing||pet.dueling||!!actor&&actor.state!=='roam'&&actor.state!=='greet'
       state.on+=((busy?0:fights?.35:1)-state.on)*(1-exp(-dt*(busy?3:.9)))
+      state.stay+=((busy?0:1)-state.stay)*(1-exp(-dt*(busy?3:.9)))
       state.rest+=((pet.pace<.15?1:.55)-state.rest)*(1-exp(-dt*.7))
       const {frame}=pet,at=frame.center,x=at[0],z=at[2],ground=place.surface(x,z),b=max(.8,min(6.5,max(pet.height,pet.serpent?frame.tall:pet.length*.62,pet.width*.55)*.5)),low=1-ramp(at[1]-pet.height*.5-ground,1.2,7.5)
       const r=max(.9,min(7,pet.radius*1.7))*(.82+.3*state.rest)
-      if(state.on>.02&&nature)nature.draw({vfx,time,dt,pet,at,foot:[x,ground+.07,z],b,r,on:state.on,low,wet:wet(x,z),seed:floor(roll(pet.id.length+pet.id.charCodeAt(0)+pet.id.charCodeAt(pet.id.length-1)*3)*40),
+      if(state.on>.02&&nature)nature.draw({vfx,time,dt,pet,still:world.skies.still,stay:state.stay,at,foot:[x,ground+.07,z],b,r,on:state.on,low,wet:wet(x,z),seed:floor(roll(pet.id.length+pet.id.charCodeAt(0)+pet.id.charCodeAt(pet.id.length-1)*3)*40),
         breath:.5+.5*sin(time*.9+pet.id.length),random,often:rate=>random()<rate*dt*state!.on,
         // Seen from afar the motes are larger, or they would vanish.
         mote:(p,v,color,size,life,gravity=0)=>stage.spark(p,v,color,size*max(1.4,min(3,view.half/6.5)),life,gravity)})
+      // Its great sign in the sky comes and goes slowly. When it uses its power it is there at once.
+      const great=SPECTACLES[form]
+      const mine=great&&this.turn(pet.id,!busy&&!fights&&sin(time*(.17+.03*roll(pet.id.length))+roll(pet.id.charCodeAt(1)+pet.id.length)*6.28)>(this.open.has(pet.id)?-.1:.2))
+      const goal=busy?0:fights||pet.charge>.2||pet.roar>.3?1:mine?1:world.creatures.length>TURNS*2?0:.16
+      state.surge+=(goal-state.surge)*(1-exp(-dt*(busy?3:fights?1.8:.6)))
+      if(great&&state.surge>.03)great({v:vfx,time,at,foot:[x,ground+.09,z],b,r,k:state.surge*state.stay,low,seed:floor(roll(pet.id.length+pet.id.charCodeAt(0))*90),yaw:pet.yaw,still:world.skies.still})
       this.grow(world,pet,nature,state,low,dt)
       const d=hypot(x-view.x,z-view.z);if(!closest||d<closest.d)closest={pet,d,on:state.on}
     }
     let all=0
     for(const [id,state] of this.states){
       state.prints=state.prints.filter(p=>(p.t+=dt)<p.life)
+      if(!state.seen)this.open.delete(id)
       if(!state.seen&&!state.prints.length){this.states.delete(id);continue}
       for(const p of state.prints)if(all++<ALL)this.print(p)
     }

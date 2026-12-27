@@ -1,12 +1,14 @@
 import {DOING} from './haunts'
-import {Scene,lighting} from './scene'
+import {Activity,FrameBudget,graphics} from './graphics'
+import {Scene,lighting,type WorldModel} from './scene'
 import {builtIn} from './creatures'
 import {AWAKENINGS,LINEUPS,type Member,formsOf} from './evolution'
 import {slots,type Slot} from '../spark-glb'
 import type {Curtain} from './curtain'
 type Loader=typeof import('./imported')
-import {World} from './world'
+import {World,type Creature} from './world'
 import type {Spirit} from './wilds'
+import {sessionPanel,sessionRows} from './session-panel'
 import {RESTING,type Work} from './skies'
 import {VALLEY,regionOf} from './regions'
 export {curtain} from './curtain'
@@ -15,10 +17,15 @@ import {cardOf,catalogId} from './lore'
 import {cardPanel} from './card'
 import {Director} from './director'
 import {Watch} from './watch'
+import {Stroll} from './stroll'
+import {refusal} from './ride'
 import {Listener} from './listener'
 import {Speaker,type Levels} from './sound'
 
 export type World3DOptions={
+  activity?:Activity
+  graphics?:string
+  focused?:boolean
   requestModel?:(slot:Slot)=>void
   loader?:()=>Promise<Loader>
   /** The loading screen that lies over the canvas. */
@@ -30,10 +37,14 @@ export type World3DOptions={
   views?:{read():Record<string,View>;write(views:Record<string,View>):void}
   /** Whether the camera circles slowly by itself. */
   spin?:{read():boolean;write(on:boolean):void}
+  /** The relics that the viewer has found. */
+  relics?:{read():readonly string[];write(ids:readonly string[],map:string):void}
   /** Pets that never leave. `write` answers no when there are too many. */
   residents?:{read():readonly string[];write(ids:readonly string[]):boolean}
+  /** Whether the pets go where they like, and not only where the viewer looks. */
+  roam?:{read():boolean;write(on:boolean):void}
   /** Sound is off until the viewer turns it on. */
-  sound?:{on:boolean;/** The temple bell is always heard, at a level of its own. */levels?:Partial<Levels>;write(on:boolean):void}
+  sound?:{on:boolean;levels?:Partial<Levels>;write(on:boolean):void}
   /** Whether the buttons and the map picker are unfolded. */
   tools?:{read():boolean;write(on:boolean):void}
   /** Whether the camera buttons are unfolded. They have a fold of their own. */
@@ -43,11 +54,13 @@ export type World3DOptions={
   /** The GPU went away. The canvas can no longer be used. */
   lost?:()=>void
 }
-export type World3D={roster(names:Slot[]):void;model(slot:Slot,data:string|ArrayBuffer|null):Promise<void>;
+export type World3D={focus(on:boolean):void;graphics(value:string):void;roster(names:Slot[]):void;model(slot:Slot,data:string|ArrayBuffer|null):Promise<void>;
   /** The cries that the viewer has imported, by form. */
   cries(files:Record<string,string|ArrayBuffer>):void;
   /** What the project is doing now. */
   work(work:Work):void;setSize(percent:number):void;seeThrough(on:boolean):void;
+  /** Let the pets roam over the whole map, or keep them in the picture. */
+  roam(on:boolean):void;
   /** How many spirits live on the map, and how large they are, both in parts of the ordinary. */
   spirits(crowd:number,scale:number):void;
   /** The season of the island, and how the spirits look. Unknown words change nothing. */
@@ -64,10 +77,10 @@ export type World3D={roster(names:Slot[]):void;model(slot:Slot,data:string|Array
   /** Pets that never leave, by their id in the pet picker. */
   settle(ids:readonly string[]):void
   /** Sound on or off, and how loud, 0..1. */
-  /** Sets the levels. `sample` rings the bell once at its new level. */
-  sound(on:boolean,levels:Partial<Levels>,sample?:boolean):void;dispose():void}
+  /** Updates the mix without playing a preview. */
+  sound(on:boolean,levels:Partial<Levels>):void;dispose():void}
 export type View={zoom:number;yaw:number;pitch:number;spot:[number,number]}
-const FRAME_MS=1000/30
+
 /** A full circle of the camera takes about two minutes. */
 const SPIN=.05
 /** Two pages where everybody may meet come after the maps of the generations. The valley opens first. */
@@ -90,16 +103,19 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   const cast=(index=page)=>lineup(index).members.filter(m=>!absent.has(catalogId(m.id))).map(m=>({...m,forms:formsOf(m,offered)})).filter(m=>m.forms.length)
   /** Pets come and go in the valley and the arena, which takes at least three. */
   const opens=(index:number)=>cast(index).length>(index>=HOME?2:0)
+  const sessions=sessionPanel()
   let labour:Work=RESTING
   /** How many spirits the viewer wants, and how large; every new map gets the same. */
-  let folk:[number,number]=[1,1],halo=1,season='calendar',style='mixed',festive=true
+  let folk:[number,number]=[1,1],halo=1,season='calendar',style='mixed',festive=true,wild=options.roam?.read()??false
   const still=matchMedia('(prefers-reduced-motion: reduce)')
-  let year=0
+  let year=0,finds:ReadonlySet<string>=new Set(options.relics?.read()),showFinds=()=>{}
   const populate=(members:Member[],size=1)=>{
     const next=new World(Math.random,false,members,lineup(page).gen,size)
     next.evolves=true;next.ready=drawable;next.residents=homely
+    if(labour.sessions)next.guides.tell(next,labour.sessions)
     next.skies.still=still.matches;next.vigil.tell(labour);next.bell.tell(labour);next.skies.overcast=labour.failing
-    next.wilds.populate(...folk);next.auras.power=halo
+    next.relics.found=finds;next.relics.onFind=ids=>{finds=new Set(ids);options.relics?.write(ids,next.place.region.id);showFinds()}
+    next.wilds.populate(...folk);next.auras.power=halo;next.roam(wild)
     // The year goes on where the last map was.
     next.seasons.choose(season);next.seasons.clock=year;next.wilds.dress(style);next.feasts.on=festive
     return next
@@ -108,6 +124,13 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   let world:World=populate([])
   const cover=options.curtain
   const scene=new Scene(gl,world)
+  const activity=options.activity??new Activity()
+  let budget=new FrameBudget(graphics(options.graphics))
+  // In VS Code the editor and Spark share focus at the window level.
+  // A webview blur alone also happens when the viewer starts typing code.
+  let focused=options.focused??document.hasFocus()
+  const focus=(on:boolean)=>{focused=on;last=0;budget.reset()}
+  const visibility=()=>focus(options.focused===undefined?document.hasFocus():focused)
   const group=document.createElement('button')
   const form=document.createElement('button')
   form.id='spark-form'
@@ -117,7 +140,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   const duel=document.createElement('button')
   duel.id='spark-duel'
   duel.textContent='Duel'
-  duel.title='Start a clash of beams now (D). It also happens by itself.'
+  duel.title='Start a clash of beams now (X). It also happens by itself.'
   duel.hidden=true
   // One small button folds all the others away, so the island has the view to itself.
   const fold=document.createElement('button')
@@ -153,6 +176,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     return b
   }
   const lens=icon('<g class="more"><path d="M3 8.5h3.6L8.4 6h7.2l1.8 2.5H21v10H3z"/><circle cx="12" cy="13" r="3.4"/></g><path class="less" d="m6 6 12 12M18 6 6 18"/>','','spark-lens',side)
+  const walker=icon('<circle cx="13" cy="4.6" r="2.1"/><path d="m8.2 11 3.2-2.6 2.8 1.2 1.3 2.6 2.7 1M11.6 8.8 10.8 14l3 2.8.8 4.2M10.6 14.4 7.4 20.6"/>','Walk on the island and see it through your own eyes (P)','spark-walk',side)
   side.append(rig,extras)
   let opened=options.lens?.read()??false
   const showLens=()=>{
@@ -172,16 +196,26 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   const homer=icon('<path d="M4 11.5 12 4.5l8 7M6.5 10v9h11v-9"/>','Back to the first view (0)','spark-home')
   const speakerKnob=icon('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/>','Sound (M)','spark-sound',extras)
   const teller=icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/>','About the pets (I)','spark-about',extras)
+  const seeker=icon('<path d="M12 3.2 14 10l6.8 2-6.8 2L12 20.8 10 14l-6.8-2L10 10z"/>','','spark-relics',extras)
+  showFinds=()=>{seeker.title='Relics of the legends · '+world.relics.found.size+' of '+world.relics.total+' found · show the next one (L)';seeker.setAttribute('aria-label',seeker.title)}
+  showFinds()
+  seeker.onclick=()=>{const {hero}=world,[x,,z]=scene.shot.at;options.say?.(world.relics.hint(stroll?[hero.x,hero.z]:[x,z]));canvas.focus()}
+  const rover=icon('<path d="M12 9V3m0 0L9.6 5.4M12 3l2.4 2.4M12 15v6m0 0-2.4-2.4M12 21l2.4-2.4M9 12H3m0 0 2.4-2.4M3 12l2.4 2.4M15 12h6m0 0-2.4-2.4M21 12l-2.4 2.4"/>','','spark-roam',extras)
+  const showRoam=()=>{rover.setAttribute('aria-pressed',String(wild));rover.title=wild?'The pets roam the whole map \u00b7 call them back into the picture (F)':'The pets keep to the picture \u00b7 let them roam the whole map (F)';rover.setAttribute('aria-label',rover.title)}
+  const roam=(on:boolean)=>{wild=on;world.roam(on||!!stroll);showRoam()}
+  showRoam()
+  rover.onclick=()=>{roam(!wild);options.roam?.write(wild);options.say?.(wild?'The pets roam the whole map now \u00b7 F calls them back':'The pets come back to where you look');canvas.focus()}
   let spinning=options.spin?.read()??false
   const spin=(on:boolean)=>{spinning=on;spinner.setAttribute('aria-pressed',String(on))}
   spin(spinning)
   /** What is held down now, and the speeds that ease towards it. */
-  const held=new Map<string,number>()
+  const held=new Map<string,number>(),sides=new Map<string,number>()
+  let drift=0
   let pace=0,whirl=0
   /** The buttons to turn, tilt and zoom that are held down, and the speeds that ease towards them. */
   const steered=new Map<HTMLElement,readonly [axis:'turn'|'tilt'|'near',way:number]>(),speed={turn:0,tilt:0,near:0}
   let announced:object|undefined
-  let request=0,last=0,painted=0,frames=0,busy=0,stopped=false
+  let request=0,last=0,frames=0,busy=0,stopped=false
 
   // ---- Sound ----
   const speaker=new Speaker(options.sound?.levels),listener=new Listener()
@@ -189,7 +223,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   speaker.switch(options.sound?.on??false);showSound()
   speakerKnob.onclick=()=>{
     speaker.switch(!speaker.on,true);showSound();options.sound?.write(speaker.on)
-    options.say?.(speaker.on?'Sound on · M to mute':'Sound off \u00b7 the temple bell still rings')
+    options.say?.(speaker.on?'Sound on · M to mute':'Silent · M to resume')
     canvas.focus()
   }
   // ---- The card of a pet ----
@@ -204,7 +238,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       stays:options.residents&&{on:world.stays(pet.id),set:on=>{
         const id=catalogId(pet.id),ids=on?[...homely,id]:[...homely].filter(h=>h!==id)
         if(options.residents!.write(ids)){settle(ids);options.say?.(on?pet.name+' lives here now':pet.name+' comes and goes again');tell()}
-        else options.say?.('No more than six pets can live here')
+        else options.say?.('This pet could not be kept here')
       }},
       step:way=>inspect((scene.focus+way+world.creatures.length)%world.creatures.length)})
     Object.assign(scene.cover,card.cover)
@@ -242,6 +276,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   showWatch()
   const follow=(id:string|undefined)=>{
     if(!id||!world.find(id))return
+    endWalk()
     if(scene.focus>=0)inspect(-1)
     if(director)scene.takeOver();endTour()
     if(!watch){outside=viewNow();watch=new Watch(scene.shot,id,still.matches);scene.film=watch.shot}
@@ -267,6 +302,95 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     follow(world.creatures[scene.focus]?.id??here[0]?.id)
   }
   watcher.onclick=()=>{look();canvas.focus()}
+  // ---- Walking on the island ----
+  let stroll:Stroll|undefined,before:View|undefined
+  const compass=document.createElement('div')
+  compass.id='spark-walking';compass.hidden=true
+  compass.setAttribute('role','group');compass.setAttribute('aria-label','Walking on the island')
+  const near_=document.createElement('span'),sight=plateButton('◉','',()=>{stroll?.toggle();showWalk()})
+  const saddle=plateButton('Ride','Ride (R)',()=>ride());saddle.className='wide';saddle.hidden=true
+  const waker=plateButton('Wake','Wake the relic (G)',()=>wake());waker.className='wide';waker.hidden=true
+  const altar=plateButton('Pray','Pray at the altar (G)',()=>pray());altar.className='wide';altar.hidden=true
+  compass.append(plateButton('♪','Call to the closest pet (E)',()=>hello()),near_,saddle,waker,altar,sight,plateButton('×','Back to the view of the map (P)',()=>stopWalk()))
+  let nearText='',taught=0,blessed=false,beside:string|undefined
+  const ARROWS='↑↗→↘↓↙←↖'
+  const showWalk=()=>{
+    const on=String(!!stroll)
+    if(walker.getAttribute('aria-pressed')!==on)walker.setAttribute('aria-pressed',on)
+    if(compass.hidden!==!stroll){compass.hidden=!stroll;document.body.dataset.sparkWalk=stroll?'on':'off'}
+    if(!stroll)return
+    const label=stroll.back?'See through your own eyes (F)':'See yourself from behind (F)'
+    if(sight.title!==label){sight.title=label;sight.setAttribute('aria-label',label);sight.setAttribute('aria-pressed',String(!stroll.back))}
+    const {hero}=world,up=hero.ride?.pet,steed=up??hero.steed(world,stroll.yaw+Math.PI),offer=up?'Get off':steed&&!refusal(steed)?'Ride '+steed.name:''
+    if(saddle.hidden!==!offer)saddle.hidden=!offer
+    if(offer&&saddle.title!==offer+' (R)'){saddle.title=offer+' (R)';saddle.setAttribute('aria-label',saddle.title);saddle.textContent=up?'Get off':'Ride'}
+    const holy=world.prayer.near(world)&&!world.prayer.praying;if(altar.hidden!==!holy)altar.hidden=!holy
+    if(holy&&!blessed)options.say?.('You stand before the altar · press G to pray, and the circles call a legend');blessed=holy
+    const relic=world.relics.near(world);if(waker.hidden!==!relic)waker.hidden=!relic
+    if(relic&&beside!==relic.relic.id)options.say?.('You found the '+relic.relic.name+' · press G to wake it');beside=relic?.relic.id
+    const found=hero.nearest(world);let text='Nobody around'
+    // The keys come first, and stay until the viewer had time to read them.
+    if(up)text=world.time<taught?(up.stature.habitat==='land'?'W A S D go · Shift run · Space leap · R get off':up.stature.habitat==='sea'?'W A S D swim · Shift fast · E roar · R get off':'W A S D go · Space up · Q down · R get off'):'Riding '+up.name
+    else if(world.time<taught)text='W A S D walk · Space fly · F view · E call · R ride'
+    else if(found){
+      const [x,,z]=found.pet.center,turned=Math.atan2(x-hero.x,z-hero.z)-(stroll.yaw+Math.PI)
+      text=found.pet.name+' · '+(found.far<1?'right here':Math.round(found.far)+' m '+ARROWS[((Math.round(-turned/(Math.PI/4))%8)+8)%8])
+    }
+    if(text!==nearText)near_.textContent=nearText=text
+  }
+  const restWalk=()=>{pressed.clear();if(stroll)stroll.steer={ahead:0,side:0,run:false,lift:false,sink:false}}
+  const walk_=(resume=false)=>{
+    if(stroll||!world.creatures.length)return
+    if(scene.focus>=0)inspect(-1)
+    if(watch)leave(true)
+    if(director){scene.takeOver();endTour()}
+    before=viewNow();pressed.clear();held.clear();sides.clear();steered.clear();pace=drift=0;speed.turn=speed.tilt=speed.near=0
+    stroll=new Stroll(scene.shot,world.hero,still.matches);scene.film=stroll.shot;world.roam(true);if(!resume)taught=world.time+9;showWalk()
+    if(!resume)options.say?.('Walk with W A S D · look with the mouse or ← → · Space to jump, hold it to fly · Shift to run · R to ride a pet that is close · F to see yourself · Esc to return')
+  }
+  /** The walk is over at once, and the camera stands where it stood before. */
+  const endWalk=()=>{
+    if(!stroll)return
+    world.hero.dismount()
+    stroll=undefined;scene.film=undefined;scene.hollow=false;world.roam(wild);pressed.clear()
+    if(before)Object.assign(scene,before);before=undefined;drag=undefined;showWalk()
+  }
+  /** Fly back to the view from before. */
+  const stopWalk=()=>{
+    if(!stroll||!before)return
+    world.hero.dismount()
+    restWalk();const home=scene.shotOf(before);world.roam(wild)
+    if(home)stroll.release(home);else endWalk()
+    options.say?.('Back above the island')
+  }
+  /** Get on the pet that is close, or on `pet`; get off when already riding. */
+  const ride=(pet?:Creature)=>{
+    const {hero}=world
+    if(!stroll||!stroll.awake)return
+    if(hero.ride){const {name}=hero.ride.pet;hero.dismount();options.say?.('You get off '+name);return}
+    const to=pet??hero.steed(world,stroll.yaw+Math.PI)
+    if(!to){const near=hero.nearest(world);options.say?.(near?'Walk up to a pet to ride it. '+near.pet.name+' is '+Math.round(near.far)+' m away':'Nobody is close enough to ride');return}
+    const no=hero.mount(world,to)
+    options.say?.(no??'You ride '+to.name);if(!no)taught=world.time+9
+    showWalk()
+  }
+  /** Wake the relic that the traveller stands at. */
+  const wake=()=>{const spot=world.relics.near(world);if(!spot)return false;options.say?.(world.relics.wake(world,spot));showWalk();return true}
+  /** Kneel at the altar. The circles open, and a legend answers. */
+  const pray=()=>{
+    if(!stroll||!stroll.awake)return
+    const no=world.prayer.begin(world)
+    options.say?.(no??'You kneel before the altar');if(!no){restWalk();if(!stroll.back)stroll.toggle();showWalk()}
+  }
+  const hello=()=>{
+    const up=world.hero.ride?.pet
+    if(up){world.greet(up.id);options.say?.(up.name+' calls out');return}
+    const found=world.hero.nearest(world)
+    if(!found)return
+    if(found.far>22){options.say?.('Nobody is close enough to hear you. '+found.pet.name+' is '+Math.round(found.far)+' m away');return}
+    found.pet.notice(world.hero.eyes);greet(found.pet)
+  }
+  walker.onclick=()=>{if(stroll)stopWalk();else walk_();canvas.focus()}
   /** The viewer takes the camera: it stays right where the film left it. */
   const mine=()=>{
     leave(true)
@@ -275,6 +399,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     if(drag){drag.yaw=scene.yaw;drag.pitch=scene.pitch}
   }
   const film=()=>{
+    endWalk()
     if(touring){
       // It comes to rest where it is.
       director!.rest();touring=false;showFilm()
@@ -288,6 +413,17 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   }
   filmer.onclick=()=>{film();canvas.focus()}
   const shoot=(dt:number)=>{
+    // Whoever was still in the air when the viewer left comes down by itself.
+    if(!stroll&&!world.hero.ground)world.hero.update(world,dt)
+    if(stroll){
+      const on=(code:string)=>Number(pressed.has(code)),{steer}=stroll;let push=0
+      for(const way of held.values())push+=way
+      steer.ahead=Math.sign(on('KeyW')+on('ArrowUp')-on('KeyS')-on('ArrowDown')+push);steer.side=on('KeyD')-on('KeyA')
+      steer.run=!!(on('ShiftLeft')||on('ShiftRight'));steer.lift=!!on('Space');steer.sink=!!on('KeyQ')
+      stroll.update(world,dt,canvas.width/canvas.height);scene.hollow=stroll.inside;showWalk()
+      if(stroll.done)endWalk()
+      return
+    }
     if(watch){
       const changed=watch.update(world,dt,canvas.width/canvas.height);showWatch()
       if(changed)options.say?.('Now watching '+world.find(changed)!.name)
@@ -304,9 +440,12 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     const rect=canvas.getBoundingClientRect()
     if(rect.width<1||rect.height<1)return
     // Each art pixel covers whole device pixels, and a very large panel gets larger ones.
+    const {pixels,shadow}=budget.profile
+    const background=budget.mode==='adaptive'&&budget.profile.fps<=15
+    scene.quality(background?128:shadow,budget.quality==='eco',background)
     const density=window.devicePixelRatio||1
     let pixel=density>=1.5?2:1
-    while(rect.width*rect.height*density*density/pixel**2>900000)pixel++
+    while(rect.width*rect.height*density*density/pixel**2>pixels)pixel++
     const width=Math.max(1,Math.round(rect.width*density/pixel)),height=Math.max(1,Math.round(rect.height*density/pixel))
     if(canvas.width!==width)canvas.width=width
     if(canvas.height!==height)canvas.height=height
@@ -315,17 +454,26 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   }
   /** Where a pet is in the list. One that was absorbed is found in the body it joined. */
   const seat=(id:string)=>world.creatures.findIndex(c=>c.id===id||(c===world.morph?.pet&&!world.find(id)))
+  /** Around the traveller, near things are loud and far ones soft, on the side where they are. */
+  const ear=([x,,z]:readonly [number,number,number])=>{
+    const {hero}=world,u=x-hero.x,w=z-hero.z,far=Math.hypot(u,w),turned=Math.atan2(u,w)-((stroll?.yaw??0)+Math.PI)
+    return {x:.5-.5*Math.sin(turned)*Math.min(1,far/4),y:1.1+far/26}
+  }
   const tick=(now:number)=>{
     if(stopped)return
     request=requestAnimationFrame(tick)
-    if(document.hidden||now-painted<FRAME_MS-1)return
-    painted=now-Math.min(16,Math.max(0,now-painted-FRAME_MS))
+    if(document.hidden)return
+    const working=labour.busy||labour.running
+    const playing=!!(held.size||sides.size||steered.size)
+    budget.update(focused?activity.target(now,working,playing):5,activity.building||labour.running)
+    if(!budget.ready(now,focused))return
     // Nothing moves behind the loading screen.
-    if(cover?.open){last=now;held.clear();steered.clear();pace=0;return}
+    if(cover?.open){last=now;held.clear();sides.clear();steered.clear();pace=drift=0;return}
     const step=last?Math.min(.1,(now-last)/1000):0
     drive(step)
     const began=performance.now()
     const watched=world.creatures[scene.focus]?.id
+    world.wayside.density=focused&&!still.matches?budget.density:.25
     world.advance(last?now-last:0)
     last=now
     // Pets join and part in a fusion, so their places in the list move. Keep looking at the same one.
@@ -333,16 +481,20 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     else if(watched&&world.creatures[scene.focus]?.id!==watched){scene.focus=seat(watched);canvas.dataset.focus=world.creatures[scene.focus]?.id??'island'}
     shoot(step);tell();answer()
     paint()
-    speaker.play(listener.hear(world,at=>scene.locate(at)),listener.air)
+    speaker.play(listener.hear(world,stroll?ear:at=>scene.locate(at),!!stroll),listener.air)
     if(world.gathering){
       world.gathering.keep=world.creatures[scene.focus]?.id
       stream()
     }
-    busy+=performance.now()-began
-    Object.assign(canvas.dataset,{watch:watch?.id??'',frames:String(++frames),milliseconds:(busy/frames).toFixed(2),triangles:String(scene.triangles),
+    const spent=performance.now()-began
+    busy+=spent
+    Object.assign(canvas.dataset,{quality:budget.quality,targetFps:String(focused?budget.profile.fps:5),models:String(scene.modelCount)})
+    if(focused)budget.sample(now,spent)
+    Object.assign(canvas.dataset,{watch:watch?.id??'',walk:stroll?stroll.back?'behind':'eyes':'off',ride:world.hero.ride?.pet.id??'',hero:[world.hero.x,world.hero.y,world.hero.z].map(v=>v.toFixed(2)).join(),frames:String(++frames),milliseconds:(busy/frames).toFixed(2),triangles:String(scene.triangles),
       zoom:scene.zoom.toFixed(2),yaw:scene.yaw.toFixed(3),pitch:scene.pitch.toFixed(3),half:scene.half.toFixed(1),spot:scene.spot.map(v=>v.toFixed(1)).join(),through:String(scene.through),map:world.place.region.id,film:touring?'on':director?'back':'off',sound:speaker.playing?'on':speaker.on?'waiting':'off',crowd:String(world.creatures.length),clash:world.clash?'yes':'no',rain:world.skies.now.rain.toFixed(2),gloom:world.skies.now.gloom.toFixed(2),bell:String(world.bell.strokes),tolled:String(speaker.tolled),lanterns:String(world.wilds.lanterns.length),season:world.seasons.season??'off',snow:world.seasons.snow.toFixed(2),spirits:world.wilds.style,work:world.vigil.celebrating?'passed':labour.running?'running':labour.busy?'busy':'rest'})
     options.painted?.(world.headline)
     if(world.skies.news){options.say?.(world.skies.news);world.skies.news=undefined}
+    if(world.prayer.news){options.say?.(world.prayer.news);world.prayer.news=undefined}
     // Announce each transformation once.
     const event=world.clash?.end?.landed?world.clash.end:world.clash??world.morph??world.creatures.find(c=>c.passage)?.passage??world.creatures.find(c=>c.aura&&c.aura.t<3.4)?.aura
     if(event&&event!==announced)options.say?.(world.headline)
@@ -353,21 +505,22 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   const spot=(at:{clientX:number;clientY:number})=>{const r=canvas.getBoundingClientRect();return [(at.clientX-r.left)/r.width,(at.clientY-r.top)/r.height] as const}
   /** Come closer to the point under the pointer, or step back. */
   const zoom=(factor:number,at?:{clientX:number;clientY:number})=>{
+    if(stroll){stroll.zoom(factor);showWalk();return}
     if(watch){watch.zoom=Math.max(.45,Math.min(2.6,watch.zoom*factor));return}
     if(touring){director!.half=scene.within(director!.half/factor);return}
     mine();scene.zoomBy(factor,...at?spot(at):[.5,.5]);keep()
   }
   /** Turn the camera; while it watches a pet it turns around that pet. */
-  const orbit=(yaw:number,pitch:number)=>{const eye=watch??scene;eye.yaw=yaw;eye.pitch=Math.min(1.28,Math.max(watch?.2:.08,pitch))}
+  const orbit=(yaw:number,pitch:number)=>{if(stroll){stroll.look(yaw,pitch);return}const eye=watch??scene;eye.yaw=yaw;eye.pitch=Math.min(1.28,Math.max(watch?.2:.08,pitch))}
   /** Move the camera by this many pixels. */
-  const pan=(x:number,y:number)=>{mine();const r=canvas.getBoundingClientRect();scene.panBy(x/r.width,y/r.height);keep()}
+  const pan=(x:number,y:number)=>{if(stroll){orbit(stroll.yaw+x*.006,stroll.pitch-y*.005);return}mine();const r=canvas.getBoundingClientRect();scene.panBy(x/r.width,y/r.height);keep()}
   let saving=0
   /** Remember the view of this map a moment after the last change. */
   const keep=()=>{
     clearTimeout(saving)
     if(!options.views)return
     saving=window.setTimeout(()=>{
-      if(stopped||scene.focus>=0||cover?.open||director||watch)return
+      if(stopped||scene.focus>=0||cover?.open||director||watch||stroll)return
       const {yaw,pitch,spot}=scene
       options.views!.write({...options.views!.read(),[world.place.region.id]:{zoom:scene.zoom,yaw,pitch,spot}})
     },400)
@@ -376,26 +529,36 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   const drive=(dt:number)=>{
     let want=0
     for(const way of held.values())want+=way
+    // On foot the same buttons walk.
+    if(stroll)want=0
     pace+=(Math.sign(want)-pace)*(1-Math.exp(-dt*7))
     if(watch){if(Math.abs(pace)>.01)zoom(Math.exp(pace*dt))}
     else if(want)mine()
-    if(!watch&&Math.abs(pace)>.01){scene.approach(pace*dt);keep()}
+    if(!watch&&!stroll&&Math.abs(pace)>.01){scene.approach(pace*dt);keep()}
     const goal={turn:0,tilt:0,near:0}
     for(const [axis,way] of steered.values())goal[axis]+=way
-    if(steered.size&&!watch&&(goal.turn||goal.tilt))mine()
+    if(steered.size&&!watch&&!stroll&&(goal.turn||goal.tilt))mine()
     for(const axis of ['turn','tilt','near'] as const){speed[axis]+=(goal[axis]-speed[axis])*(1-Math.exp(-dt*7));if(!goal[axis]&&Math.abs(speed[axis])<.01)speed[axis]=0}
-    if(speed.turn||speed.tilt){const eye=watch??scene;orbit(eye.yaw+speed.turn*dt*.95,eye.pitch+speed.tilt*dt*.6);keep()}
+    if(speed.turn||speed.tilt){const eye=stroll??watch??scene;orbit(eye.yaw+speed.turn*dt*(stroll?1.9:.95),eye.pitch+speed.tilt*dt*.6);keep()}
     if(speed.near)zoom(Math.exp(speed.near*dt*1.1))
+    // A and D carry the view to the left and to the right. Around one pet they go around it.
+    const aside=stroll?0:Math.sign([...sides.values()].reduce((sum,way)=>sum+way,0))
+    drift+=(aside-drift)*(1-Math.exp(-dt*7));if(!aside&&Math.abs(drift)<.01)drift=0
+    if(drift&&!stroll){
+      if(watch||scene.focus>=0){const eye=watch??scene;orbit(eye.yaw-drift*dt*.95,eye.pitch)}
+      else{if(aside)mine();scene.panBy(drift*dt*.5,0)}
+      keep()
+    }
     // A hand on the camera has priority.
-    whirl+=((spinning&&!drag&&!pinch&&!director?SPIN:0)-whirl)*(1-Math.exp(-dt*2.5))
-    if(whirl>1e-4)(watch??scene).yaw+=whirl*dt
+    whirl+=((spinning&&!drag&&!pinch&&!director&&!stroll?SPIN:0)-whirl)*(1-Math.exp(-dt*2.5))
+    if(whirl>1e-4&&!stroll)(watch??scene).yaw+=whirl*dt
   }
   for(const [button,way] of [[ahead,1],[back,-1]] as const){
     const id='button'+way
     button.addEventListener('pointerdown',event=>{if(event.button)return;button.setPointerCapture(event.pointerId);held.set(id,way)})
     for(const type of ['pointerup','pointercancel','lostpointercapture'] as const)button.addEventListener(type,()=>held.delete(id))
     // The keyboard and screen readers press a button without a pointer.
-    button.onclick=event=>{if(!event.detail){if(watch){zoom(way>0?1.25:.8);return}
+    button.onclick=event=>{if(!event.detail){if(stroll){world.hero.nudge(stroll.yaw,way);return}if(watch){zoom(way>0?1.25:.8);return}
       mine();scene.approach(way*.35);keep()}}
   }
   // A press turns, tilts or zooms for as long as it lasts, and starts and ends softly. A key press makes one step.
@@ -406,11 +569,12 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     button.onclick=event=>{
       if(event.detail)return
       if(axis==='near'){zoom(way>0?steps.near:1/steps.near);return}
-      if(!watch)mine();const eye=watch??scene;orbit(eye.yaw+(axis==='turn'?way*steps.turn:0),eye.pitch+(axis==='tilt'?way*steps.tilt:0));keep()
+      if(!watch&&!stroll)mine();const eye=stroll??watch??scene;orbit(eye.yaw+(axis==='turn'?way*steps.turn:0),eye.pitch+(axis==='tilt'?way*steps.tilt:0));keep()
     }
   }
-  homer.onclick=()=>{if(scene.focus>=0||!watch)inspect(-1);else look();canvas.focus()}
+  homer.onclick=()=>{if(stroll)stopWalk();else if(scene.focus>=0||!watch)inspect(-1);else look();canvas.focus()}
   spinner.onclick=()=>{
+    if(stroll)return
     if(!watch)mine()
     spin(!spinning);options.spin?.write(spinning);keep()
     options.say?.(spinning?'The camera turns slowly · R to stop':'The camera stands still')
@@ -418,8 +582,12 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   }
   /** By its place on the keyboard, so an input method for another language does not matter. */
   const walk=(event:KeyboardEvent)=>event.code==='KeyW'?1:event.code==='KeyS'?-1:0
-  canvas.addEventListener('keyup',event=>held.delete(event.code))
-  canvas.addEventListener('blur',()=>{held.delete('KeyW');held.delete('KeyS')})
+  /** The keys that are down while the viewer walks. */
+  const turning=new Set<HTMLElement>(),pressed=new Set<string>(),STEPS=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','Space','KeyQ','ShiftLeft','ShiftRight'])
+  canvas.addEventListener('keyup',event=>{held.delete(event.code);sides.delete(event.code);pressed.delete(event.code);if(event.code==='ArrowLeft'||event.code==='ArrowRight'){const button=event.code==='ArrowLeft'?swingLeft:swingRight;if(turning.delete(button))steered.delete(button)}})
+  canvas.addEventListener('blur',()=>{held.delete('KeyW');held.delete('KeyS');sides.clear();pressed.clear()
+    // A press on a camera button takes the focus away as well. Only what a key holds down ends here.
+    for(const button of [swingLeft,swingRight])if(turning.delete(button))steered.delete(button)})
   canvas.addEventListener('wheel',event=>{
     event.preventDefault()
     const lines=event.deltaMode===1?16:event.deltaMode===2?300:1,x=event.deltaX*lines,y=event.deltaY*lines
@@ -429,9 +597,9 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       const amount=Math.max(-90,Math.min(90,y))
       if(amount)zoom(Math.exp(-amount*(event.ctrlKey&&!notch?.012:.0038)),event)
     }else if(event.altKey){
-      if(watch){zoom(Math.exp(Math.max(-90,Math.min(90,y))*.005));return}
+      if(watch||stroll){zoom(Math.exp(Math.max(-90,Math.min(90,y))*.005));return}
       mine();scene.approach(Math.max(-90,Math.min(90,y))*.005);keep()
-    }else if(x||y)pan(-x,-y)
+    }else if(x||y)pan(-x,y)
   },{passive:false})
   const touches=new Map<number,{clientX:number;clientY:number}>()
   let pinch=0,middle={clientX:0,clientY:0}
@@ -455,9 +623,11 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   const beckon=(event:MouseEvent)=>{
     const rect=canvas.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top
     const far=(h:World['haunts']['list'][number])=>{const p=scene.locate([h.x,h.y+.4,h.z]);return Math.hypot(p.x*rect.width-x,p.y*rect.height-y)-Math.max(18,p.unit*rect.width*(h.r+.6))}
+    const relic=world.relics.spots.map(s=>{const p=scene.locate([s.x,s.y+.6,s.z]);return {s,d:Math.hypot(p.x*rect.width-x,p.y*rect.height-y)-Math.max(9,p.unit*rect.width*.8)}}).filter(r=>r.d<0).sort((a,b)=>a.d-b.d)[0]
+    if(relic){options.say?.(world.relics.wake(world,relic.s));return}
     const {temple}=world.place
     if(temple){
-      const p=scene.locate([temple.x,temple.y-.8,temple.z])
+      const [bx,by,bz]=temple.bell,p=scene.locate([bx,by-.6*temple.size,bz])
       if(Math.hypot(p.x*rect.width-x,p.y*rect.height-y)<Math.max(16,p.unit*rect.width*1.3)){world.bell.ring();options.say?.('The temple bell rings');return}
     }
     // A tap on a spirit tells what it is doing.
@@ -469,6 +639,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     options.say?.(pet?pet.name+' heads for '+DOING[place.kind][1]+'.':'Nobody is free to go to '+DOING[place.kind][1]+' now.')
   }
   const inspect=(index:number)=>{
+    endWalk()
     if(watch){watch=undefined;showWatch();if(index<0){outside=undefined;scene.takeOver()}else{if(outside)Object.assign(scene,outside);scene.film=outside=undefined}}
     if(director)scene.takeOver()
     endTour()
@@ -479,6 +650,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     options.say?.(index<0?'Spark 3D · '+world.place.region.name+' · Swipe to move, pinch to zoom':world.creatures[index].name+' · Drag to rotate · Esc to return')
   }
   canvas.addEventListener('dblclick',event=>{
+    if(stroll)return
     if(scene.focus>=0)inspect(-1)
     else{
       const pet=near(event)
@@ -493,7 +665,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       if(touches.size===2){pinch=spread();middle=between();drag=undefined;return}
     }
     if(drag||touches.size>1)return
-    drag={id:event.pointerId,x:event.clientX,y:event.clientY,pitch:(watch??scene).pitch,yaw:(watch??scene).yaw,moved:false,slide:event.button===1||event.shiftKey}
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,pitch:(stroll??watch??scene).pitch,yaw:(stroll??watch??scene).yaw,moved:false,slide:event.button===1||event.shiftKey}
   })
   canvas.addEventListener('pointermove',event=>{
     if(touches.has(event.pointerId))touches.set(event.pointerId,event)
@@ -506,14 +678,22 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       const dx=event.clientX-drag.x,dy=event.clientY-drag.y
       if(Math.hypot(dx,dy)>4)drag.moved=true
       if(drag.moved){
-        if(drag.slide){pan(event.clientX-drag.x,event.clientY-drag.y);drag.x=event.clientX;drag.y=event.clientY;canvas.style.cursor='move';return}
-        if(!watch)mine()
-        orbit(drag.yaw-(event.clientX-drag.x)*.011,drag.pitch+dy*.006)
+        if(drag.slide&&!stroll){pan(event.clientX-drag.x,event.clientY-drag.y);drag.x=event.clientX;drag.y=event.clientY;canvas.style.cursor='move';return}
+        if(!watch&&!stroll)mine()
+        // On foot the hand turns the head, so what it holds moves along.
+        if(stroll)orbit(drag.yaw+dx*.0062,drag.pitch-dy*.005)
+        else orbit(drag.yaw-(event.clientX-drag.x)*.011,drag.pitch+dy*.006)
         canvas.style.cursor='grabbing';keep();return
       }
     }
-    canvas.style.cursor=near(event)?'pointer':'grab'
+    canvas.style.cursor=near(event)||atHero(event)?'pointer':'grab'
   })
+  /** A click on the traveller, who waits on the map until the viewer comes. */
+  const atHero=(event:MouseEvent)=>{
+    if(stroll||watch||director||scene.focus>=0)return false
+    const rect=canvas.getBoundingClientRect(),[x,y,z]=world.hero.eyes,p=scene.locate([x,y-.6,z])
+    return Math.hypot(p.x*rect.width-event.clientX+rect.left,p.y*rect.height-event.clientY+rect.top)<Math.max(9,p.unit*rect.width*.75)
+  }
   const release=(event:PointerEvent)=>{
     touches.delete(event.pointerId)
     if(touches.size<2)pinch=0
@@ -521,7 +701,9 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     const still=!drag.moved&&event.type==='pointerup',tapped=still?near(event):undefined
     drag=undefined;canvas.style.cursor='grab'
     // While one pet is watched, a tap on another one goes over to it.
-    if(tapped&&watch&&tapped.id!==watch.id)follow(tapped.id)
+    if(still&&atHero(event))walk_()
+    else if(tapped&&watch&&tapped.id!==watch.id)follow(tapped.id)
+    else if(tapped&&stroll&&!world.hero.ride&&world.hero.reaches(tapped))ride(tapped)
     else if(tapped)greet(tapped)
     else if(still&&!watch&&!director&&scene.focus<0)beckon(event)
   }
@@ -550,17 +732,44 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   }
   canvas.addEventListener('keydown',event=>{
     if(event.ctrlKey||event.metaKey)return
+    if(stroll){
+      const {code}=event
+      if(STEPS.has(code))pressed.add(code)
+      else if(code==='ArrowLeft'||code==='ArrowRight'){const button=code==='ArrowLeft'?swingLeft:swingRight;turning.add(button);steered.set(button,['turn',code==='ArrowLeft'?1:-1])}
+      else if(code==='KeyF'){if(!event.repeat){stroll.toggle();showWalk()}}
+      else if(code==='KeyE'||event.key==='Enter'){if(!event.repeat)hello()}
+      else if(code==='KeyR'){if(!event.repeat)ride()}
+      else if(code==='KeyG'){if(!event.repeat&&!wake())pray()}
+      else if(code==='KeyL'){if(!event.repeat)seeker.click()}
+      // Esc gets off first, and leaves the walk after that.
+      else if(event.key==='Escape'&&world.hero.ride){if(!event.repeat)ride()}
+      else if(code==='KeyP'||event.key==='Escape'||event.key==='0'||event.key==='Home'){if(!event.repeat)stopWalk()}
+      else if(code==='KeyV'){if(!event.repeat)watcher.click()}
+      else if(code==='KeyC'){if(!event.repeat)filmer.click()}
+      else if(code==='KeyT'){if(!event.repeat)fold.click()}
+      else if(code==='KeyK'){if(!event.repeat)lens.click()}
+      else if(code==='KeyM'){if(!event.repeat)speakerKnob.click()}
+      else if(event.key==='+'||event.key==='=')zoom(1.25)
+      else if(event.key==='-'||event.key==='_')zoom(.8)
+      else return
+      event.preventDefault()
+      return
+    }
+    if(event.code==='KeyP'){if(!event.repeat)walker.click();event.preventDefault();return}
     if(walk(event))held.set(event.code,walk(event))
+    else if(event.code==='KeyA'||event.code==='KeyD')sides.set(event.code,event.code==='KeyA'?-1:1)
     else if(event.code==='KeyR'){if(!event.repeat)spinner.click()}
     else if(event.code==='KeyC'){if(!event.repeat)filmer.click()}
     else if(event.code==='KeyV'){if(!event.repeat)watcher.click()}
     else if(event.code==='KeyT'){if(!event.repeat)fold.click()}
     else if(event.code==='KeyK'){if(!event.repeat)lens.click()}
+    else if(event.code==='KeyL'){if(!event.repeat)seeker.click()}
+    else if(event.code==='KeyF'){if(!event.repeat)rover.click()}
     else if(watch&&(event.code==='KeyN'||event.code==='KeyB'||event.code==='BracketRight'||event.code==='BracketLeft'))turnTo(event.code==='KeyN'||event.code==='BracketRight'?1:-1)
     else if(event.code==='KeyM'){if(!event.repeat)speakerKnob.click()}
     else if(event.code==='KeyI'){if(!event.repeat)teller.click()}
     else if(event.key.toLowerCase()==='g')form.click()
-    else if(event.key.toLowerCase()==='d'&&!duel.hidden)duel.click()
+    else if(event.code==='KeyX'&&!duel.hidden)duel.click()
     else if(event.shiftKey&&event.key.startsWith('Arrow'))pan(...({ArrowLeft:[-40,0],ArrowRight:[40,0],ArrowUp:[0,-40],ArrowDown:[0,40]} as Record<string,[number,number]>)[event.key])
     else if(event.key==='ArrowLeft'){if(!watch)mine();orbit((watch??scene).yaw+.15,(watch??scene).pitch)}
     else if(event.key==='ArrowRight'){if(!watch)mine();orbit((watch??scene).yaw-.15,(watch??scene).pitch)}
@@ -610,11 +819,16 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   let openers:Member[]=[],entering=0,idle=false,settled=false
   // Load just one file at a time. The loading screen stays until everyone can enter.
   const advanceParty=()=>{
+    const turn=++entering
+    pending=undefined
     if(!opens(page))page=[HOME,...LINEUPS.keys()].find(opens)??HOME
     const shared=page>=HOME
     if(!shared)openers=[]
     else if(!openers.length)openers=shuffled(cast(),Math.random).sort((a,b)=>Number(homely.has(catalogId(b.id)))-Number(homely.has(catalogId(a.id)))).slice(0,3)
     const members=shared?openers.map(o=>cast().find(m=>m.id===o.id)).filter(m=>m!==undefined):cast(),first=members.map(m=>m.forms[0]),missing=first.find(f=>!drawable(f)),{name}=regionOf(lineup(page).gen)
+    // Free the old party before allocating GPU storage for the next one.
+    const kept=new Set(members.flatMap(m=>m.forms))
+    for(const name of loaded)if(!kept.has(name))forget(name)
     if(!members.length){
       // Nobody is left on any map: they are switched off, or no file could be read.
       const off=absent.size>0
@@ -635,7 +849,6 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     pending=undefined
     cover?.show(name,'Raising the island…',1,1)
     // Let the last line appear before the map is built, which takes a moment.
-    const turn=++entering
     const enter=()=>{
       if(stopped||turn!==entering)return
       speaker.prepare()
@@ -643,14 +856,13 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       world=populate(members,world.size)
       if(shared)world.open(cast())
       openers=[]
-      const kept=new Set(members.flatMap(m=>m.forms))
-      for(const name of loaded)if(!kept.has(name))forget(name)
+      announced=undefined;last=0;budget.reset()
       duel.hidden=!shared
       // Without imported models a map may hold only pets with a single form.
       form.hidden=!world.creatures.some(c=>c.forms.length>1||AWAKENINGS[c.forms[0]])
       world.advance(0)
       refreshControls()
-      const filming=touring,watching=!!watch
+      const filming=touring,watching=!!watch,walking=!!stroll
       // The scene still holds the map before this one, so name the new region.
       inspect(-1);scene.inspect(-1,world.place.region)
       const view=options.views?.read()[world.place.region.id]
@@ -662,6 +874,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       paint()
       if(filming)roll()
       if(watching)follow(world.creatures[0]?.id)
+      if(walking)walk_(true)
       cover?.hide()
       canvas.focus()
       fetchForms()
@@ -718,19 +931,20 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   const revisions=new Map<Slot,number>()
   const model=async(slot:Slot,data:string|ArrayBuffer|null)=>{
     if(stopped||!slots.includes(slot))return
-    const expected=()=>pending?.name===slot
+    const ticket=pending
+    const expected=()=>pending===ticket&&ticket?.name===slot
     if(!expected())return
     const spare=!!pending?.spare
     const revision=(revisions.get(slot)??0)+1
     revisions.set(slot,revision)
     const key='glb'+slots.indexOf(slot)
+    const bodies:WorldModel[]=[]
     try{
       if(!data||!options.loader)throw Error('Missing model loader')
       const loader=await options.loader()
       const bytes=typeof data==='string'?await loader.bytesOf(data):new Uint8Array(data)
       // Two of a kind need a model each: one model holds one pose.
       const copies=Math.max(1,lineup(page).members.filter(m=>m.forms[0]===slot).length)
-      const bodies=[]
       for(let i=0;i<copies;i++)bodies.push(await loader.load(gl,slot,bytes,lighting))
       if(stopped||revisions.get(slot)!==revision||!expected()){for(const b of bodies)b.dispose();return}
       bodies.forEach((body,i)=>scene.replace(slot+(i?'#'+i:''),body))
@@ -738,6 +952,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       canvas.dataset[key]=String(bodies[0].clips)
       if(!spare)options.say?.(slot+' · GLB · '+(bodies[0].clips?bodies[0].clips+' clips':'Live motion'))
     }catch(e){
+      for(const body of bodies)body.dispose()
       if(stopped||revisions.get(slot)!==revision||!expected())return
       drop(slot)
       canvas.dataset[key]='error'
@@ -754,20 +969,34 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       fetchForms()
     }else advanceParty()
   }
-  const dispose=()=>{speaker.dispose();card.remove();scene.disposeModels();fold.remove();delete document.body.dataset.sparkTools;delete document.body.dataset.sparkCamera;form.remove();group.remove();duel.remove();side.remove();plate.remove();picker.remove();cover?.remove();stopped=true;cancelAnimationFrame(request)}
+  const events=new AbortController()
+  const interact=()=>{activity.playingUntil=performance.now()+3000}
+  for(const name of ['pointerdown','wheel','keydown'])canvas.closest('main')?.addEventListener(name,interact,{capture:true,passive:true,signal:events.signal})
+  canvas.addEventListener('pointermove',e=>{if(e.buttons)interact()},{signal:events.signal})
+  const dispose=()=>{
+    if(stopped)return
+    events.abort();clearTimeout(saving)
+    speaker.dispose();card.remove();scene.disposeModels();sessions.dispose();fold.remove();delete document.body.dataset.sparkTools;delete document.body.dataset.sparkCamera;form.remove();group.remove();duel.remove();side.remove();plate.remove();compass.remove();delete document.body.dataset.sparkWalk;picker.remove();cover?.remove();stopped=true;cancelAnimationFrame(request)
+    if(!gl.isContextLost())gl.getExtension('WEBGL_lose_context')?.loseContext()
+  }
   canvas.addEventListener('webglcontextlost',()=>{if(!stopped){dispose();options.lost?.()}})
   // Draw once now: a driver that fails does so here, while the caller can still fall back.
   world.advance(0);paint()
   if(gl.isContextLost()||gl.getError())throw Error('The GPU could not draw Spark 3D')
-  canvas.after(fold,picker,group,form,duel,side,plate)
+  if(options.focused===undefined)for(const name of ['focus','blur'])window.addEventListener(name,visibility,{signal:events.signal})
+  document.addEventListener('visibilitychange',visibility,{signal:events.signal})
+  canvas.after(fold,picker,group,form,duel,side,plate,compass,sessions.panel)
   request=requestAnimationFrame(tick)
   const work=(next:Work)=>{
     if(!next||typeof next!=='object')return
     const was=labour
     labour={busy:next.busy===true,running:next.running===true,failing:next.failing===true,passed:Number(next.passed)||0,fresh:next.fresh===true,finished:Number(next.finished)||0,rung:next.rung===true,asked:Number(next.asked)||0,sent:next.sent===true}
+    labour.sessions=sessionRows(next.sessions)
+    sessions.show(labour.sessions);world.guides.tell(world,labour.sessions)
     world.skies.overcast=labour.failing
     const call=world.bell.tell(labour)
-    if(call)options.say?.(call==='done'?'A task is done · the temple bell rings':'Your prompt is on its way · the temple bell answers')
+    if(call)world.magic.tell(world,call)
+    if(call)options.say?.(call==='done'?'A task is done · the circles open above the altar':'Your prompt is on its way · the temple bell answers')
     if(world.vigil.tell(labour))options.say?.('Checks passed · the legends answer')
     else if(labour.failing&&!was.failing)options.say?.('A check failed · clouds gather')
   }
@@ -780,5 +1009,5 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     }
     if(!stopped)speaker.voices(known)
   }
-  return {festivals(on){festive=on;world.feasts.on=on},celebrate(what){if(world.feasts.show(what)&&!world.place.region.cycle)options.say?.('Nights fall in the Valley and the Arena. Go there to see it')},model,roster,cries,work,hide,settle,sound(on,levels,sample){speaker.loud(levels);if(on!==speaker.on){speaker.switch(on);showSound()}if(sample)speaker.sample()},seeThrough(on){scene.through=on},spirits(crowd,scale){folk=[crowd,scale];world.wilds.populate(...folk)},look(when,look){season=when;style=look;world.seasons.choose(when);world.wilds.dress(look)},aura(power){if(Number.isFinite(power))world.auras.power=halo=Math.max(0,Math.min(1.5,power))},setSize(percent){world.size=Math.max(.5,Math.min(1.8,percent/100))},dispose}
+  return {focus,graphics(value){budget=new FrameBudget(graphics(value))},festivals(on){festive=on;world.feasts.on=on},celebrate(what){if(world.feasts.show(what)&&!world.place.region.cycle)options.say?.('Nights fall in the Valley and the Arena. Go there to see it')},model,roster,cries,work,hide,settle,sound(on,levels){speaker.loud(levels);if(on!==speaker.on){speaker.switch(on);showSound()}},seeThrough(on){scene.through=on},roam,spirits(crowd,scale){folk=[crowd,scale];world.wilds.populate(...folk)},look(when,look){season=when;style=look;world.seasons.choose(when);world.wilds.dress(look)},aura(power){if(Number.isFinite(power))world.auras.power=halo=Math.max(0,Math.min(1.5,power))},setSize(percent){world.size=Math.max(.5,Math.min(1.8,percent/100))},dispose}
 }

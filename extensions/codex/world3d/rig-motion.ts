@@ -16,6 +16,8 @@ type Style={
   feelers?:'whip'|'fan'|'crest'
   /** How far the wings rise before a strike, and how far the neck follows it down. */
   raise?:number;nod?:number
+  /** It runs in the air as it does on the ground. */
+  gallops?:boolean
   /** The only clip of the file is a pose for a group picture. The body breathes, looks around and sways on top of it. */
   alive?:boolean
 }
@@ -38,7 +40,7 @@ const styles:Partial<Record<Slot,Style>>={
   Kyurem:{kind:'biped',reach:'claw',nod:.1},
   Xerneas:{kind:'quad',rear:.2},
   Yveltal:{kind:'wing',flap:.36,tempo:2.4},
-  Solgaleo:{kind:'quad',rear:.22},
+  Solgaleo:{kind:'quad',rear:.22,gallops:true},
   Lunala:{kind:'wing',flap:.32,tempo:2,raise:.5},
   Necrozma:{kind:'float',reach:'slash'},
   Zacian:{kind:'quad',rear:.24},
@@ -92,6 +94,9 @@ export const swing=(v:number)=>{
   const k=v>.78?(1-v)/.22:max(0,v)/.78
   return k*k*(3-2*k)
 }
+
+/** Pain sets in quickly, stays as long as it lasts and goes softly. */
+export const wince=(v:number)=>{const k=max(0,Math.min(1,v));return 1.7*k*k*(3-2*k)}
 
 /** Where an animal looks when nothing calls: to one side, held for a while, then to another. -1..1, without a jump. */
 export const glance=(t:number,seed=0)=>{
@@ -148,15 +153,15 @@ export function rigMotion(slot:Slot,root:Object3D,overlay=false,custom?:Style):L
   const rings=slot==='Hoopa'?hoopaArms(root):undefined
 
   const bend=(j:Joint,m:Motion,phase:number):[number,number,number]=>{
-    const {time:t,bank,roar,charge:up}=m,air=m.air??0,pace=m.pace*(1-air)
+    const {time:t,bank,roar,charge:up}=m,air=m.air??0,pace=m.pace*(style.gallops?1:1-air)
     const {role,side:s,index:i,length:n}=j
-    const hit=swing(m.release),hurt=swing(m.hurt),live=overlay&&!style.alive?0:1,calm=style.alive?(1-up)*(1-hit)*(1-hurt)*(1-pace*.55):0
+    const hit=swing(m.release),hurt=wince(m.hurt),live=overlay&&!style.alive?0:1,calm=style.alive?(1-up)*(1-hit)*max(0,1-hurt)*(1-pace*.55):0
     const flap=style.flap??0,w=style.tempo??2
     const front=role==='arm'||role==='forearm'||role==='hand'
     // Diagonal pairs move together; two-legged pets swing the opposite arm.
     const step=phase+((s>0)===front?PI:0)
     const go=sin(step)*pace,lift=max(0,cos(step))*pace
-    const crouch=walks?.2*up+.1*hurt:0
+    const crouch=walks?.2*up+.13*hurt:0
     let x=0,y=0,z=0
     switch(role){
       case 'spine':
@@ -179,7 +184,7 @@ export function rigMotion(slot:Slot,root:Object3D,overlay=false,custom?:Style):L
         // The head goes first, the neck follows, and it tilts a little when it is curious.
         if(style.alive){y=.36*glance(t+.22)*calm;x+=.13*glance(t+.2,1)*calm;z=.16*glance(t*.7,2)*calm}
         break
-      case 'jaw':x=.08*up+.42*hit+.36*roar+.14*hurt;break
+      case 'jaw':x=.08*up+.42*hit+.36*roar+.24*hurt;break
       case 'upperjaw':x=-.05*up-.24*hit-.16*roar;break
       case 'tail':{
         const wag=.26*sin(t*1.9-i*.55)*live+.14*pace*sin(phase-i*.5)
@@ -324,7 +329,7 @@ function hoopaArms(root:Object3D){
   const spots=[[5.6,7.6,2.6],[7.2,12,.8],[5.8,16.6,-.8]],aims=[[.7,-.42,.62],[.92,.02,.4],[.68,.66,.3]]
   const p=new Vector3(),v=new Vector3(),aim=new Vector3(),ahead=new Vector3(0,0,1),q=new Quaternion()
   return (m:Motion)=>{
-    const {time:t,charge,roar}=m,hit=swing(m.release),hurt=swing(m.hurt)
+    const {time:t,charge,roar}=m,hit=swing(m.release),hurt=wince(m.hurt)
     for(const {side:s,row,origin,parts} of arms){
       const [x,y,z]=spots[row],[a,b,c]=aims[row],float=sin(t*1.7+row*1.3+s*.6)
       // The fists draw back, then punch forward one after another.

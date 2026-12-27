@@ -1,6 +1,6 @@
 import {Bone,BufferAttribute,Mesh,Skeleton,SkinnedMesh,Quaternion,Vector3,Euler,type Object3D} from 'three'
 import type {Slot} from '../spark-glb'
-import {swing,type Layer} from './rig-motion'
+import {swing,wince,type Layer} from './rig-motion'
 import type {Motion} from './motion'
 
 const {sin,max,min}=Math
@@ -131,7 +131,7 @@ export function originRig(slot:Slot,root:Object3D):Layer|undefined{
   return {
     reset(){for(const b of bones)b.quaternion.identity()},
     apply(m:Motion){
-      const {time:t,pace,bank,charge:up,roar}=m,hit=swing(m.release),hurt=swing(m.hurt)
+      const {time:t,pace,bank,charge:up,roar}=m,hit=swing(m.release),hurt=wince(m.hurt)
       for(const {bone,tail,head,wing,link,side} of joints){
         let x=0,y=0,z=0
         if(wing>=0){

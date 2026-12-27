@@ -1,4 +1,5 @@
 import type {Vec3} from './gl'
+import {Pilgrims,type Climb} from './pilgrims'
 import {CARD,Vfx} from './vfx'
 import {seeded} from './geometry'
 import {OPENING,type Place} from './place'
@@ -32,13 +33,15 @@ export type Spirit={x:number;z:number;y:number;vx:number;vz:number;yaw:number;st
   way?:[number,number][]
   /** Where it steps on land after a flight. */
   landing?:[number,number]
-  /** Off the ground: on a bridge or in the ferry. */
+  /** Off the ground: on a bridge, in the ferry or on the mountain of the altar. */
   aloft?:boolean
+  /** On the stair to the altar, or kneeling before it. */
+  rite?:'up'|'pray'|'down'
   /** How far it is with a paper lantern: 0..1 while it lights and lifts it. Not set without one. */
   lamp?:number}
 /** A paper lantern that somebody has let go, up into the sky or out on the water. */
 export type Lantern={x:number;y:number;z:number;vx:number;vz:number;yaw:number;water:boolean;age:number;life:number;size:number;seed:number;tone:number}
-type Game='lanterns'|'stroll'|'tag'|'ring'|'rest'|'visit'|'work'|'travel'|'cross'|'near'
+type Game='lanterns'|'stroll'|'tag'|'ring'|'rest'|'visit'|'work'|'travel'|'cross'|'near'|'altar'
 type Span={path:Vec3[];from:[number,number];to:[number,number]}
 export type Troop={spirits:Spirit[];game:Game;until:number;x:number;z:number;chaser:number;shown:number;gone:boolean;pet?:string;calm:number;
   /** Its own look, for viewers who like them mixed. */
@@ -49,7 +52,7 @@ export type Troop={spirits:Spirit[];game:Game;until:number;x:number;z:number;cha
   leaves?:boolean;
   /** Where it stays while it visits another part of the map, and until when. */
   base?:[number,number];abroad?:number
-  act?:Act;trip?:Trip;span?:Span
+  act?:Act;trip?:Trip;span?:Span;climb?:Climb
   post?:Haunt;last?:Haunt;grace:number;phase:number;
   /** It has stopped for something great. */
   awe?:Awe
@@ -100,6 +103,8 @@ export class Wilds {
   readonly homage:Homage
   /** The lantern ferries between the islands. They are there once the map is known. */
   ferries?:Ferries
+  /** Those who climb to the altar. */
+  pilgrims?:Pilgrims
   /** What they look like. */
   style:SoulStyle='mixed'
   dress(style:unknown){if(SOUL_STYLES.includes(style as SoulStyle))this.style=style as SoulStyle}
@@ -151,8 +156,12 @@ export class Wilds {
     // One point stands for an equal share of the map, so their number tells how much land there is.
     for(let i=0;i<all;i++){const a=i*2.39996,r=wide*Math.sqrt((i+.5)/all),x=cos(a)*r,z=sin(a)*r;if(this.stands(world,x,z))meadows.push({at:[x,z],hidden:min(2,covered(world,x,z,OPENING,.6)),far:16})}
     this.many=max(30,min(SPIRITS,Math.round(meadows.length/all*PI*wide*wide/ROOM)))
+    // Two troops live at the foot of the mountain with the altar.
+    this.pilgrims=new Pilgrims(place)
+    const {foot}=this.pilgrims
     for(let n=0;n<SPIRITS&&meadows.length;n++){
-      const next=meadows.reduce((a,b)=>b.far-b.hidden*.7>a.far-a.hidden*.7?b:a),[x,z]=next.at
+      const by=foot&&n<2?meadows.filter(m=>m.far>3&&hypot(m.at[0]-foot[0],m.at[1]-foot[1])<9):[]
+      const next=by.length?by.reduce((a,b)=>hypot(b.at[0]-foot![0],b.at[1]-foot![1])<hypot(a.at[0]-foot![0],a.at[1]-foot![1])?b:a):meadows.reduce((a,b)=>b.far-b.hidden*.7>a.far-a.hidden*.7?b:a),[x,z]=next.at
       if(next.far<1.6)break
       this.homes.push(next.at)
       for(const m of meadows)m.far=min(m.far,hypot(m.at[0]-x,m.at[1]-z))
@@ -171,6 +180,7 @@ export class Wilds {
       const troop:Troop={spirits:Array.from({length:size},()=>{const kind=[0,0,0,1,2,3][floor(random()*6)];return {x:0,z:0,y:0,vx:0,vz:0,yaw:random()*6,step:random()*6,pace:0,hop:0,bow:0,kind,robe:floor(random()*5),ember:random()<.6,size:(kind===3?.46:.62)+random()*.1,shy:0,wait:random()*2,offset:random()*PI*2,sit:0,tool:0,glide:0,task:0,bite:0}}),
         game:'rest',until:0,x:0,z:0,look:i%LOOKS.length,home:homes[i],chaser:0,shown:0,gone:false,calm:0,grace:0,phase:random()}
       this.settle(world,troop);troops.push(troop);n+=size
+      if(!i&&world.time<9&&this.keeper(troop)&&this.pilgrims!.room(troops,troop))this.pilgrims!.begin(world,troops,troop,true)
     }
   }
   /** What the map has now, for the panel and the tests. */
@@ -190,6 +200,7 @@ export class Wilds {
     for(const t of this.troops)this.play(world,t,dt,landed)
     // The last ones of the list go first, so the homes that are left stay evenly spread.
     while(this.troops.length&&this.troops[this.troops.length-1].leaves&&this.troops[this.troops.length-1].shown<.03)this.leave(this.troops.pop()!)
+    this.pilgrims!.shine(world,this.troops)
     this.warm(world);this.trades.update(world,dt,vfx);this.ferries!.update(world,dt)
     this.drift(world,dt)
     this.glow(world,dt,landed)
@@ -222,6 +233,8 @@ export class Wilds {
     // Guests go home after a while, and some set out to see another part of the map.
     const back=!!t.base&&world.time>t.abroad!
     if((back||!t.base&&random()<.34)&&(random()<.5?this.embark(world,t)||this.cross(world,t):this.cross(world,t)||this.embark(world,t)))return
+    // Those who live at the foot of the mountain climb to the altar most of the time, and neighbours come along.
+    if(!t.base&&random()<(this.keeper(t)?.8:this.keeper(t,17)?.2:0)&&this.climb(world,t))return
     // After dark, and now and then by day, they let paper lanterns fly.
     if(random()<.13+.2*this.night(world)&&this.kindle(world,t))return
     if(random()<.78&&this.approach(world,t))return
@@ -354,6 +367,15 @@ export class Wilds {
     t.pet=undefined;t.game='travel';t.trip={...at,state:'queue'};t.until=world.time+100
     return true
   }
+  private keeper(t:Troop,near=9.5){const foot=this.pilgrims?.foot;return !!foot&&hypot(t.home[0]-foot[0],t.home[1]-foot[1])<near}
+  /** Go up to the altar, if there is room to kneel. */
+  private climb(world:World,t:Troop){
+    const {foot}=this.pilgrims!
+    if(!foot||!this.pilgrims!.room(this.troops,t))return false
+    this.quit(t)
+    if(!this.lead(world,t,...foot))return false
+    this.pilgrims!.begin(world,this.troops,t);return true
+  }
   /** Walk over a bridge nearby, with a stop in the middle to look at the water. */
   private cross(world:World,t:Troop){
     const {place}=world,base=t.base??t.home
@@ -379,8 +401,8 @@ export class Wilds {
   /** Give up a journey. */
   private leave(t:Troop){
     if(t.trip&&t.trip.state!=='queue')t.trip.ferry.crew=[]
-    t.trip=t.span=undefined
-    for(const s of t.spirits){s.along=s.gaze=s.way=s.landing=undefined;s.over=s.aloft=false}
+    t.trip=t.span=t.climb=undefined
+    for(const s of t.spirits){s.rite=s.along=s.gaze=s.way=s.landing=undefined;s.over=s.aloft=false}
   }
   /** They are on the other side now. Far from home they stay for a while as guests. */
   private arrive(world:World,t:Troop,x:number,z:number){
@@ -392,6 +414,7 @@ export class Wilds {
   private journey(world:World,t:Troop){
     const {trip,span}=t
     if(span&&t.spirits.every(s=>s.over&&!s.aloft)){this.arrive(world,t,...span.to);return}
+    if(t.climb&&t.spirits.every(s=>s.over&&!s.aloft)){this.arrive(world,t,...this.pilgrims!.foot!);return}
     if(!trip)return
     const {ferry,side}=trip,[x,,z]=ferry.docks[side],size=grown(world)
     if(trip.state==='queue'){
@@ -405,6 +428,7 @@ export class Wilds {
   }
   /** One frame on a bridge or in the ferry. */
   private carry(world:World,t:Troop,s:Spirit,i:number,dt:number){
+    if(s.rite){this.pilgrims!.carry(world,t,s,i,dt,s.size*grown(world));return}
     const {time}=world,ease=1-exp(-dt*4),{trip,span}=t
     s.vx=s.vz=0;s.shy=0;s.glide=0;s.hop=max(0,s.hop-dt*1.9);s.bow+=((t.hush?.7:0)-s.bow)*ease
     if(trip){
@@ -438,7 +462,7 @@ export class Wilds {
     const t=this.troops.find(t=>t.spirits.includes(s))
     if(!t)return 'A spirit rows across the water.'
     const pet=world.find(t.pet)?.name
-    return 'A spirit '+(t.hush?'listens to the bell':t.awe&&t.awe.t>0?(s.bow>.15?'bows to ':'looks up at ')+(world.find(t.awe.id)?.name??'the light'):t.game==='near'&&pet?'keeps '+pet+' company':t.trip?t.trip.state==='ride'?'sails in the cloud boat':'waits for the cloud boat':t.span?'crosses the bridge':t.game==='work'&&t.act?t.act==='farm'?['hoes the field','plants rice','waters the seedlings','harvests ripe rice'][s.stage??0]:JOB[t.act].says:t.game==='tag'?'plays tag':t.game==='ring'?'dances in a ring':t.game==='lanterns'?'lets a paper lantern fly':t.game==='visit'?'looks up at '+(pet??'a legend'):t.game==='stroll'?'goes for a walk':'takes a rest')+'.'
+    return 'A spirit '+(t.hush?'listens to the bell':t.awe&&t.awe.t>0?(s.bow>.15?'bows to ':'looks up at ')+(world.find(t.awe.id)?.name??'the light'):t.game==='near'&&pet?'keeps '+pet+' company':t.trip?t.trip.state==='ride'?'sails in the cloud boat':'waits for the cloud boat':t.span?'crosses the bridge':t.climb?s.rite==='pray'?'prays at the altar below the bell':s.rite==='up'?'climbs to the altar':s.over||s.rite?'comes back from the altar':'is on its way to the altar':t.game==='work'&&t.act?t.act==='farm'?['hoes the field','plants rice','waters the seedlings','harvests ripe rice'][s.stage??0]:JOB[t.act].says:t.game==='tag'?'plays tag':t.game==='ring'?'dances in a ring':t.game==='lanterns'?'lets a paper lantern fly':t.game==='visit'?'looks up at '+(pet??'a legend'):t.game==='stroll'?'goes for a walk':'takes a rest')+'.'
   }
   private play(world:World,t:Troop,dt:number,landed:readonly {at:Vec3;foe:number;user:number}[]){
     const {time,place}=world,{random}=this
@@ -471,6 +495,7 @@ export class Wilds {
       else if(s.way?.length){[gx,gz]=s.way[0];pace=1;if(hypot(gx-s.x,gz-s.z)<.5)s.way.shift()}
       else if(t.trip&&s.goal){[gx,gz]=s.goal;pace=.95}
       else if(t.span){const [x,z]=s.over?t.span.to:t.span.from;gx=x+(s.over?cos(a)*.9:0);gz=z+(s.over?sin(a)*.9:0);pace=.95;if(!s.over&&hypot(gx-s.x,gz-s.z)<.7&&t.spirits.every(o=>o===s||o.along===undefined||o.along>1.1)){s.aloft=true;s.along=0;s.gaze=3+random()*4}}
+      else if(t.climb){const [x,z]=this.pilgrims!.foot!;gx=x+(s.over?cos(a)*1.1:0);gz=z+(s.over?sin(a)*1.1:0);pace=.95;if(!s.over)this.pilgrims!.enter(t,s,i,s.size*grown(world))}
       else if(t.game==='tag'&&t.spirits.length>1){
         const it=t.spirits[t.chaser%t.spirits.length]
         if(s===it){
@@ -567,7 +592,7 @@ export class Wilds {
       for(const l of landed){const u=s.x-l.at[0],v=s.z-l.at[2],far=hypot(u,v)||1;if(far<7){s.vx+=u/far*2.4;s.vz+=v/far*2.4;s.tx=s.x+u/far*5;s.tz=s.z+v/far*5}}
       s.x+=s.vx*dt;s.z+=s.vz*dt
       const show=ramp(s.age,0,4)*(1-ramp(s.age,s.life-5,s.life))*light
-      for(let j=0;j<s.n*many;j++){
+      for(let j=0;j<s.n*many*world.wayside.density;j++){
         // Every one goes its own way within the swarm.
         const k=j*1.7+s.seed,w=.32+.2*((j*.618)%1),x=s.x+s.r*(sin(time*w+k)+.45*sin(time*w*2.3+k*3)),z=s.z+s.r*(cos(time*w*.83+k*1.3)+.45*sin(time*w*1.9+k*2)),blink=.12+.88*max(0,sin(time*(.8+.5*((j*.37)%1))+k*2))**1.6
         const p:Vec3=[x,place.surface(x,z)+.55+.75*(1+sin(time*w*1.6+k*2.1))+.25*s.r*((j*.73)%1),z],tone:Vec3=j%4?[.95,1,.5]:[1,.86,.45]

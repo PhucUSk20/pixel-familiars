@@ -107,10 +107,32 @@ function inflow(s:Scene,color:(i:number)=>Vec3,count:number,q:number,far=3.2){
   if(q<=0)return
   for(let i=0;i<count;i++){const t=(s.age*.75+i/count)%1,a=i*2.4+t*2.6,r=(1-t)*far*s.size+.2,o=orbit(s.at,r,a,(1-t)*sin(i*3.7)*1.7*s.size),n=orbit(s.at,r*.76,a+.34,(1-t)*sin(i*3.7)*1.5*s.size);s.vfx.pipe(o,n,.075*s.size,color(i),q*sin(t*PI),PIPE.streak);if(i%3===0)s.vfx.ball(n,.09*s.size,color(i),q*sin(t*PI))}
 }
-/** The cocoon breaks into pieces that fly outwards. */
+/** The cocoon breaks: flat panes of glass fly outwards, turning, and fall out of the air. */
 function shatter(s:Scene,color:(i:number)=>Vec3,q:number,count=16,glow=.7){
   if(q<=0||q>=1)return
-  for(let i=0;i<count;i++){const y=1-2*(i+.5)/count,h=Math.sqrt(1-y*y),a=i*2.4+s.seed,r=s.size*(1.25+3*(1-(1-q)**2));s.vfx.gem(add(s.at,[cos(a)*h*r,y*r-q*q*1.4*s.size,sin(a)*h*r]),[cos(a+q*6),sin(i+q*7),sin(a+q*5)],.55*s.size*(1-q*.6),.19*s.size*(1-q*.6),color(i),glow,1-q)}
+  const n=Math.ceil(count*1.6)
+  for(let i=0;i<n;i++){
+    const y=1-2*(i+.5)/n,h=Math.sqrt(1-y*y),a=i*2.4+s.seed,r=s.size*(1.2+(2.6+1.3*sin(i*5.3))*(1-(1-q)**2.6)),big=.75+.5*sin(i*3.7)**2
+    s.vfx.gem(add(s.at,[cos(a)*h*r,y*r*.85-q*q*1.7*s.size,sin(a)*h*r]),[cos(a+q*4),sin(i+q*5),sin(a+q*3.4)],.62*big*s.size*(1-q*q),.3*big*s.size*(1-q*q),i%3?color(i):WHITE,glow,1-q*q,.12)
+  }
+}
+/**
+ * Space around the body gives way. It cracks like a pane of glass while the power builds up; when the new form comes the pane bursts,
+ * another sky stands open behind the body with gashes running off it, and then it all mends.
+ */
+function fracture(s:Scene,color:Vec3,{power=1,gashes=2}:{power?:number;gashes?:number}={}){
+  const {vfx,p,at,foot,size}=s,{eye}=vfx,crack=ramp(p,.05,.44),mend=1-ramp(p,.76,.96),open=ramp(p,.4,.55)*(1-ramp(p,.72,.9)),r=size*power
+  if(crack<=0||mend<=0)return
+  const behind=add(add(at,eye,-1.35*size),UP,.85*size),floor:[number,number]=[foot[1]-.1*size,1.3*size],pale=mix(color,WHITE,.55)
+  vfx.card(behind,3.5*r,pale,.95*crack*mend,CARD.shatter,{t:.15+.95*crack,seed:s.seed,floor})
+  vfx.card(add(foot,UP,.04),2.7*r,pale,.7*crack*mend,CARD.shatter,{flat:true,t:.1+crack,seed:s.seed+7})
+  if(open>0){
+    vfx.card(behind,(1.2+1.75*open)*r,color,Math.min(1,open*3),CARD.hole,{seed:s.seed+3,floor})
+    for(let i=0;i<gashes;i++)vfx.card(add(behind,eye,.1*size*(i+1)),3.7*r,i&1?pale:color,Math.min(1,open*3),CARD.rent,{spin:.72-i*1.35+.4*sin(s.seed),t:(.85-.2*i)*open,seed:s.seed+i*5,floor})
+  }
+  // The last pane is the one before the body. It breaks when the new form steps through.
+  const front=ramp(p,.2,.46)*(1-ramp(p,.52,.57));if(front>0)vfx.card(add(at,eye,1.25*size),2.1*r,WHITE,.6*front,CARD.shatter,{t:.2+.8*front,seed:s.seed+11})
+  const snap=1-Math.abs(p-SWAP)/.05;if(snap>0)vfx.card(add(at,eye,.6*size),3.4*r,WHITE,snap*.9,CARD.star,{spin:s.seed})
 }
 /** The mark that lights up above the new form. */
 function mark(s:Scene,style:number,color:Vec3,size=1){
@@ -130,6 +152,8 @@ const quake=(s:Scene,color:Vec3,q:number,r=2.6)=>s.vfx.card(s.foot,r*s.size,colo
 export function perform(s:Scene,change:Change){
   const {vfx,p,size,at,foot,age}=s,{color}=change,build=ramp(p,.02,.24)*(1-ramp(p,.52,.66)),wrap=ramp(p,.2,.4)*(1-ramp(p,.6,.64)),out=clamp((p-.6)/.32)
   if(s.back)return calm(s,color)
+  if(change.rite==='gene')fracture(s,color,{power:.62,gashes:1})
+  else fracture(s,color,change.rite==='space'?{power:1.1,gashes:2}:{gashes:change.rite==='shadow'||change.rite==='burst'||change.rite==='galar'?3:2})
   boom(s,color)
   switch(change.rite){
     case 'mega':case 'cells':
@@ -165,7 +189,7 @@ export function perform(s:Scene,change:Change){
       vfx.ball(at,1.45*size,color,wrap,BALL.shell,1,s.seed);shatter(s,()=>[.5,.85,1],out,18);break
     case 'space':
       // Space tears open around the Lustrous Globe.
-      for(let i=0;i<4;i++)vfx.card(orbit(at,1.6*size,i*1.57+s.seed,.4*sin(i*2.1)*size),1.5*size*max(build,wrap),color,max(build,wrap),CARD.rift,{spin:.6+i*.9,seed:i})
+      for(let i=0;i<2;i++)vfx.wound(orbit(at,2.3*size,i*PI+s.seed,(.7+.4*sin(i*2.1))*size),.95*size,color,ramp(p,.04+.05*i,.3+.05*i)*(1-ramp(p,.7,.86)),{spin:.6+i*.9,seed:i*4,floor:[foot[1],.8*size]})
       for(let i=0;i<8;i++)vfx.ball(orbit(at,(2.1-.9*wrap)*size,i*.785+age*2.4,.5*sin(i+age*2)*size),.18*size,[1,.8,.93],max(build,wrap))
       vfx.ball(at,1.45*size,color,wrap,BALL.shell,1,s.seed);shatter(s,i=>i&1?WHITE:[1,.6,.9],out,18);break
     case 'shadow':
@@ -223,6 +247,7 @@ export function perform(s:Scene,change:Change){
 /** The way back is quiet: the power leaves as drifting lights. */
 function calm(s:Scene,color:Vec3){
   const {vfx,p,size,at,age}=s,q=ramp(p,.1,.4)*(1-ramp(p,.65,.95))
+  vfx.card(add(at,vfx.eye,-1.2*size),2.6*size,mix(color,WHITE,.5),q*.8,CARD.shatter,{t:.2+.8*q,seed:s.seed})
   vfx.ball(at,1.4*size,color,q*.9,BALL.shell,1,s.seed);vfx.card(at,2.6*size,color,q*.7,CARD.glow)
   for(let i=0;i<14;i++){const t=(age*.45+i/14)%1,a=i*2.4;vfx.ball(orbit(at,(.6+1.6*t)*size,a,(t*2.4-.4)*size),.1*size*(1-t),i%3?color:WHITE,q)}
 }

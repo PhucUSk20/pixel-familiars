@@ -1,5 +1,10 @@
 import {catalogId} from './lore'
 import {Rig} from './rig'
+import {Magic} from './magic'
+import {Prayer} from './prayer'
+import {Relics,relicsOf} from './relics'
+import {ADVENT,BORN,adventOf,herald} from './advents'
+import {HANDED,fingertips,palmAt,reachOut,type Palm} from './palm'
 import type {Vec3} from './gl'
 import {SocialWorld,type SocialActor} from '../social-world'
 import {COSMIC,SPECIES,speciesOf,type ActorSpecies as Species} from './creatures'
@@ -8,15 +13,21 @@ import {EARTHBOUND,MOVES,TINT,UNFAILING,type Touch} from './moves'
 import {Scars} from './scars'
 import {Wilds} from './wilds'
 import {Seasons} from './seasons'
+import {Guides} from './guides'
+import {Wayside} from './wayside'
 import {Fauna} from './fauna'
 import {Bell} from './bell'
 import {Rift} from './rift'
 import {Haunts} from './haunts'
 import {Company,type Frame} from './company'
+import {Hero} from './hero'
+import {guess,type Rein} from './ride'
 import type {Slot} from '../spark-glb'
 import {LEVEL,type Place} from './place'
 import {placeOf} from './regions'
-import {floats,serpentine,statureOf,type Stature,soars} from './stature'
+import {Divine} from './divine'
+import {Reel,strike} from './reel'
+import {floats,serpentine,moodOf,statureOf,type Stature} from './stature'
 import {Serpent} from './serpent'
 import {Effects,SIM_SCALE,moveOf,scaleOf} from './effects'
 import {Skies,Vigil} from './skies'
@@ -76,7 +87,7 @@ export class Creature {
   glow=0
   glowColor:Vec3=[1,1,1]
   /** On its way into the arena or out of it. */
-  passage?:{t:number;out:boolean;/** It goes to another part of the map, not home. */to?:[number,number];/** The great entrance of Terapagos. */grand?:boolean}
+  passage?:{t:number;out:boolean;/** It goes to another part of the map, not home. */to?:[number,number];/** The great entrance of Terapagos. */grand?:boolean;/** It was called by a prayer, and comes in the way of its story. */advent?:boolean}
   /** Holding a beam in a duel. */
   firing=false
   /** Facing somebody in a duel, which needs a wider gap than an ordinary shot. */
@@ -84,7 +95,9 @@ export class Creature {
   /** How far a strike has carried it away from its place. */
   lunge:Vec3=[0,0,0]
   private lungeSpeed:Vec3=[0,0,0]
-  private strike?:{touch:Touch|'aside';over:number;step?:[number,number]}
+  private strike?:{touch:Touch|'aside';over:number;step?:[number,number];/** The speed that a blow gives it within a moment, not from one picture to the next. */push?:[number,number]}
+  /** Look at somebody who calls. */
+  notice(at:Vec3){this.lastSeen=[...at];this.lookOut=2.4}
   /** What it keeps its eyes on: the target of its move, or whoever aims at it. */
   focus?:Vec3
   private lookOut=0
@@ -118,6 +131,8 @@ export class Creature {
   hop?:'off'|'down'
   /** Where it wants to go and stay for a while. Flyers circle there. */
   private errand?:{x:number;z:number;orbit?:number;tries:number}
+  /** On its way to a spot where it can take off or land. */
+  private seeks=false
   /** How it stands at its goal: which way it looks, and how far it leans. */
   pose?:{yaw:number;tilt:number}
   /** Where it may choose to go on its own: the part of the map that is in the picture. */
@@ -133,8 +148,16 @@ export class Creature {
   private casts=0
   private kick=0
   private hurt=0
+  /** How it takes a blow. */
+  readonly reel=new Reel()
   /** The height it is heading for. It follows the scenery below without steps. */
   private level=0
+  /** Where its hand points, for the one that fights with nothing but its hand. */
+  readonly palm:Palm={yaw:0,pitch:0}
+  get handed(){return this.species.name===HANDED}
+  /** Its five fingertips, for moves that come out of the hand. */
+  get tips(){return this.handed?fingertips(this.reaching,this.palm):undefined}
+  private get reaching(){return {origin:this.origin,yaw:this.yaw,length:this.length*this.swell}}
   motion(time:number){
     const {stride,pace,bank,charge,release,roar,hurt}=this
     return {time,stride:stride/this.size,pace,bank,charge,release,roar,hurt,air:this.stature.habitat==='both'?this.air:0}
@@ -151,7 +174,7 @@ export class Creature {
     this.aloft=this.centered&&this.stature.habitat!=='sea'
     this.air=this.aloft?1:0
     // Winged pets take off soon.
-    this.turn=soars(species.name)?1.5+random()*5:12+random()*22
+    this.turn=moodOf(species.name).down[0]<10?1.5+random()*5:6+random()*22
     this.size=this.stature.factor*scale
     this.position=[x,0,z]
     this.position[1]=this.level=this.rest()
@@ -256,11 +279,18 @@ export class Creature {
   /** Thrown back by a blow. */
   shove(dx:number,dz:number,power:number){
     const [x,,z]=this.position,l=hypot(dx,dz)||1,u=dx/l,v=dz/l
-    if(this.canStand(x+u*power*.09,z+v*power*.09)){this.strike={touch:'back',over:0};this.lungeSpeed=[u*power,0,v*power]}
+    if(this.canStand(x+u*power*.09,z+v*power*.09)){this.strike={touch:'back',over:0,push:[u*power-this.lungeSpeed[0],v*power-this.lungeSpeed[2]]}}
+  }
+  /** A move has hit it, coming from that point. */
+  struck(from:Vec3,power:number,color:Vec3){
+    if(this.hold)return
+    const [x,,z]=this.center,u=x-from[0],v=z-from[2],way:[number,number]=hypot(u,v)<.05?[-sin(this.yaw),-cos(this.yaw)]:[u,v]
+    if(this.reel.hit(way,this.yaw,scaleOf(this),power,color)&&(!this.strike||this.strike.touch==='back'))this.shove(...way,(this.handed?3:6.5)*power)
   }
   private comeBack(dt:number){
     if(!this.strike)return
     const {strike}=this;strike.over+=dt
+    if(strike.push){const k=min(dt,max(0,.1-strike.over+dt))/.1;this.lungeSpeed[0]+=strike.push[0]*k;this.lungeSpeed[2]+=strike.push[1]*k;if(strike.over>=.1)strike.push=undefined}
     if(strike.over<=dt*1.5)return
     const t=strike.over
     if(strike.touch==='vanish'){
@@ -271,11 +301,12 @@ export class Creature {
     }else if(t>.3||strike.touch==='back'||strike.touch==='aside'&&t>.18){
       spring(this.lunge,this.lungeSpeed,[0,0,0],4.5,dt)
       if(!this.centered&&!this.air){const [x,y,z]=this.position;this.lunge[1]+=max(0,this.place.surface(x+this.lunge[0],z+this.lunge[2])-y-this.lunge[1])*min(1,dt*9)}
-      if(hypot(...this.lunge)<.03){this.lunge=[0,0,0];this.strike=undefined}
+      if(!strike.push&&hypot(...this.lunge)<.03){this.lunge=[0,0,0];this.strike=undefined}
     }
   }
   get muzzle():Vec3{
     if(this.serpent)return this.serpent.at(.01)
+    if(this.handed)return palmAt(this.reaching,this.palm)
     if(this.species.id==='dialga')return this.rig.point(2,0,3.89,2.51)
     if(this.species.id==='palkia')return this.rig.point(2,0,3.8,2.56)
     if(this.species.id==='giratina')return this.centered?this.rig.point(2,0,.4,2.4):this.rig.point(2,0,3.8,1.73)
@@ -299,6 +330,111 @@ export class Creature {
   private leaves(goal:{x:number;z:number},other:Creature){
     const [x,,z]=this.position,[u,,v]=other.position
     return (goal.x-x)*(u-x)+(goal.z-z)*(v-z)<0
+  }
+  // ---- With a rider ----
+  /** What the rider asks for. Set while somebody sits on its back. */
+  rein?:Rein
+  /** The place of the rider in the frame of the body: sideways, up, ahead. The painter measures it on the model that moves. */
+  seat?:Vec3
+  /** How fast it carries its rider, in units per second. */
+  gait=0
+  private helm=0
+  private rise=0
+  private high=0
+  private urge=0
+  private leapt=false
+  /** Follow a rider, or without one go its own way again. */
+  take(rein?:Rein){
+    if(rein&&!this.rein){this.helm=this.rise=this.urge=0;this.gait=0;this.high=this.position[1];this.seat=undefined;this.leapt=true;this.goal=undefined;this.way=[];this.errand=this.pose=undefined}
+    if(!rein&&this.rein){this.wait=1.2;this.gait=0;this.level=this.position[1];if(this.stature.habitat==='both')this.turn=this.aloft?6+this.random()*6:14+this.random()*10}
+    this.rein=rein
+  }
+  /** Where the rider sits, and which way that part of the body looks. */
+  saddle():{at:Vec3;yaw:number}{
+    if(this.serpent){
+      const {serpent}=this,at=serpent.at(.15),a=serpent.at(.11),b=serpent.at(.19)
+      at[1]+=.046*this.length;return {at,yaw:hypot(a[0]-b[0],a[2]-b[2])>.05?atan2(a[0]-b[0],a[2]-b[2]):this.yaw}
+    }
+    const [u,v,w]=this.seat??guess(this),[x,y,z]=this.origin,s=sin(this.yaw),c=cos(this.yaw)
+    return {at:[x+u*c+w*s,y+v,z-u*s+w*c],yaw:this.yaw}
+  }
+  /** Whether a flyer can pass here at its height: over the map, and not through a tower. */
+  private airy(x:number,z:number){
+    const {place}=this
+    if(!place.reaches(x,z,1.02)&&!place.isles.some(i=>hypot(x-i.x,z-i.z)<i.r+6))return false
+    const foot=this.position[1]-(this.centered?this.height*.5:0)
+    return !place.obstacles.some(o=>o.top>7.5&&hypot(o.x-x,o.z-z)<o.r+this.radius*.5&&foot<place.height(o.x,o.z)+o.top)
+  }
+  private carry(dt:number,time:number,actor:SocialActor,neighbors:Creature[]){
+    const r=this.rein!,{place}=this,{habitat}=this.stature,sea=habitat==='sea',[x,,z]=this.position,before=this.yaw
+    if(habitat==='both'){
+      const ground=place.surface(x,z)
+      if(!this.aloft&&r.lift&&!this.jump){this.aloft=true;this.high=ground+1.2}
+      else if(this.aloft&&r.sink&&this.air>.95&&this.position[1]-ground<1.7+.12*this.height&&place.footing(x,z,tread(this.radius)))this.aloft=false
+      this.air=max(0,min(1,this.air+(this.aloft?dt:-dt)/1.3));this.turn=9
+    }
+    const gliding=this.centered||this.air>.5,flies=gliding&&!sea,changing=habitat==='both'&&(this.aloft?this.air<.4:this.air>0)
+    // Bigger bodies cover more ground.
+    const big=sqrt(max(.6,max(this.length,this.height))),walk=flies?habitat==='hover'?5.2:5.4+1.1*big:sea?4+.9*big:2.1+1.1*big,top=walk*(r.run?flies?1.75:sea?1.7:1.95:1)
+    // ---- Heading: it leans into a turn and comes out of it softly ----
+    const off=turnTo(this.yaw,r.way,9)-this.yaw,rate=(gliding?1.5:2.3)*min(1.2,2/(1+.28*max(this.length,this.height)))
+    this.helm=approach(this.helm,r.strength&&!this.jump?max(-1,min(1,off*2.4))*rate:0,dt*5);this.yaw+=this.helm*dt
+    const want=changing?0:top*r.strength*(gliding?abs(off)>1.4?.45:1:max(.12,1-abs(off)*.75))
+    this.gait+=max(-dt*walk*2.4,min(dt*walk*1.5,want-this.gait))
+    const near=neighbors.filter(c=>c!==this&&!c.passage&&abs(c.center[1]-this.center[1])<(c.height+this.height)*.45)
+    const free=(u:number,v:number)=>(sea?place.swimmable(u,v,this.radius):flies?this.airy(u,v):this.canStand(u,v))&&!near.some(c=>{const d=hypot(c.position[0]-u,c.position[2]-v);return d<(this.radius+c.radius)*.85&&d<hypot(c.position[0]-x,c.position[2]-z)})
+    if(this.jump)this.bounce(dt)
+    else if(!flies&&!this.canStand(x,z)){
+      const [sx,sz]=place.settle(x,z,(u,v)=>this.canStand(u,v)),d=hypot(sx-x,sz-z)||1,step=min(d,dt*3);this.position[0]+=(sx-x)/d*step;this.position[2]+=(sz-z)/d*step
+    }else{
+      const step=this.gait*dt,s=sin(this.yaw),c=cos(this.yaw);let gone=step<1e-5
+      if(!gone)for(const a of [0,.35,-.35,.7,-.7,1.05,-1.05,1.35,-1.35]){
+        const k=cos(a),u=x+sin(this.yaw+a)*step*k,v=z+cos(this.yaw+a)*step*k
+        // Look one stride ahead, so it stops before a wall and not in it.
+        if(!free(u,v))continue
+        this.position[0]=u;this.position[2]=v;this.stride+=step*k;gone=true;if(a)this.gait=min(this.gait,max(walk*.3,this.gait*(1-dt*4*(1-k))));this.urge=abs(a)>.6?this.urge+dt:0;break
+      }
+      if(!gone){this.gait*=max(0,1-dt*8);this.urge+=dt}
+      if(!gliding&&!this.air&&!sea){
+        // Terraces are taken with a leap, and Space makes it leap whenever the rider likes.
+        const high=place.surface(x,z),leap=r.lift&&!this.leapt,reach=leap?2.4+this.radius+this.gait*.55:this.radius*2+5,climb=min(6.5,3.2+.8*this.height)
+        if(leap||this.urge>.12&&r.strength>.4){
+          let to:Step|undefined,wall=0
+          for(let d=leap?reach:this.radius*.4+.8;leap?d>.8:d<reach;d+=leap?-.4:.4){
+            const u=x+s*d,v=z+c*d,rise=place.surface(u,v)-high
+            if(this.canStand(u,v)&&abs(rise)<=climb&&(leap||abs(rise)>.3)&&place.free(x,z,u,v,this.radius*.35)&&!near.some(o=>hypot(o.position[0]-u,o.position[2]-v)<o.radius+this.radius)){to={x:u,z:v};break}
+          }
+          // When the rider keeps asking, it looks a little to both sides and farther, and leaps over what is in between.
+          if(!to&&!leap&&this.urge>.8)search:for(const a of [0,.35,-.35,.7,-.7,1.05,-1.05])for(let d=this.radius+1;d<this.radius*2+9;d+=.5){
+            const u=x+sin(this.yaw+a)*d,v=z+cos(this.yaw+a)*d
+            if(!this.canStand(u,v)||abs(place.surface(u,v)-high)>climb*1.25||near.some(o=>hypot(o.position[0]-u,o.position[2]-v)<o.radius+this.radius))continue
+            // Nothing tall may stand in the way, and it has to lead out of here. An island that floats high above is not in the way.
+            let over=0;for(let k=.5;k<d;k+=.5)over=max(over,place.clearance(x+(u-x)/d*k,z+(v-z)/d*k,this.radius*.35,false)-high)
+            if(over<climb*1.25&&!this.clear(u,v)){to={x:u,z:v};wall=max(0,over-max(0,place.surface(u,v)-high));break search}
+          }
+          if(to||leap){this.leap(to??{x,z},wall);this.urge=0}
+          else if(this.urge>1.1)this.urge=0
+        }
+      }
+    }
+    this.leapt=r.lift
+    // ---- Height ----
+    const lead=min(4,this.gait*.35),ahead=(u:number,v:number)=>max(place.surface(u,v),place.clearance(u,v,this.radius+.4)),ground=place.surface(this.position[0],this.position[2])
+    if(!this.jump){
+      if(flies){
+        const low=max(ahead(this.position[0],this.position[2]),ahead(this.position[0]+sin(this.yaw)*lead,this.position[2]+cos(this.yaw)*lead))+(this.centered?this.height*.5+(this.serpent?this.length*.12:.4):.5)
+        this.rise=approach(this.rise,(r.lift?1:0)-(r.sink?1:0),dt*2.6);this.high=max(low,min(27,this.high+this.rise*(4.5+.5*big)*dt))
+        const e=this.centered?1:this.air*this.air*(3-2*this.air),goal=ground+(this.high-ground)*e
+        this.level=approach(this.level,goal,dt*3.4)
+      }else this.level=habitat==='both'&&this.air?ground+max(0,this.level-ground)*max(0,1-dt*3):this.rest()
+      this.position[1]=approach(this.position[1],this.level+(flies?sin(time*1.1)*.1:sea?sin(time*1.3)*.04*this.height:0),dt*(flies?6:sea?2.4:9))
+      if(!this.centered)this.position[1]=max(this.position[1],ground-.25)
+    }
+    this.pace=approach(this.pace,min(1,this.gait/walk),dt*5)
+    this.bank=approach(this.bank,gliding?max(-.4,min(.4,-(this.yaw-before)/max(dt,1e-3)*.4)):0,dt*3)
+    this.look=approach(this.look,flies?this.rise*.2*min(1,this.gait/walk):0,dt*2)
+    this.effort=approach(this.effort,r.lift||changing?1:max(0,.35+.45*sin(time*.42)+.3*Number(r.run)),dt*2)
+    this.embody(dt,time,actor,gliding)
   }
   /** The ways that a body of this size can take. Taller pets leap higher. */
   get trails(){return this.place.trails(this.radius,min(6.5,3.2+.8*this.height))}
@@ -367,22 +503,36 @@ export class Creature {
     }
     return false
   }
-  private leap(to:Step){
-    const [x,y,z]=this.position,high=this.place.surface(to.x,to.z),far=hypot(to.x-x,to.z-z),rise=high-y,arc=.55+.1*far+.22*abs(rise)
+  /** `over`: how far something in between rises above both ends. */
+  private leap(to:Step,over=0){
+    const [x,y,z]=this.position,high=this.place.surface(to.x,to.z),far=hypot(to.x-x,to.z-z),rise=high-y,arc=max(over&&over+.4,.55+.1*far+.22*abs(rise))
     this.jump={from:[x,y,z],to:[to.x,high,to.z],t:0,arc,time:.62+.055*far+.07*abs(rise)};this.hop='off'
+  }
+  /** One moment of a jump. */
+  private bounce(dt:number){
+    const jump=this.jump!,t=jump.t=min(1,jump.t+dt/jump.time),e=t*t*(3-2*t)
+    this.position=[0,1,2].map(i=>jump.from[i]+(jump.to[i]-jump.from[i])*e) as Vec3
+    this.position[1]+=jump.arc*sin(PI*t);this.level=this.position[1]
+    if(t>=1){this.jump=undefined;this.hop='down';this.way.shift();this.goal=this.way[0];if(!this.goal)this.wait=.6+this.random()*2}
   }
   update(dt:number,time:number,actor:SocialActor,target:Creature|undefined,scale:number,neighbors:Creature[]){
     this.hop=undefined
     this.comeBack(dt)
     this.scale=scale
     this.size=this.stature.factor*scale
+    if(this.rein){this.carry(dt,time,actor,neighbors);return}
     const [x,,z]=this.position,// Once the pain is over it may walk on.
       busy=!this.hold&&(!!this.focus||actor.state!=='roam'&&!(actor.state==='recover'&&actor.reaction<.3&&!this.strike)),{habitat}=this.stature
     if(habitat==='both'){
       if(!this.hold)this.turn-=dt
+      // Whoever fights a flyer likes to meet it up there.
+      if(busy&&!this.aloft&&!this.hold&&this.turn>1&&target&&(target.centered||target.air>.9)&&moodOf(this.species.name).up[1]>40&&actor.state==='roam')this.turn=1
       if(this.turn<0&&!busy){
         // Fold the wings only over level ground with a way out, and rise only where a flyer has room.
-        if(this.aloft?this.place.footing(x,z,tread(this.radius))&&this.trails.roomy(x,z):this.place.open(x,z,this.radius)){this.way=[];this.aloft=!this.aloft;this.goal=undefined;this.turn=soars(this.species.name)?this.aloft?40+this.random()*30:9+this.random()*7:this.aloft?15+this.random()*12:22+this.random()*20}
+        if(this.aloft?this.place.footing(x,z,tread(this.radius))&&this.trails.roomy(x,z):this.place.open(x,z,this.radius)){this.way=[];this.aloft=!this.aloft;this.goal=undefined;const mood=moodOf(this.species.name),[least,most]=this.aloft?mood.up:mood.down;this.turn=least+(most-least)*this.random();if(this.seeks){this.visit();this.seeks=false}}
+        // No room here: it goes where there is some.
+        else if(this.turn<-4&&!this.seeks&&!this.errand){const at=this.place.settle(x,z,(u,v)=>this.aloft?this.place.open(u,v,this.radius)&&this.place.footing(u,v,tread(this.radius))&&this.trails.roomy(u,v):this.canStand(u,v)&&this.place.open(u,v,this.radius));if(hypot(at[0]-x,at[1]-z)>.5){this.visit({x:at[0],z:at[1]});this.seeks=true}else this.turn=5}
+        else if(this.seeks&&(this.turn<-18||this.lost)){this.visit();this.seeks=false;this.turn=6+this.random()*8}
       }
       this.air=max(0,min(1,this.air+(this.aloft?dt:-dt)/1.7))
     }
@@ -436,6 +586,8 @@ export class Creature {
     this.yaw=turnTo(this.yaw,this.jump?this.yaw:heading,dt*turn*nimble)
     let tilt=this.pose&&!busy?this.pose.tilt:0
     if(this.focus&&!this.serpent){const [,far]=this.toward(this.focus),max=this.centered?.6:.16;tilt=Math.max(-max,min(max,atan2(this.focus[1]-this.center[1],Math.max(1,far))))}
+    // The coiled body never bows. The hand alone follows the target.
+    if(this.handed){reachOut(this.palm,this.reaching,this.focus,time,dt);tilt=0}
     this.look=approach(this.look,tilt,dt*(this.pose&&!busy?1.6:3.6))
     // Slow down in a bend and turn on the spot for a sharp one, so feet do not slide sideways.
     const off=abs(turnTo(this.yaw,heading,9)-this.yaw)
@@ -450,10 +602,7 @@ export class Creature {
     })
     const inside=this.canStand(x,z),{jump}=this
     if(jump){
-      const t=jump.t=min(1,jump.t+dt/jump.time),e=t*t*(3-2*t)
-      this.position=[0,1,2].map(i=>jump.from[i]+(jump.to[i]-jump.from[i])*e) as Vec3
-      this.position[1]+=jump.arc*sin(PI*t);this.level=this.position[1]
-      if(t>=1){this.jump=undefined;this.hop='down';this.way.shift();this.goal=this.way[0];if(!this.goal)this.wait=.6+this.random()*2}
+      this.bounce(dt)
     }else if(!inside){
       // A larger size setting can leave a pet too close to an edge. Step back to safe ground.
       const [sx,sz]=this.place.settle(x,z,(u,v)=>this.canStand(u,v)),d=hypot(sx-x,sz-z)||1,step=min(d,dt*3)
@@ -483,6 +632,11 @@ export class Creature {
 
     const climbing=max(0,this.level-this.position[1]),taking=habitat==='both'&&this.aloft&&this.air<.98
     this.effort=approach(this.effort,taking||busy?1:min(1,max(0,.45+.6*sin(time*.42+this.radius*7)+climbing*.6+(this.pace<.2?.35:0))),dt*1.6)
+    this.embody(dt,time,actor,gliding,eyes)
+  }
+  /** What the body shows of all that: strokes, blows and calls. */
+  private embody(dt:number,time:number,actor:SocialActor,gliding:boolean,eyes?:Vec3){
+    const {habitat}=this.stature
     if((actor.casts??0)!==this.casts){this.casts=actor.casts??0;this.kick=1}
     if(this.firing)this.kick=max(this.kick,.85)
     this.charge=approach(this.charge,actor.state==='charge'?1:0,dt*(actor.state==='charge'?4:7))
@@ -493,11 +647,12 @@ export class Creature {
     this.roar=approach(this.roar,calling?1:0,dt*5)
     const pain=max(this.pressed?.55+.1*sin(time*23):0,!calling&&actor.state==='recover'&&actor.reaction>.35?(actor.reaction-.35)/.65:0)
     const hurt=this.hurt+=max(-dt*5,min(dt*9,pain-this.hurt))
-    this.flash=max(0,(hurt-.72)/.28)
-    const recoil=(hurt*.3+this.release*.14)*this.size
+    this.reel.step(dt)
+    this.flash=max(0,(hurt-.72)/.28,1.15*this.reel.flash)
+    const {handed}=this,recoil=(hurt*(handed?.1:.3)+(handed?0:this.release*.14))*this.size
     const lift=gliding?habitat==='sea'?0:sin(time*4.092-.6)*.105:abs(sin(this.stride*5.04/this.size))*.054*this.pace
     const [u,v,w]=this.lunge
-    this.origin=[this.position[0]+u-sin(this.yaw)*recoil,this.position[1]+v+(lift+this.charge*(this.centered?.34:0))*this.size,this.position[2]+w-cos(this.yaw)*recoil]
+    this.origin=[this.position[0]+u-sin(this.yaw)*recoil,this.position[1]+v+(lift+(handed?0:this.charge*(this.centered?.34:0)))*this.size,this.position[2]+w-cos(this.yaw)*recoil]
     this.rig.solve(this.origin,this.yaw,this.shown,this.centered,this.motion(time))
     if(this.serpent){
       let aim:Vec3|undefined
@@ -530,6 +685,8 @@ export class World {
   readonly skies:Skies
   readonly vigil=new Vigil()
   readonly bell:Bell
+  /** The light of the gods over the map and its altar. */
+  readonly divine=new Divine()
   /** Where two legends have torn the land. */
   readonly rift:Rift
   readonly presence:Presence
@@ -540,11 +697,22 @@ export class World {
   readonly scars:Scars
   readonly wilds:Wilds
   readonly seasons=new Seasons()
+  readonly guides=new Guides()
+  readonly wayside=new Wayside()
   readonly fauna:Fauna
   readonly haunts:Haunts
   readonly company:Company
   /** What the viewer sees now. Not set while a film runs or one pet is watched. */
   frame?:Frame
+  /** Set while the traveller looks around: what is in the picture, and how far away it is. */
+  gaze?:{far(p:Vec3):number;sees(p:Vec3):boolean}
+  /** The small person whom the viewer can be. */
+  readonly hero:Hero
+  /** Whether the pets have the whole map to themselves, because the viewer walks among them or wants it so. */
+  roaming=false
+  /** Who still stands where the still camera had gathered them. */
+  private crowd:string[]=[]
+  private nextShift=0
   /** The moves in the air, by the number of their spell. */
   readonly shots=new Map<number,Shot>()
   /** Since when each pet takes aim. */
@@ -578,7 +746,12 @@ export class World {
   private wish?:{id?:string;until:number}
   private plans=new Map<string,number>()
   private lastMove=new Map<string,number>()
-  constructor(private random:()=>number=Math.random,readonly cosmic=false,party?:Entry[],gen=cosmic?4:3,size=1){
+  readonly prayer=new Prayer()
+  /** The circles above the altar. */
+  readonly magic=new Magic()
+  readonly relics:Relics
+  private beat=0
+  constructor(readonly random:()=>number=Math.random,readonly cosmic=false,party?:Entry[],gen=cosmic?4:3,size=1){
     this.size=size
     this.nextRite=7+random()*6
     this.place=placeOf(gen)
@@ -596,8 +769,9 @@ export class World {
     this.scars=new Scars(random)
     this.wilds=new Wilds(random)
     this.fauna=new Fauna(random)
+    this.relics=new Relics(relicsOf(this.place))
     this.haunts=new Haunts(this.place,random)
-    this.company=new Company(random)
+    this.company=new Company(random);this.hero=new Hero(this.place)
     const members=party??(cosmic?COSMIC:SPECIES),[hx,hz]=this.place.region.home
     const seen=new Map<string,number>()
     members.forEach((entry,i)=>{
@@ -653,12 +827,16 @@ export class World {
       // It may have risen out of reach in the meantime. Then another move is called for.
       if(!suits(pet,pet.species.moves[this.plan(pet)],foe)){this.plans.delete(id);this.plan(pet,foe)}
       const own=MOVES[pet.species.moves[this.plan(pet)]].self
-      if(!own&&!pet.faces(foe.center)&&social.clock-aims.get(id)!<3200)actor.until=max(actor.until,social.clock+ms+90)
+      if(own||pet.faces(foe.center))continue
+      // A heavy body turns slowly. After a while less precision will do, but it never fires past its target.
+      const aimed=social.clock-aims.get(id)!
+      if(aimed>7000){aims.delete(id);this.giveUp(actor)}
+      else if(aimed<3200||!pet.faces(foe.center,.26))actor.until=max(actor.until,social.clock+ms+90)
     }
   }
   private giveUp(actor:SocialActor){actor.state='roam';actor.target=undefined;actor.next=this.social.clock+900+this.random()*1800}
   /** On the way to where the viewer looks or points. It does not stop for a fight, and nobody starts one with it. */
-  private bound(id:string){return this.company.late(id)||this.haunts.called(id)}
+  private bound(id:string){return !!this.find(id)?.rein||this.company.late(id)||this.haunts.called(id)}
   private chooseFoe(pet:Creature,first?:string){
     const taken=new Set([...this.shots.values()].flatMap(s=>[s.user,s.foe]))
     for(const [id,a] of this.social.actors)if(id!==pet.id&&a.state==='charge'){taken.add(id);if(a.target&&this.aims.has(id))taken.add(a.target)}
@@ -762,7 +940,7 @@ export class World {
   }
   idle(pet:Creature){
     const actor=this.social.actors.get(pet.id)
-    return actor?.state==='roam'&&!pet.hold&&!pet.leaping&&hypot(...pet.lunge)<.05&&!pet.veil&&![...this.shots.values()].some(s=>s.user===pet.id||s.foe===pet.id)&&!this.social.spells.some(s=>s.owner===pet.id||s.aim===pet.id)&&![...this.social.actors.values()].some(a=>a.state==='charge'&&a.target===pet.id)
+    return actor?.state==='roam'&&!pet.rein&&!pet.hold&&!pet.leaping&&hypot(...pet.lunge)<.05&&!pet.veil&&![...this.shots.values()].some(s=>s.user===pet.id||s.foe===pet.id)&&!this.social.spells.some(s=>s.owner===pet.id||s.aim===pet.id)&&![...this.social.actors.values()].some(a=>a.state==='charge'&&a.target===pet.id)
   }
   /** Where the new body has room: here, or a short way off. */
   private fits(pet:Creature,form:Slot):[number,number]|undefined{
@@ -857,6 +1035,7 @@ export class World {
   /** Any place that suits this pet and is not taken. */
   private somewhere(pet:Creature):[number,number]{
     const walks=!pet.centered&&!pet.air,taken=(x:number,z:number)=>this.creatures.some(c=>c!==pet&&hypot(c.position[0]-x,c.position[2]-z)<c.radius+pet.radius+1.5)
+    if(this.roaming){const at=this.lonely(pet);if(at)return at}
     const seen=this.frame&&this.company.clearing(this,pet)
     if(seen)return seen
     for(let i=0;i<60;i++){
@@ -865,27 +1044,59 @@ export class World {
     }
     return [pet.position[0],pet.position[2]]
   }
+  /** Of many places all over the map, the one farthest from everybody else. */
+  private lonely(pet:Creature):[number,number]|undefined{
+    // Two of them should always be near enough to be met on a short walk.
+    const {hero}=this,near=(x:number,z:number)=>hypot(x-hero.x,z-hero.z),meet=!!this.gaze&&this.creatures.filter(c=>c!==pet&&c.passage?.to?near(...c.passage.to)<24:c!==pet&&!c.passage&&near(c.position[0],c.position[2])<24).length<2
+    const walks=!pet.centered&&!pet.air;let best:[number,number]|undefined,most=0
+    for(let i=0,n=0;i<240&&n<14;i++){
+      const a=this.random()*PI*2,r=meet?pet.radius+6+12*this.random():sqrt(this.random())*this.place.radius*.94,x=cos(a)*r+(meet?hero.x:0),z=sin(a)*r+(meet?hero.z:0)
+      if(!pet.canStand(x,z)||walks&&!pet.trails.roomy(x,z))continue
+      n++
+      // Not on top of the traveller either.
+      const alone=min(...this.creatures.map(c=>c===pet?99:hypot(c.position[0]-x,c.position[2]-z)-c.radius-pet.radius),hypot(this.hero.x-x,this.hero.z-z)-pet.radius-2)*(.7+.6*this.random())
+      if(alone>most){most=alone;best=[x,z]}
+    }
+    return best
+  }
+  /** The pets leave the picture of the still camera and spread over the whole map, one after the other. Without it they come back to the picture. */
+  roam(on:boolean){
+    if(on===this.roaming)return
+    this.roaming=on;this.crowd=on?this.creatures.map(c=>c.id):[];this.nextShift=this.time+.8
+  }
+  private scatter(){
+    if(!this.roaming||!this.crowd.length||this.time<this.nextShift)return
+    const pet=this.crowd.map(id=>this.find(id)).find(c=>c&&!c.passage&&this.idle(c))
+    this.crowd=this.crowd.filter(id=>this.knows(id))
+    if(!pet)return
+    this.crowd=this.crowd.filter(id=>id!==pet.id);this.nextShift=this.time+.5+this.random()*.9
+    const at=this.lonely(pet)
+    if(at)this.shift(pet,...at)
+  }
   /** Whether a pet is here, also when it is part of another one's body. */
   knows(id:string){return !!this.find(id)||this.away.has(id)}
   get busy(){return this.creatures.some(c=>c.passage)}
   /** Every form that has to stay loaded. */
   get needed(){return new Set<Slot>([...this.creatures,...this.away.values()].flatMap(c=>c.forms).concat(this.gathering?.wanted?.forms??[]))}
   /** Let a pet that is out of sight step out of light, or come down, at another place. */
-  appear(pet:Creature,x:number,z:number){
-    pet.put(x,z);pet.hold=true;pet.passage={t:0,out:false};this.travel(pet,0)
+  appear(pet:Creature,x:number,z:number,advent=false){
+    pet.put(x,z);pet.hold=true;if(advent){this.regard(pet);this.terastal.welcome(pet.id)}pet.passage={t:0,out:false,advent};this.travel(pet,0)
     pet.serpent?.lay([0,1,2].map(i=>pet.position[i]+pet.lunge[i]) as Vec3,pet.yaw)
     this.sync();this.social.suspended.add(pet.id)
   }
   /** Step into light here, and out of it at a place where no way leads. */
-  shift(pet:Creature,x:number,z:number){pet.visit();pet.hold=true;pet.aura=undefined;pet.passage={t:0,out:true,to:[x,z]};this.social.suspended.add(pet.id)}
+  shift(pet:Creature,x:number,z:number,advent=false){pet.visit();pet.hold=true;pet.aura=undefined;pet.passage={t:0,out:true,to:[x,z],advent};this.social.suspended.add(pet.id)}
   /** Let a pet that is here come in again, in the way that its story tells. */
   enterGrand(pet:Creature){pet.hold=true;pet.aura=undefined;pet.glow=0;pet.passage={t:0,out:false,grand:true};this.travel(pet,0);this.social.suspended.add(pet.id)}
-  summon(member:Member){
+  /** A pet that was called looks the way it comes: out of the circles, over the land. */
+  private regard(pet:Creature){const at=this.place.temple;if(at)pet.yaw=atan2(pet.position[0]-at.x,pet.position[2]-at.z)}
+  summon(member:Member,advent=false){
     if(this.knows(member.id))return
     const s=speciesOf(member.forms[0]),[hx,hz]=this.place.region.home,pet=this.enter(s,hx,hz)
-    pet.put(...this.somewhere(pet))
-    Object.assign(pet,{id:member.id,forms:member.forms,label:member.name,since:this.time,hold:true,passage:{t:0,out:false}})
+    pet.put(...advent&&this.prayer.spot(this,pet)||this.somewhere(pet))
+    Object.assign(pet,{id:member.id,forms:member.forms,label:member.name,since:this.time,hold:true,passage:{t:0,out:false,advent}})
     pet.copy=this.twin(pet);pet.yaw=atan2(hx-pet.position[0],hz-pet.position[2])+(this.random()-.5)*.7
+    if(advent){this.regard(pet);this.prayer.answer(this,pet)}
     this.creatures.push(pet)
     this.travel(pet,0)
     pet.serpent?.lay([0,1,2].map(i=>pet.position[i]+pet.lunge[i]) as Vec3,pet.yaw)
@@ -909,6 +1120,20 @@ export class World {
       pet.passage=undefined;pet.hold=false;pet.glow=0;pet.swell=1;this.social.suspended.delete(pet.id);this.greet(pet.id)
       return
     }
+    if(m.advent&&!m.out){
+      const {from,color}=adventOf(pet.species.name),[x,y,z]=pet.position,up=ramp(m.t,BORN-.25,BORN+.2),cradle=this.magic.cradle(this,pet);pet.glowColor=color
+      if(cradle){
+        // It is born in the middle of the circles, hangs there for a moment, and comes down in one long arc.
+        const go=ramp(m.t,BORN+.9,ADVENT-.05),far=hypot(cradle[0]-x,cradle[2]-z),mid=y+(pet.centered?0:pet.height*.5);pet.swell=max(.03,up);pet.glow=1-ramp(m.t,BORN+.05,BORN+.9)
+        pet.lunge=[(cradle[0]-x)*(1-go),(cradle[1]-mid)*(1-go*go)+sin(go*PI)*min(1.6,.1*far),(cradle[2]-z)*(1-go)]
+      }else if(from<0){
+        // Out of the ground or the sea, so the body is whole before anybody can see it.
+        const rise=ramp(m.t,BORN-1,BORN+.5);pet.swell=m.t>BORN-1.1?1:.03;pet.lunge=[0,-(y-this.place.surface(x,z)+pet.height*(pet.centered?.6:1.05)+.4)*(1-rise),0];pet.glow=1-ramp(m.t,BORN-.1,BORN+.9)
+      }else{pet.swell=max(.03,up);pet.lunge=[0,from*pet.height*(1-ramp(m.t,BORN-.2,BORN+1.5)),0];pet.glow=1-ramp(m.t,BORN+.05,BORN+.9)}
+      if(m.t<ADVENT)return
+      pet.passage=undefined;pet.hold=false;pet.glow=0;pet.swell=1;pet.lunge=[0,0,0];this.social.suspended.delete(pet.id);this.greet(pet.id)
+      return
+    }
     pet.glowColor=[.75,.88,1]
     if(habitat==='sea')pet.lunge=[0,-(pet.height+1.6)*q,0]
     else if(pet.centered){
@@ -917,7 +1142,7 @@ export class World {
       pet.swell=max(.03,1-ramp(q,.72,1));pet.glow=ramp(q,.35,.8)
     }else{pet.swell=max(.03,1-ramp(q,.3,1));pet.glow=ramp(q,.05,.4)}
     if(p<1)return
-    if(m.to){pet.lunge=[0,0,0];this.appear(pet,...m.to);return}
+    if(m.to){pet.lunge=[0,0,0];this.appear(pet,...m.to,m.advent);return}
     pet.passage=undefined;pet.hold=false;pet.lunge=[0,0,0];pet.glow=0;pet.swell=1
     this.social.suspended.delete(pet.id)
     if(m.out){this.creatures.splice(this.creatures.indexOf(pet),1);this.sync()}
@@ -1001,7 +1226,7 @@ export class World {
       pet.firing=pet.dueling=false;social.suspended.delete(f.id);this.plans.delete(f.id);actor.target=undefined
       const lost=winner!==i
       Object.assign(actor,{state:lost?'recover':'greet',reaction:1,until:social.clock+(lost?1300:1500),next:social.clock+3200+this.random()*3000})
-      if(lost){const [x,,z]=pet.center,[u,,v]=(winner===undefined?clash.at:this.find(clash.sides[winner][0].id)?.center)??clash.at;pet.shove(x-u,z-v,11+6*this.random())}
+      if(lost){const [x,,z]=pet.center,[u,,v]=(winner===undefined?clash.at:this.find(clash.sides[winner][0].id)?.center)??clash.at,win=clash.sides[winner===undefined?1-i:winner][0];pet.struck([u,pet.center[1],v],1.4,TINT[MOVES[win.move].kind]);pet.shove(x-u,z-v,11+6*this.random())}
     }))
     this.nextDuel=this.time+9+this.random()*10
   }
@@ -1052,7 +1277,15 @@ export class World {
     for(const g of this.rings){const s=g.t/g.life;if(s<1)this.effects.stage.vfx.card(g.at,g.r+g.grow*(1-(1-s)**1.6),[.82,.97,1],(1-s)*g.light*min(1,g.t*8),CARD.ring,{flat:true})}
 
     const {vfx,ground,spark,random}=this.effects.stage
-    for(const c of this.creatures)if(c.passage&&!c.passage.grand){
+    for(const c of this.creatures)if(c.passage?.advent&&!c.passage.out){
+      const {t}=c.passage,[x,y,z]=c.position,a=adventOf(c.species.name),k=max(.95,min(4.2,max(c.height,c.length*.55,c.width*.5)*.5)),cradle=this.magic.cradle(this,c),at:Vec3=cradle??[x,c.centered?y:y+c.height*.5,z]
+      // The story of its arrival is told where it is born, on the great circle as if that were the ground.
+      const foot:Vec3=cradle?[cradle[0],cradle[1]-c.height*.5-.3,cradle[2]]:[x,ground(x,z)+.05,z]
+      herald({...this.effects.stage,at,foot,k,t,seed:c.id.length*3+c.id.charCodeAt(0),still:this.skies.still},a)
+      if(cradle&&t>ADVENT-.35){const q=max(0,min(1,(t-ADVENT+.35)/.35));for(let i=0;i<2;i++)vfx.card([x,ground(x,z)+.06,z],max(.9,c.radius)*(.5+(1.5+i)*q),i?a.accent:a.color,1-q,CARD.ring,{flat:true})}
+      const g=t<BORN?.25+.5*t/BORN:1.6*(1-min(1,(t-BORN)/2));this.effects.light={at,radius:5+4*k,color:a.color.map(v=>v*g) as Vec3}
+    }
+    for(const c of this.creatures)if(c.passage&&!c.passage.grand&&!(c.passage.advent&&!c.passage.out)){
       const {t,out}=c.passage,p=min(1,t/(out?LEAVE:ENTER)),show=sin(p*PI),r=max(.9,c.radius),[x,,z]=c.position,foot:Vec3=[x,ground(x,z)+.07,z],color:Vec3=[.7,.86,1]
       if(c.stature.habitat==='sea'){
         for(let i=0;i<3;i++){const s=(t*1.1+i/3)%1;vfx.card(foot,r*(.6+1.8*s),[.75,.95,1],(1-s)*show,CARD.ring,{flat:true})}
@@ -1078,13 +1311,14 @@ export class World {
       const g=glowAt(p)
       effects.light={at:at(m.pet),radius:4+size*3,color:m.change.color.map(v=>v*(.5+1.1*g)) as Vec3}
     }
-    this.passages()
+    this.passages();this.prayer.update(this,this.beat)
     const {clash}=this
     if(clash){
       clash.draw(stage,id=>this.find(id))
       effects.light={at:clash.at,radius:5+1.6*clash.members.length,color:TINT[MOVES[clash.sides[clash.push>0?0:1][0].move].kind].map(v=>v*.9*clash.heat) as Vec3}
       if(clash.over)this.clash=undefined
     }
+    for(const c of this.creatures)if(c.reel.blow&&!c.passage&&!c.veil)strike(stage.vfx,c.reel.blow,c.center,[max(c.width,c.length*.5)*.8,c.height],c.centered||c.air>.2?undefined:foot(c))
     for(const c of this.creatures)if(c.aura){
       const p=c.aura.t/AURA
       awaken({...stage,at:at(c),foot:foot(c),size:sizeOf(c),p,age:c.aura.t,seed:3,back:false},c.aura.of)
@@ -1108,6 +1342,7 @@ export class World {
       return team.join(' \u00d7 ')+' \u00b7 '+clash.sides.map(s=>s[0].move.replace(' (Anime)','')).join(' vs ')
     }
     const guest=this.creatures.find(c=>c.passage)
+    if(guest?.passage!.advent&&!guest.passage!.out)return guest.name+' · '+adventOf(guest.species.name).says
     if(guest)return guest.name+(guest.passage!.to?' steps into the light':guest.passage!.out?' leaves':' arrives')
     if(this.terastal.news)return this.terastal.news.text
     const spell=this.social.spells[0],caster=this.find(spell?.owner),move=spell&&moveOf(spell)
@@ -1121,7 +1356,7 @@ export class World {
   }
   advance(ms:number){
     const step=min(100,max(0,ms)),dt=step/1000
-    this.time+=dt
+    this.time+=dt;this.beat=dt
     this.sync()
     this.takeAim(step)
     // SocialWorld accepts at most 50 ms at a time.
@@ -1154,7 +1389,7 @@ export class World {
       c.focus=c.hold?undefined:foe?.center??this.find(hunter)?.center
       c.pressed=this.effects.pressed.has(c.id)
       const move=MOVES[spell?moveOf(spell)??'':actor.state==='charge'?c.species.moves[this.plan(c)]:'']
-      if(foe&&move&&!move.self&&!c.hold&&(spell||!move.touch))c.lungeAt(move.touch??'back',spell?min(1,spell.age/spell.duration):0,foe,dt)
+      if(foe&&move&&!move.self&&!c.hold&&!c.handed&&(spell||!move.touch))c.lungeAt(move.touch??'back',spell?min(1,spell.age/spell.duration):0,foe,dt)
       c.update(dt,this.time,actor,this.find(actor.target),this.size,this.creatures)
       if(actor.state==='charge'&&move&&!c.firing){
         this.effects.gather(c.muzzle,TINT[move.kind],.8,scaleOf(c))
@@ -1167,13 +1402,16 @@ export class World {
     this.effects.update(dt,this.time,this.social.spells,this.social.bursts,id=>id?.startsWith('species:')?this.creatures.find(c=>c.species.name===id.slice(8)):this.find(id))
     this.ceremony()
     this.feasts.update(this,dt);this.skies.update(this,dt);this.vigil.update(this,dt);this.seasons.update(this,dt)
-    this.bell.update(this,dt);this.rift.update(this,dt)
+    this.magic.update(this,dt);this.bell.update(this,dt);this.divine.update(this,dt);this.relics.update(this,dt);this.rift.update(this,dt)
     this.effects.weathered=this.skies
     this.presence.update(this,dt);this.auras.update(this,dt);this.terastal.update(this,dt);this.overdrive.update(this,dt)
+    for(const l of this.effects.landed)if(l.hit&&l.from)this.find(l.hit)?.struck(l.from,max(.8,min(1.35,(.6+.4*l.user/l.foe))),TINT[l.kind])
     this.scars.update(this,dt,this.effects.landed,this.effects.streams)
     this.wilds.update(this,dt,this.effects.landed)
-    this.company.update(this,dt)
+    this.company.update(this,dt);this.scatter()
     this.haunts.update(this,dt)
+    this.guides.update(this,dt)
+    this.wayside.update(this,dt)
     this.fauna.update(this,dt,this.effects.landed)
     // Moves and rites have brighter lights, so they go first.
     this.effects.light??=this.presence.light

@@ -10,13 +10,13 @@ import {LINEUPS} from '../world3d/evolution'
 const DT=1/30,member=LINEUPS[1].members
 const run=(world:World,seconds:number,each?:()=>void)=>{for(let t=0;t<seconds;t+=DT){world.advance(1000*DT);each?.()}}
 
-test('every map has a tower that stands free on dry land',()=>{
+test('every map has a mountain with an altar that stands free on dry land',()=>{
   for(let gen=0;gen<=VALLEY;gen++){
     const place=placeOf(gen),t=place.temple
     assert.ok(t,'map '+gen)
     assert.ok(!place.wet(t.x,t.z)&&place.lava(t.x,t.z)>2)
     const own=place.obstacles.filter(o=>o.x===t.x&&o.z===t.z);assert.equal(own.length,1)
-    for(const o of place.obstacles)if(o!==own[0]&&!o.aloft)assert.ok(Math.hypot(o.x-t.x,o.z-t.z)>Math.max(o.r,own[0].r),`map ${gen}: something stands in the tower`)
+    for(const o of place.obstacles)if(o!==own[0]&&!o.aloft)assert.ok(Math.hypot(o.x-t.x,o.z-t.z)>Math.max(o.r,own[0].r),`map ${gen}: something stands in the mountain`)
     assert.ok(t.y>place.height(t.x,t.z)+5)
   }
 })
@@ -26,7 +26,8 @@ test('a finished task gives one stroke and light over the whole island',()=>{
   // What was finished before the island opened is not news, and neither is an old one.
   assert.ok(!bell.tell({...work,finished:4,rung:true}));assert.ok(!bell.tell({...work,finished:5,rung:false}))
   run(world,1);assert.ok(!bell.ringing);listener.hear(world,ear)
-  assert.ok(bell.tell({...work,finished:6,rung:true}));assert.ok(!bell.tell({...work,finished:6,rung:true}))
+  // The page lets the circles open first; their wave rings the bell. Here it is rung right away.
+  assert.equal(bell.tell({...work,finished:6,rung:true}),'done');assert.ok(!bell.ringing);bell.ring('done');assert.ok(!bell.tell({...work,finished:6,rung:true}))
   let heard=0,wide=0,lean=0,was=bell.lean,jump=0
   run(world,16,()=>{
     heard+=listener.hear(world,ear).filter(c=>c.kind==='bell').length
@@ -38,7 +39,7 @@ test('a finished task gives one stroke and light over the whole island',()=>{
   assert.ok(lean>.3&&lean<.6&&jump<.06,`${lean} ${jump}`)
   assert.ok(bell.rings.every(v=>v===0))
   // The next distinct completion still gets its own single stroke.
-  assert.ok(bell.tell({...work,finished:7,rung:true}))
+  assert.ok(bell.tell({...work,finished:7,rung:true}));bell.ring('done')
   run(world,10,()=>{heard+=listener.hear(world,ear).filter(c=>c.kind==='bell').length})
   assert.equal(heard,2);assert.equal(bell.strokes,2)
 })
@@ -50,7 +51,7 @@ test('a prompt gives one soft stroke in blue without lanterns',()=>{
   const kindled=()=>wilds.troops.filter(t=>t.game==='lanterns').length,before=kindled();wilds.hark(world,false);assert.equal(kindled(),before,'the lanterns wait for the end');run(world,2);assert.ok(wilds.troops.some(t=>t.hush))
   assert.ok(bell.tones[2]>bell.tones[0],'blue');assert.ok(bell.rings[3]>0&&bell.rings[3]<.8)
   // The task ends while the bell still swings: a second stroke, in gold.
-  assert.equal(bell.tell({...work,asked:4,sent:true,finished:1,rung:true}),'done');run(world,3);assert.equal(bell.strokes,2);assert.ok(bell.tones[3]>bell.tones[5],'gold')
+  assert.equal(bell.tell({...work,asked:4,sent:true,finished:1,rung:true}),'done');bell.ring('done');run(world,3);assert.equal(bell.strokes,2);assert.ok(bell.tones[3]>bell.tones[5],'gold')
   run(world,14);assert.ok(!bell.ringing)
 })
 

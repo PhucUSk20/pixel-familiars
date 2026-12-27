@@ -168,7 +168,7 @@ export class Haunts {
     const likes=typesOf(c.species.name as Slot).flatMap(t=>LIKES[t]??[]),others=world.creatures.filter(o=>o!==c).map(o=>{const h=this.visits.get(o.id)?.haunt;return h?[h.x,h.z]:[o.position[0],o.position[2]]})
     const taken=new Set([...this.visits.values()].map(o=>o.haunt)),rated=this.list.filter(h=>!taken.has(h)&&this.may(c,h)&&(!near||company.within(world,c,h.x,h.z))).map(h=>{
       const alone=min(20,...others.map(([x,z])=>hypot(h.x-x,h.z-z))),far=hypot(h.x-c.position[0],h.z-c.position[2]),i=likes.indexOf(h.kind)
-      return {h,score:alone*.75+(i<0?0:7-min(3,i))-max(0,far-14)*.12-(v.seen.includes(h)?11:0)-(this.apart(c,h.x,h.z)?4:0)+min(14,(world.time-(this.lonely.get(h)??-40-20*this.random()))*.11)+this.random()*5}
+      return {h,score:alone*.75+(i<0?0:7-min(3,i))+(world.roaming?min(far,45)*.16:-max(0,far-14)*.12)-(v.seen.includes(h)?11:0)-(this.apart(c,h.x,h.z)?4:0)+min(14,(world.time-(this.lonely.get(h)??-40-20*this.random()))*.11)+this.random()*5}
     }).sort((a,b)=>b.score-a.score)
     for(const {h} of rated.slice(0,5)){const spot=this.spot(world,c,h);if(spot&&(!near||company.within(world,c,...spot)))return {haunt:h,spot}}
     // Nothing of note here: some open ground in the picture will do.
@@ -180,7 +180,7 @@ export class Haunts {
     vfx.begin(time);vfx.right=stage.vfx.right;vfx.up=stage.vfx.up;vfx.eye=stage.vfx.eye;vfx.magnify=max(1,min(2,world.effects.view.half/8))
     for(const id of visits.keys())if(!world.find(id))visits.delete(id)
     for(const c of world.creatures){
-      if(c.passage||c.hold){const v=visits.get(c.id);if(v?.called&&v.haunt&&!v.stay&&c.hold){v.until=time+.5;continue}if(v?.haunt){c.visit();v.haunt=undefined;v.stay=false;v.until=time+3}continue}
+      if(c.passage||c.hold||c.rein){const v=visits.get(c.id);if(v?.called&&v.haunt&&!v.stay&&c.hold){v.until=time+.5;continue}if(v?.haunt){c.visit();v.haunt=undefined;v.stay=false;v.until=time+3}continue}
       this.stroll(world,c,this.visitOf(c.id,time),dt)
     }
     if((this.watch-=dt)<0){this.watch=1;for(const h of this.list)if(world.creatures.some(c=>!c.passage&&hypot(c.position[0]-h.x,c.position[2]-h.z)<7+c.radius))this.lonely.set(h,time)}
@@ -211,6 +211,8 @@ export class Haunts {
     }
     const h=v.haunt,[x,,z]=c.position,[sx,sz]=v.spot!,gliding=glides(c),orbit=max(2.4+h.r*.5,c.radius*1.25)
     if(!v.stay){
+      // A duel on the way holds it up. It does not give up its journey for that.
+      if(!free&&!v.called)v.until+=dt
       if(free&&hypot(x-sx,z-sz)<(gliding?orbit+2.2:.9+.2*c.radius)){
         v.stay=true;v.since=time;v.t=0;v.until=time+11+this.random()*9
         // On a floating island it comes down and has a look around.
@@ -309,13 +311,14 @@ export class Haunts {
 
   private flutter(world:World,dt:number){
     const {random}=this
-    for(const f of this.flutters){
+    for(const [i,f] of this.flutters.entries()){
+      if(i%4>=4*world.wayside.density)continue
       const [x,y,z]=f.at,d=hypot(f.to[0]-x,f.to[1]-y,f.to[2]-z)
       f.beat+=dt*(d<.15?5:17)
       if(d<.15){
         if((f.wait-=dt)>0)continue
-        // Over the flowers of its bed, or around whoever visits them.
-        const pet=this.guest(world,f.home),a=random()*6.3,r=pet&&random()<.6?pet.radius+.5:f.home.r*(.2+random()),[cx,cz]=pet&&r>pet.radius?[pet.position[0],pet.position[2]]:[f.home.x,f.home.z],u=cx+cos(a)*r,v=cz+sin(a)*r
+        // Over the flowers of its bed, or around whoever visits them, but never far away.
+        const pet=this.guest(world,f.home),a=random()*6.3,r=pet&&random()<.6?pet.radius+.5:f.home.r*(.2+random()),[cx,cz]=pet&&r>pet.radius?[pet.position[0],pet.position[2]]:[f.home.x,f.home.z],p=cx+cos(a)*r-f.home.x,q=cz+sin(a)*r-f.home.z,near=min(1,(f.home.r+8)/max(.1,hypot(p,q))),u=f.home.x+p*near,v=f.home.z+q*near
         f.to=[u,world.place.surface(u,v)+.45+random()*1.1,v];f.wait=random()*2.2
         continue
       }

@@ -1,3 +1,4 @@
+import {execFile} from 'node:child_process'
 import {cpus,freemem,totalmem} from 'node:os'
 
 export function cpuSnapshot(cores=cpus()){
@@ -9,7 +10,7 @@ export function cpuSnapshot(cores=cpus()){
   return {idle,total,count:cores.length}
 }
 type Snapshot=ReturnType<typeof cpuSnapshot>
-type Reading={time:number;cpu:number|null;used:number;total:number}
+type Reading={time:number;cpu:number|null;used:number;total:number;pressure?:number;mac:boolean}
 
 export function cpuPercent(before:Snapshot|undefined,after:Snapshot){
   if(!before||before.count!==after.count)return null
@@ -29,9 +30,17 @@ export class SystemMeter {
       if(this.latest)this.send(this.latest)
       return
     }
+    const mac=process.platform==='darwin'
+    let pressure:number|undefined,checked=-Infinity
     const sample=()=>{
+      if(mac&&Date.now()-checked>=6000){
+        checked=Date.now()
+        execFile('/usr/sbin/sysctl',['-n','kern.memorystatus_vm_pressure_level'],{timeout:1200},(error,out)=>{
+          pressure=!error&&/^(1|2|4)$/.test(out.trim())?Number(out):undefined
+        })
+      }
       const now=cpuSnapshot(),total=totalmem()
-      this.latest={time:Date.now(),cpu:cpuPercent(this.previous,now),used:total-freemem(),total}
+      this.latest={time:Date.now(),cpu:cpuPercent(this.previous,now),used:total-freemem(),total,pressure,mac}
       this.previous=now
       this.send(this.latest)
     }

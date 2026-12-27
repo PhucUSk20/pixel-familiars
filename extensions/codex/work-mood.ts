@@ -3,7 +3,7 @@ import type { ProjectState } from './project-state'
 /** What Spark hears about the project: a few facts and three counters, never names, commands or text.
     `finished` counts the turns that Claude or Codex completed, and `rung` says that the last one is news.
     `asked` counts the prompts that the user sent, and `sent` says that the last one is news. */
-export type WorkMood = { busy: boolean; running: boolean; failing: boolean; passed: number; fresh: boolean; finished: number; rung: boolean; asked: number; sent: boolean }
+export type WorkMood = { sessions?: import('./session-state').SessionLight[]; busy: boolean; running: boolean; failing: boolean; passed: number; fresh: boolean; finished: number; rung: boolean; asked: number; sent: boolean }
 /** Clouds leave after this time even if nobody runs the checks again. */
 export const GRUDGE_MS = 10 * 60_000
 /** A success is only celebrated while it is news. */
@@ -46,6 +46,6 @@ export class WorkMoods {
     return { busy: this.busy, running: this.running, failing: now - this.failedAt < GRUDGE_MS, passed: this.passed, fresh: now - this.passedAt < FRESH_MS, finished: this.finished, rung: now - this.finishedAt < FRESH_MS, asked: this.asked, sent: now - this.askedAt < FRESH_MS }
   }
 }
-/** All that is left without reactions: the bell always rings. */
+/** Preserve visual bell events. The listener decides which strokes are audible. */
 export const onlyBell = ({ finished, rung, asked, sent }: WorkMood): WorkMood => ({ ...quietMood(), finished, rung, asked, sent })
 export const quietMood = (): WorkMood => ({ busy: false, running: false, failing: false, passed: 0, fresh: false, finished: 0, rung: false, asked: 0, sent: false })

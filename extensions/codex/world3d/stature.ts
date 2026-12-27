@@ -56,11 +56,12 @@ const rows:Record<string,Row>={
   'Xerneas':[3,.902,1,.67],
   'Yveltal':[5.8,1,.486,.611,'air','long'],
   'Mega Zygarde':[7.7,.414,.741,1],
-  'Solgaleo':[3.4,.332,.511,1],
+  // It gallops across the sky and through the Ultra Space as easily as over grass.
+  'Solgaleo':[3.4,.332,.511,1,'both'],
   'Lunala':[4,1,.572,.108,'air','h',.84],
   'Necrozma':[2.4,1,.73,.583,'hover'],
   'Necrozma Dawn Wings':[4.2,1,.708,.447,'air','h',.76],
-  'Necrozma Dusk Mane':[3.8,1,.757,.858],
+  'Necrozma Dusk Mane':[3.8,1,.757,.858,'both'],
   'Ultra Necrozma':[7.5,1,.613,.395,'air'],
   'Zacian':[2.8,.656,.699,1,'land','h',.77],
   'Zamazenta':[2.9,.618,.707,1,'land','h',.885],
@@ -90,9 +91,11 @@ export function statureOf(name:string):Stature{
   }
   return found
 }
-/** Those with wings to carry them are in the air most of the time. The others that can rise do so now and then. */
-export const soars=(name:string)=>SOARS.has(name)
-const SOARS=new Set(['Reshiram','Zekrom','Giratina'])
+/** How long a pet that can do both stays in the air and on its feet, in seconds: least and most. Each time it chooses anew. */
+export const moodOf=(name:string):{up:[number,number];down:[number,number]}=>WINGED.has(name)?{up:[40,70],down:[9,16]}:FREE.has(name)?{up:[16,40],down:[16,44]}:{up:[14,28],down:[20,42]}
+const WINGED=new Set(['Reshiram','Zekrom','Giratina'])
+/** No wings carry these, but time, space, thought or creation itself obeys them. They rise and come down as they like. */
+const FREE=new Set(['Arceus','Dialga','Dialga Origin','Palkia','Palkia Origin','Mewtwo','Mega Mewtwo X'])
 /** Long bodies whose every link follows the head. */
 export const serpentine=(name:string)=>name==='Rayquaza'||name==='Mega Rayquaza'
 /** These models hang from their middle instead of standing on their feet. */

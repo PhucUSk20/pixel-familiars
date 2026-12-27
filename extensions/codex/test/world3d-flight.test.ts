@@ -5,7 +5,7 @@ import {seeded} from '../world3d/geometry'
 import {ARENA} from '../world3d/gathering'
 import {LINEUPS} from '../world3d/evolution'
 import {catalogId} from '../world3d/lore'
-import {readResidents,RESIDENTS} from '../hidden-pets'
+import {readResidents} from '../hidden-pets'
 
 const member=(id:string)=>ARENA.members.find(m=>m.id===id)!
 
@@ -29,7 +29,7 @@ test('winged pets spend most of their time in the air, others rise now and then,
   for(const [i,part] of unova.up.entries()){assert.ok(part>.5,'in the air '+JSON.stringify(unova));assert.ok(unova.down[i]>.03,'lands too '+JSON.stringify(unova))}
   assert.ok(unova.still<.2,'they fly about instead of hanging in one place '+unova.still)
   const sinnoh=share(['dialga','palkia'],4)
-  for(const part of sinnoh.up)assert.ok(part>.08&&part<.7,JSON.stringify(sinnoh))
+  for(const part of sinnoh.up)assert.ok(part>.2&&part<.85,JSON.stringify(sinnoh))
 })
 
 test('residents come first and never leave the valley, and no other pet swallows them',()=>{
@@ -48,8 +48,22 @@ test('residents come first and never leave the valley, and no other pet swallows
   assert.ok(visitors.size>8,'others still come and go: '+visitors.size)
 })
 
-test('the setting takes known pets that are shown, and no more than there is room for',()=>{
+test('the setting takes known pets that are shown, and any number of them',()=>{
   assert.deepEqual(readResidents(['zekrom','zekrom','nobody',3,'lugia'],['lugia']),['zekrom'])
-  assert.equal(readResidents(LINEUPS.flatMap(l=>l.members.map(m=>catalogId(m.id)))).length,RESIDENTS)
+  const all=[...new Set(LINEUPS.flatMap(l=>l.members.map(m=>catalogId(m.id))))]
+  assert.deepEqual(readResidents(all),all)
   assert.deepEqual(readResidents('zekrom'),[])
+})
+
+test('everybody can live on the island at the same time, and the map still works',()=>{
+  const world=new World(seeded(9),false,ARENA.members.slice(0,3),10)
+  world.residents=new Set(ARENA.members.map(m=>catalogId(m.id)));world.open(ARENA.members)
+  let full=-1
+  for(let k=0;k<20*240;k++){
+    world.advance(50)
+    if(full<0&&world.creatures.length===ARENA.members.length)full=k/20
+    if(k%20===0)for(const c of world.creatures){assert.ok(c.origin.every(Number.isFinite),c.name);assert.ok(Math.hypot(c.position[0],c.position[2])<world.place.radius*1.15,c.name+' left the map')}
+    if(full>=0&&k/20>full+25)break
+  }
+  assert.ok(full>0&&full<200,'all '+ARENA.members.length+' are there after '+full+' s, now '+world.creatures.length)
 })

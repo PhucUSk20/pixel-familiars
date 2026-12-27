@@ -51,7 +51,7 @@ export function sinnohMotion(slot:Slot,root:Object3D){
     const {time:t,charge,roar,release,hurt}=m,pace=m.pace*(1-(m.air??0))
     const phase=m.stride*(palk?3.72:gira?4.54:3.27)
     const breath=Math.sin(t*(dial?1.99:gira?1.78:2.37))
-    const bow=.13*charge-.21*release-.065*roar+.112*hurt
+    const bow=.13*charge-.21*release-.065*roar+.22*hurt
     const look=.128*Math.sin(t*1.24)*(1-charge)
     const q=(x=0,y=0,z=0)=>rotation.setFromEuler(euler.set(x,y,z,'YXZ'))
     for(const [name,link] of links){
