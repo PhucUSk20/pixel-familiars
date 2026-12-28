@@ -47,7 +47,11 @@ export class Feasts {
   on=true
   day:Day={feasts:[],eve:false}
   /** A rare night that luck has brought. */
-  luck?:'meteors'|'aurora'
+  luck?:'meteors'|'aurora'|'bloodmoon'
+  private morning?:'clouds'|'eclipse'
+  eclipse=0
+  blood=0
+  clouds=0
   private left=0
   private preview?:{what:Feast;left:number}
   /** 0..1, how much shows of the northern lights, and how deep the evening is that a feast brings. */
@@ -68,7 +72,7 @@ export class Feasts {
   constructor(private random:()=>number=Math.random,private now:()=>Date=()=>new Date()){this.radiant=random()*PI*2}
   /** Whether this map has nights at all. */
   private nights(world:World){return !!world.place.region.cycle}
-  holds(what:Feast){return this.on&&(this.preview?this.preview.what===what:this.day.feasts.includes(what)||this.luck===what)||this.preview?.what===what}
+  holds(what:Feast){return this.on&&(this.preview?this.preview.what===what:this.day.feasts.includes(what)||this.luck===what||this.morning===what)||this.preview?.what===what}
   /** Show one of them now, for a while. */
   show(what:unknown){
     if(!FEASTS.includes(what as Feast))return false
@@ -84,19 +88,28 @@ export class Feasts {
     // Luck decides once, when night falls.
     const dusk=this.nights(world)?world.place.dusk(time):0
     if(dusk>.5&&this.dusk<=.5&&!this.preview&&!this.dark){
-      const roll=random();this.luck=roll<CHANCE.meteors?'meteors':world.seasons.season==='winter'&&roll<CHANCE.meteors+CHANCE.aurora?'aurora':undefined;this.left=LONG
+      this.morning=undefined
+      const roll=random();this.luck=roll>.992?'bloodmoon':roll<CHANCE.meteors?'meteors':world.seasons.season==='winter'&&roll<CHANCE.meteors+CHANCE.aurora?'aurora':undefined;this.left=LONG
+    }
+    if(dusk<=.5&&this.dusk>.5&&!this.preview&&!this.luck&&this.on){
+      const roll=random()
+      this.morning=roll<.012?'eclipse':roll<.06?'clouds':undefined
     }
     if(this.luck&&(this.left-=dt)<0)this.luck=undefined
     this.dusk=dusk
     const lanterns=this.holds('newyear')||this.holds('moon')||this.holds('tet')&&(!!this.preview||this.day.eve||dusk>.5),ease=1-exp(-dt*.35)
-    const evening=this.nights(world)&&(!!this.preview&&!(this.preview.what==='tet'&&this.preview.left>PREVIEW*.6)||this.on&&(!!this.luck||this.day.eve||this.day.feasts.includes('moon')))
+    const daylight=this.holds('eclipse')||this.holds('clouds')
+    const evening=!daylight&&this.nights(world)&&(!!this.preview&&!(this.preview.what==='tet'&&this.preview.left>PREVIEW*.6)||this.on&&(!!this.luck||this.day.eve||this.day.feasts.includes('moon')))
     this.dark+=((evening?1:0)-this.dark)*ease;if(this.dark<.004&&!evening)this.dark=0
     world.place.eve=this.dark;world.seasons.guest=this.blossom?'spring':undefined
     const night=max(dusk,this.dark),{gloom}=world.skies.now,clear=1-min(.8,gloom)
+    this.eclipse+=((this.holds('eclipse')?1:0)-this.eclipse)*ease
+    this.blood+=((this.holds('bloodmoon')?1:0)-this.blood)*ease
+    this.clouds+=((this.holds('clouds')?1:0)-this.clouds)*ease
     this.aurora+=((this.holds('aurora')&&night>.45?clear:0)-this.aurora)*ease;if(this.aurora<.004&&!this.holds('aurora'))this.aurora=0
     this.shower+=((this.holds('meteors')&&night>.45?clear:0)-this.shower)*ease;if(this.shower<.01&&!this.holds('meteors'))this.shower=0
-    for(const f of FEASTS)if(this.holds(f)&&!this.told.has(f)&&(f==='tet'||night>.5)){
-      this.told.add(f);world.skies.news={newyear:'New Year\u2019s Eve \u00b7 lanterns rise all over the island',tet:'Lunar New Year \u00b7 the peach trees are in bloom',moon:'Mid-Autumn night \u00b7 lanterns for the full moon',meteors:'A shower of meteors \u00b7 make a wish',aurora:'Northern lights over the island'}[f]
+    for(const f of FEASTS)if(this.holds(f)&&!this.told.has(f)&&(f==='tet'||daylight||night>.5)){
+      this.told.add(f);world.skies.news={newyear:'New Year\u2019s Eve \u00b7 lanterns rise all over the island',tet:'Lunar New Year \u00b7 the peach trees are in bloom',moon:'Mid-Autumn night \u00b7 lanterns for the full moon',clouds:'A sea of clouds rolls in',bloodmoon:'A copper moon rises',eclipse:'A solar eclipse crosses the island',meteors:'A shower of meteors \u00b7 make a wish',aurora:'Northern lights over the island'}[f]
     }else if(!this.holds(f)&&this.told.has(f))this.told.delete(f)
     if(lanterns&&night>.5&&(this.wave-=dt)<0){this.wave=15+random()*9;this.waves++;world.wilds.festoon(world,MANY)}
     this.fall(world,dt)
@@ -128,6 +141,10 @@ export class Feasts {
   }
   /** The light of the aurora lies on the land. */
   over(sky:Sky,time:number):Sky{
+    if(this.eclipse>.001||this.blood>.001){
+      const tint=(rgb:Vec3)=>rgb.map((v,i)=>v*(1-.62*this.eclipse)*(1-[0,.36,.45][i]*this.blood)+(i===0?.075*this.blood:0)) as Vec3
+      sky={...sky,sun:tint(sky.sun),low:tint(sky.low),high:tint(sky.high),shade:tint(sky.shade),air:tint(sky.air)}
+    }
     const a=this.aurora
     if(a<.01)return sky
     const wave=.5+.5*sin(time*.11),tone:Vec3=[.1+.16*wave,.34-.06*wave,.24+.12*wave],lift=(c:ArrayLike<number>,k:number)=>[0,1,2].map(i=>min(1,c[i]+tone[i]*k*a)) as Vec3

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, appendFile, rm, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { matchesWorkspace, discoverSessions, SessionTail, CodexQuotaTail, CodexQuotaReader } from '../sessions'
+import { discoveryFields, Heads, TailShelf, matchesWorkspace, discoverSessions, SessionTail, CodexQuotaTail, CodexQuotaReader } from '../sessions'
 const record = (type: string, payload: Record<string, unknown>) => JSON.stringify({ type, timestamp: new Date().toISOString(), payload }) + '\n'
 
 test('workspace boundaries distinguish siblings and Windows case; Unix remains case sensitive', () => {
@@ -74,6 +74,75 @@ test('oversized unfinished records are skipped without corrupting following even
     await appendFile(path, '\n' + record('session_meta', { id: 'after-large' }))
     assert.equal((await tail.poll()).sessionId, 'after-large')
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test('a record of many pieces is read whole, and one above the limit is left out', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'pixel-pet-pieces-'))
+  const path = join(directory, 'session.jsonl')
+  try {
+    const call = (id: string, size: number) => record('response_item', { type: 'function_call', name: 'read_file', call_id: id, arguments: JSON.stringify({ path: id + '.ts', more: 'x'.repeat(size) }) })
+    await writeFile(path, record('session_meta', { id: 'test' }) + call('large', 1_800_000) + call('huge', 2_400_000))
+    const tail = new SessionTail(path)
+    for (let i = 0; i < 9 && !tail.caughtUp; i++) await tail.poll()
+    const now = await tail.poll()
+    assert.equal(now.target, 'large.ts'); assert.equal(now.tools, 1); assert.equal(tail.malformed, 1)
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test('sessions that write in turn keep their readers, and the oldest makes room', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'pixel-pet-shelf-'))
+  const path = (name: string) => join(directory, name)
+  try {
+    await writeFile(path('a'), record('session_meta', { id: 'a' })); await writeFile(path('b'), record('session_meta', { id: 'b' }))
+    const shelf = new TailShelf(2), a = shelf.open(path('a')), b = shelf.open(path('b'))
+    assert.equal((await a.poll()).sessionId, 'a'); assert.equal((await b.poll()).sessionId, 'b')
+    assert.equal(shelf.open(path('a')), a, 'nothing is read again')
+    shelf.open(path('c'))
+    assert.equal(shelf.open(path('a')), a); assert.notEqual(shelf.open(path('b')), b, 'b was used longest ago')
+    shelf.clear(); assert.notEqual(shelf.open(path('a')), a)
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test('discovery caches only routing fields, including for another workspace and nested subagents', () => {
+  const meta = {
+    session_id: 'child', cwd: '/elsewhere', base_instructions: { text: 'private' },
+    source: { subagent: { thread_spawn: { parent_thread_id: 'root', instructions: 'private' } } },
+  }
+  assert.deepEqual(discoveryFields(meta), { id: 'child', cwd: '/elsewhere', parent: 'root', vscode: false, cli: false })
+  assert.equal(discoveryFields({ ...meta, id: { text: 'private' } })?.id, '')
+})
+
+test('a cached reader starts fresh after a larger log replaces a partly written one at the same path', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'pixel-pet-replace-'))
+  try {
+    const directory = join(home, 'sessions', '2026', '12', '27')
+    await mkdir(directory, { recursive: true })
+    const path = join(directory, 'session.jsonl'), shelf = new TailShelf()
+    const header = (id: string) => record('session_meta', { id, cwd: '/demo', source: 'vscode' })
+    await writeFile(path, header('old') + 'bad\n{"partial":')
+    const currentId = async () => (await discoverSessions(home, ['/demo']))[0].id
+    assert.equal(await currentId(), 'old')
+    const tail = shelf.open(path)
+    assert.equal((await tail.poll()).sessionId, 'old')
+    assert.equal(tail.caughtUp, false)
+    shelf.open('other')
+    await writeFile(path + '.next', header('replacement-with-a-longer-id'))
+    await fs.rename(path + '.next', path)
+    assert.equal(await currentId(), 'replacement-with-a-longer-id')
+    assert.equal((await shelf.open(path).poll()).sessionId, await currentId())
+    assert.equal(tail.malformed, 0)
+    assert.equal(tail.caughtUp, true)
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test('the head of a log is read once, unless the file is another one or was not ready', async () => {
+  let reads = 0, ready: string | undefined
+  const heads = new Heads(async () => { reads++; return ready })
+  assert.equal(await heads.of('log', { inode: 1, size: 0 }), undefined)
+  ready = 'one'
+  assert.equal(await heads.of('log', { inode: 1, size: 9 }), 'one'); assert.equal(await heads.of('log', { inode: 1, size: 50 }), 'one'); assert.equal(reads, 2)
+  ready = 'two'
+  assert.equal(await heads.of('log', { inode: 1, size: 20 }), 'two', 'it was cut'); assert.equal(await heads.of('log', { inode: 2, size: 90 }), 'two'); assert.equal(reads, 4)
 })
 
 test('Codex quota reads the newest complete usage record without replaying a large transcript', async () => {

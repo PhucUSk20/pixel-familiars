@@ -1,3 +1,4 @@
+import {SEAT} from './bodies'
 import type {Vec3} from './gl'
 import {Pilgrims,type Climb} from './pilgrims'
 import {CARD,Vfx} from './vfx'
@@ -60,8 +61,6 @@ export type Troop={spirits:Spirit[];game:Game;until:number;x:number;z:number;cha
   hush?:number}
 /** From afar they are drawn a little larger, so they can still be made out. */
 export const grown=(world:World)=>world.wilds.scale*max(1,min(1.55,world.effects.view.half/13))
-/** How much lower the head is when it sits. */
-export const SEAT=.24
 /** How high the light over a spirit floats, in parts of its height. */
 export const embered=(s:{offset:number;bow:number;sit:number},time:number)=>1.24+.04*sin(time*1.7+s.offset)-.45*s.bow-SEAT*s.sit
 /** How much stands between a spot and the viewer, or the opening angle when nobody looks. */

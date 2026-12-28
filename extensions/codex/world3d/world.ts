@@ -1,3 +1,4 @@
+import {drawMarks,type SealTower} from './seal-tower'
 import {catalogId} from './lore'
 import {Rig} from './rig'
 import {Magic} from './magic'
@@ -680,6 +681,11 @@ export type Morph={pet:Creature;change:Change;to:Slot;t:number;back:boolean;swap
 
 /** The simulation behind Spark 3D. It draws nothing, so it also runs in tests. */
 export class World {
+  tower?:SealTower
+  /** What an altar leaves behind when it has gone. */
+  afterglow?:import('./afterglow').Afterglow
+  readonly sealMarks=new Map<string,number>()
+  sanctuary?:import('./mystery').Sanctuary
   readonly social:SocialWorld
   readonly effects:Effects
   readonly skies:Skies
@@ -1355,14 +1361,18 @@ export class World {
     return 'Spark 3D \u00b7 '+this.creatures.map(c=>c.name).join(' & ')
   }
   advance(ms:number){
-    const step=min(100,max(0,ms)),dt=step/1000
+    const elapsed=min(100,max(0,ms))
+    const step=this.sanctuary&&!this.skies.still&&!this.gaze?this.sanctuary.step(elapsed,this.time):elapsed,dt=step/1000
     this.time+=dt;this.beat=dt
     this.sync()
     this.takeAim(step)
     // SocialWorld accepts at most 50 ms at a time.
     for(let left=step;left>0;left-=50){
       // Moves here are staged one by one, so nobody prepares a clash in mid-air.
-      for(const a of this.social.actors.values())a.dueling=false
+      for(const a of this.social.actors.values()){
+        a.dueling=false
+        if(this.tower&&!this.tower.end)a.next=max(a.next,this.social.clock+300)
+      }
       this.social.advance(min(50,left))
     }
     this.followShots(dt)
@@ -1374,9 +1384,13 @@ export class World {
       if(a.state!=='roam')this.fought.add(a.id)
       else if(this.fought.delete(a.id))a.next=max(a.next,this.social.clock+3000+this.random()*5500)
     }
-    this.rites(dt)
-    this.fights(dt)
-    this.gathering?.update()
+    // Let current actions finish, without starting a new fight or rotating the roster.
+    const gathering=!!this.tower&&!this.tower.end
+    const rest=gathering||!!this.afterglow?.quiet(this)
+    if(!rest||this.morph)this.rites(dt)
+    if(!rest||this.clash)this.fights(dt)
+    this.tower?.update(this)
+    if(!gathering)this.gathering?.update()
     for(const c of [...this.creatures])if(c.passage)this.travel(c,dt)
     for(const c of this.creatures){
       const actor=this.social.actors.get(c.id)
@@ -1401,6 +1415,9 @@ export class World {
     this.wade(dt)
     this.effects.update(dt,this.time,this.social.spells,this.social.bursts,id=>id?.startsWith('species:')?this.creatures.find(c=>c.species.name===id.slice(8)):this.find(id))
     this.ceremony()
+    this.tower?.draw(this)
+    this.afterglow?.update(this);this.afterglow?.draw(this)
+    if(this.sealMarks.size&&this.auras.power)drawMarks(this)
     this.feasts.update(this,dt);this.skies.update(this,dt);this.vigil.update(this,dt);this.seasons.update(this,dt)
     this.magic.update(this,dt);this.bell.update(this,dt);this.divine.update(this,dt);this.relics.update(this,dt);this.rift.update(this,dt)
     this.effects.weathered=this.skies
@@ -1408,7 +1425,7 @@ export class World {
     for(const l of this.effects.landed)if(l.hit&&l.from)this.find(l.hit)?.struck(l.from,max(.8,min(1.35,(.6+.4*l.user/l.foe))),TINT[l.kind])
     this.scars.update(this,dt,this.effects.landed,this.effects.streams)
     this.wilds.update(this,dt,this.effects.landed)
-    this.company.update(this,dt);this.scatter()
+    if(!gathering){this.company.update(this,dt);this.scatter()}
     this.haunts.update(this,dt)
     this.guides.update(this,dt)
     this.wayside.update(this,dt)

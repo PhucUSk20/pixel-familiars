@@ -2,6 +2,7 @@ import type {Slot} from '../spark-glb'
 import type {Vec3} from './gl'
 import {BALL,CARD,PIPE,TAPER,Vfx,add,mix} from './vfx'
 import type {World} from './world'
+import {sigil} from './sigils'
 
 const {sin,cos,PI,min,max,floor,hypot,exp,abs}=Math
 const clamp=(v:number)=>max(0,min(1,v))
@@ -14,6 +15,8 @@ const WHITE:Vec3=[1,1,1]
 /** One pet and one scene of its aura. */
 type Brush={
   v:Vfx;t:number
+  /** Whose aura it is. */
+  id:string
   /** Strength, 0..1. */
   k:number
   /** The middle of the body, the ground below it, and half its size. */
@@ -117,6 +120,12 @@ const bow=(size=1.35):Scene=>c=>{for(let i=0;i<7;i++)c.v.card(c.frame(0,0,.9),c.
 const pillar=(tone:Vec3,wide=.75):Scene=>c=>{c.v.pipe(c.foot,add(c.foot,[0,c.b*3.4,0]),c.b*wide,tone,.34*(.8+.2*sin(c.t*.6))*c.k,PIPE.column);for(let i=0;i<7;i++){const u=fract(c.t*.1+i/7);c.v.card(c.round(i*2.4,.8,2.4*u-.9),.08+.04*c.b,mix(tone,WHITE,.4),.85*sin(u*PI)*c.k,CARD.glow)}}
 /** Windows to somewhere else. */
 const windows=(tone:Vec3,style:number,n=3,size=.42):Scene=>c=>{for(let i=0;i<n;i++){const u=fract(c.t*.06+i/n),p=c.frame(i*PI*2/n+.6+c.t*.03,1.3,.7);c.v.card(p,c.b*size*sin(u*PI)**.5,tone,.8*sin(u*PI)*c.k,style,{spin:.4+i,seed:i+c.seed})}}
+/** Its own emblem in the air behind it, which nobody else has. */
+const emblem=(tone:Vec3,ring:Vec3=tone,size=1.45):Scene=>c=>{
+  const at=c.frame(0,0,.95),open=.95+.05*sin(c.t*.6),floor:[number,number]=[c.foot[1],.6*c.b]
+  c.v.card(at,c.b*size*open,tone,.75*c.k,CARD.sigil,{seed:sigil(c.id),t:1,spin:.05*sin(c.t*.23+c.seed),floor})
+  c.v.card(at,c.b*size*1.2*(2-open),ring,.34*c.k,CARD.ring,{floor})
+}
 /** Space tears beside it: the air cracks like glass, a gash opens on another sky, and all of it closes again. */
 const wounds=(tone:Tone,n=3,size=.7):Scene=>c=>{
   for(let i=0;i<n;i++){const v=c.t*.055+i/n,u=fract(v),turn=v-u;c.v.wound(c.frame(i*PI*2/n+.6+turn*.9,1.3,.7),c.b*size,dye(tone,i),ramp(u,0,.34)*(1-ramp(u,.72,1)),{spin:.5+i*1.1+turn*.7,seed:i*3+turn%40+c.seed,alpha:c.k,floor:[c.foot[1],.5*c.b]})}
@@ -138,17 +147,17 @@ export const AURAS:Record<Slot,Aura>={
   'Dialga':{tone:[.45,.78,1],scenes:[sign(CARD.clock,[.55,.85,1],steel),stars([.7,.9,1],9,[.45,.75,1]),shells([.4,.75,1],2,.08),swirl(CARD.star,[.6,.88,1],12,.12,.06,true)]},
   'Dialga Origin':{tone:[.5,.8,1],scenes:[both(sign(CARD.clock,[.55,.85,1],gold,1.6),shards([.5,.85,1],6,.6,.22)),stars([.8,.92,1],11,gold),shells([.45,.8,1],3,.08),rays([.5,.82,1],12,.9,-.05)]},
   // Space: windows, pearls on their way, a world that breathes.
-  'Palkia':{tone:[1,.62,.9],scenes:[wounds(rose),comets(rose,3,.42,.4),shells(rose,3,.09),sign(CARD.portal,[.9,.55,.95],rose,1.3,.05)]},
+  'Palkia':{tone:[1,.62,.9],scenes:[wounds(rose),comets(rose,3,.42,.4),shells(rose,3,.09),emblem([.9,.55,.95],rose,1.3)]},
   'Palkia Origin':{tone:[1,.62,.92],scenes:[both(sign(CARD.portal,[.9,.5,.95],rose,1.5,.05),wounds(rose,2)),comets(rose,4,.42,.45),shells(rose,3,.09),veils([rose,violet],1.6)]},
   // The world behind the mirror: shadow with a red eye in it.
   'Giratina':{tone:[.78,.32,.5],scenes:[arms([.4,.12,.36],PIPE.dark,7),both(shells([.5,.16,.4],2,.07,BALL.dome,true),shards([.38,.3,.44],7,.05,.24,-.07)),wounds([.85,.2,.42],2,.6),comets([.85,.25,.4],3,.3,.6)]},
   'Giratina Origin':{tone:[.85,.3,.45],scenes:[wings([.5,.12,.34],[1,.3,.35],3,1.3),wounds([.9,.2,.42],3,.56),shards([.38,.28,.42],9,.05,.26,-.07),arms([.42,.1,.34],PIPE.dark,7)]},
   // The one that shaped all there is.
-  'Arceus':{tone:[1,.88,.55],scenes:[both(sign(CARD.seal,gold,[1,.93,.7],1.55,.04),rays([1,.9,.6],12,.8,.03)),pillar([1,.92,.66]),stars([1,.93,.7],12,gold),comets(spectrum,4,.34,.4)]},
-  'Regigigas':{tone:[1,.86,.5],scenes:[both(sign(CARD.hex,[1,.84,.45],gold,1.35,.03),shards([.56,.52,.44],7,.05,.26,.05)),pillar([.95,.85,.5],.9),swirl(CARD.fern,leaf,11,.16,.06),shells(gold,2,.07)]},
+  'Arceus':{tone:[1,.88,.55],scenes:[both(emblem(gold,[1,.93,.7],1.55),rays([1,.9,.6],12,.8,.03)),pillar([1,.92,.66]),stars([1,.93,.7],12,gold),comets(spectrum,4,.34,.4)]},
+  'Regigigas':{tone:[1,.86,.5],scenes:[both(emblem([1,.84,.45],gold,1.35),shards([.56,.52,.44],7,.05,.26,.05)),pillar([.95,.85,.5],.9),swirl(CARD.fern,leaf,11,.16,.06),shells(gold,2,.07)]},
   'Heatran':{tone:[1,.52,.2],scenes:[blaze(fire,11,1),swirl(CARD.glow,[1,.55,.2],14,.1,.11),shells([1,.4,.12],2,.08),shards([.32,.2,.16],7,.4,.22,.06)]},
   // A mind that asks who made it: thought, the gene, a will that bends the air.
-  'Mewtwo':{tone:[.8,.62,1],scenes:[shells(violet,3,.12),helix([.8,.6,1],[1,.6,.85]),comets([.78,.58,1],3,.6),sign(CARD.ring,[.8,.6,1],violet,1.2)]},
+  'Mewtwo':{tone:[.8,.62,1],scenes:[shells(violet,3,.12),helix([.8,.6,1],[1,.6,.85]),comets([.78,.58,1],3,.6),emblem([.8,.6,1],violet,1.2)]},
   'Mega Mewtwo X':{tone:[.5,.62,1],scenes:[blaze([.4,.55,1],11,1.2),helix([.45,.6,1],[.8,.6,1],.6),comets([.5,.65,1],4,.75,.5),shells([.45,.55,1],3,.14)]},
   'Mega Mewtwo Y':{tone:[1,.6,.88],scenes:[shells([1,.58,.88],4,.13),helix([1,.6,.88],[.8,.65,1],.6),windows([1,.55,.88],CARD.ring,4,.36),stars([1,.78,.95],10,rose)]},
   // The guardian who sleeps below, because one beat of its wings would be a storm.
@@ -165,47 +174,47 @@ export const AURAS:Record<Slot,Aura>={
   'Mega Latias':{tone:[1,.6,.68],scenes:[wings([1,.55,.62],WHITE,5,1.1),shells([1,.6,.68],2,.1,BALL.prism),comets(i=>i?[.6,.72,1]:[1,.55,.62],2,.6,.3,12),swirl(CARD.feather,[1,.85,.88],9,.14,.06,true)]},
   'Mega Latios':{tone:[.55,.7,1],scenes:[shells([.55,.7,1],2,.1,BALL.prism),wings([.5,.65,1],WHITE,5,1.1),comets(i=>i?[1,.6,.68]:[.5,.68,1],2,.6,.3,12),windows([.6,.78,1],CARD.ring,3,.34)]},
   // A virus from the stars: northern lights and a gene that rewrites itself.
-  'Deoxys Normal':{tone:[.5,.95,.85],scenes:[veils([[.35,1,.7],[.6,.45,1],[1,.5,.75]],1.6),helix([1,.55,.4],[.4,.85,1]),sign(CARD.hex,[.5,1,.8],[1,.55,.6],1.2,.1),stars([.6,1,.9],8,[.6,.5,1])]},
+  'Deoxys Normal':{tone:[.5,.95,.85],scenes:[veils([[.35,1,.7],[.6,.45,1],[1,.5,.75]],1.6),helix([1,.55,.4],[.4,.85,1]),emblem([.5,1,.8],[1,.55,.6],1.2),stars([.6,1,.9],8,[.6,.5,1])]},
   'Deoxys Attack':{tone:[1,.55,.45],scenes:[helix([1,.4,.25],[1,.75,.4],.9),shards([1,.4,.35],9,.6,.3,.3),veils([[1,.45,.35],[.7,.35,1]],1.6),comets([1,.5,.35],4,.95,.55)]},
-  'Deoxys Defense':{tone:[.5,1,.65],scenes:[shells([.45,1,.65],2,.08,BALL.cells),sign(CARD.hex,[.45,1,.6],[.7,1,.8],1.35,.04),veils([[.35,1,.6],[.4,.9,.9]],1.5),helix([.4,1,.55],[.8,1,.7],.3)]},
+  'Deoxys Defense':{tone:[.5,1,.65],scenes:[shells([.45,1,.65],2,.08,BALL.cells),emblem([.45,1,.6],[.7,1,.8],1.35),veils([[.35,1,.6],[.4,.9,.9]],1.5),helix([.4,1,.55],[.8,1,.7],.3)]},
   'Deoxys Speed':{tone:[.55,.88,1],scenes:[comets([.5,.88,1],5,1.35,.5,13,.035),helix([.4,.9,1],WHITE,1.2),veils([[.35,.85,1],[.5,.6,1]],1.6),swirl(CARD.star,[.6,.9,1],13,.1,.2)]},
   // Truth, ideals, and the shell that both left behind.
   'Reshiram':{tone:[1,.85,.68],scenes:[wings([1,.93,.85],[1,.65,.35],7,1.3),blaze(i=>i%3?[1,.62,.3]:[.6,.8,1],11,1.15),swirl(CARD.feather,[1,.98,.94],12,.17,.06,true),rays([1,.8,.55],11,.8,.03)]},
-  'Zekrom':{tone:[.45,.78,1],scenes:[arcs(volt,4),both(sign(CARD.ring,volt,[.3,.6,1],1.3,.4),comets(volt,3,.9,.1)),wings([.2,.4,.8],volt,5,1.25),shells([.35,.7,1],2,.1)]},
-  'Kyurem':{tone:[.72,.92,1],scenes:[sign(CARD.flake,ice,WHITE,1.45,.04),shards(ice,9,.4,.32,.05),veils([[.6,.85,1],[.75,1,.95]],1.4),shells(ice,2,.06,BALL.dome,true)]},
-  'White Kyurem':{tone:[1,.86,.78],scenes:[both(wings([1,.7,.4],ice,5,1.2),shards(ice,5,.4,.26)),sign(CARD.flake,[1,.8,.6],ice,1.5,.04),blaze(i=>i%2?[1,.6,.3]:ice,11,1.1),shells(i=>i?ice:[1,.65,.4],2,.08)]},
-  'Black Kyurem':{tone:[.58,.8,1],scenes:[both(arcs(volt,4),shards(ice,5,.4,.26)),sign(CARD.flake,volt,ice,1.5,.04),comets(i=>i%2?ice:volt,4,.7),shells(i=>i?ice:volt,2,.09)]},
+  'Zekrom':{tone:[.45,.78,1],scenes:[arcs(volt,4),both(emblem(volt,[.3,.6,1],1.3),comets(volt,3,.9,.1)),wings([.2,.4,.8],volt,5,1.25),shells([.35,.7,1],2,.1)]},
+  'Kyurem':{tone:[.72,.92,1],scenes:[emblem(ice,WHITE,1.45),shards(ice,9,.4,.32,.05),veils([[.6,.85,1],[.75,1,.95]],1.4),shells(ice,2,.06,BALL.dome,true)]},
+  'White Kyurem':{tone:[1,.86,.78],scenes:[both(wings([1,.7,.4],ice,5,1.2),shards(ice,5,.4,.26)),emblem([1,.8,.6],ice,1.5),blaze(i=>i%2?[1,.6,.3]:ice,11,1.1),shells(i=>i?ice:[1,.65,.4],2,.08)]},
+  'Black Kyurem':{tone:[.58,.8,1],scenes:[both(arcs(volt,4),shards(ice,5,.4,.26)),emblem(volt,ice,1.5),comets(i=>i%2?ice:volt,4,.7),shells(i=>i?ice:volt,2,.09)]},
   // Life that is given, life that is taken, and the order between them.
   'Xerneas':{tone:[.75,1,.85],scenes:[rays(spectrum,14,1,.02),swirl(CARD.blossom,bloom,14,.15,.06),arms([.4,.85,.4],PIPE.coil,7,1.3),both(bow(1.45),pillar([.8,1,.85],.6))]},
   'Yveltal':{tone:[1,.28,.34],scenes:[wings([.6,.05,.14],blood,7,1.35),swirl(CARD.feather,i=>i%2?blood:[.2,.08,.14],12,.16,.08,true),arms([.5,.04,.12],PIPE.dark,7),shells(blood,2,.08,BALL.dome,true)]},
-  'Zygarde Complete':{tone:[.5,1,.5],scenes:[sign(CARD.hex,[.45,1,.4],leaf,1.4,.06),swirl(CARD.hex,i=>i%5===0?[1,.4,.35]:i%5===1?[.4,.7,1]:[.4,1,.35],15,.12,.08),shells([.4,1,.4],2,.09,BALL.cells),comets(i=>[[1,.4,.35],[.4,.7,1],[.4,1,.4]][i%3] as Vec3,3,.5)]},
-  'Mega Zygarde':{tone:[.55,1,.5],scenes:[both(sign(CARD.hex,[.45,1,.4],gold,1.6,.06),rays(leaf,10,.8)),swirl(CARD.hex,i=>i%5===0?[1,.4,.35]:i%5===1?[.4,.7,1]:[.4,1,.35],18,.13,.09),shells([.45,1,.4],3,.1,BALL.cells),pillar([.5,1,.5])]},
-  'Hoopa':{tone:[1,.72,.55],scenes:[windows([.8,.42,.95],CARD.portal,3,.46),both(sign(CARD.ring,gold,gold,1.3),sign(CARD.portal,[.7,.35,.9],gold,1.05,.1)),comets(gold,3,.6,.5),shells([.85,.45,.9],2,.09)]},
+  'Zygarde Complete':{tone:[.5,1,.5],scenes:[emblem([.45,1,.4],leaf,1.4),swirl(CARD.hex,i=>i%5===0?[1,.4,.35]:i%5===1?[.4,.7,1]:[.4,1,.35],15,.12,.08),shells([.4,1,.4],2,.09,BALL.cells),comets(i=>[[1,.4,.35],[.4,.7,1],[.4,1,.4]][i%3] as Vec3,3,.5)]},
+  'Mega Zygarde':{tone:[.55,1,.5],scenes:[both(emblem([.45,1,.4],gold,1.6),rays(leaf,10,.8)),swirl(CARD.hex,i=>i%5===0?[1,.4,.35]:i%5===1?[.4,.7,1]:[.4,1,.35],18,.13,.09),shells([.45,1,.4],3,.1,BALL.cells),pillar([.5,1,.5])]},
+  'Hoopa':{tone:[1,.72,.55],scenes:[windows([.8,.42,.95],CARD.portal,3,.46),both(emblem(gold,gold,1.3),sign(CARD.portal,[.7,.35,.9],gold,1.05,.1)),comets(gold,3,.6,.5),shells([.85,.45,.9],2,.09)]},
   // The day, the night, and the one who lost its light.
   'Solgaleo':{tone:[1,.82,.46],scenes:[both(rays(gold,14,1,.04,.2),disc([1,.92,.66],sun)),blaze(i=>i%3?sun:[1,.92,.7],11,1.1),pillar([1,.86,.5]),comets(gold,3,.45)]},
   'Lunala':{tone:[.74,.64,1],scenes:[disc([.93,.92,1],[.6,.5,1],true),stars([.88,.86,1],13,[.6,.5,1]),veils([[.45,.35,1],[.7,.45,1],[.4,.55,1]],1.6),wings([.42,.32,.9],[.9,.86,1],6,1.25)]},
   'Necrozma':{tone:[.7,.74,.95],scenes:[shells([.5,.5,.8],2,.08,BALL.prism,true),shards(i=>mix([.12,.12,.2],hue(i/8),.35),9,.3,.32,.08),arms([.18,.16,.34],PIPE.dark,6),comets(spectrum,3,.32)]},
   'Necrozma Dusk Mane':{tone:[1,.72,.36],scenes:[both(rays([1,.7,.3],10,.8),shards([.14,.13,.2],6,.2,.28)),blaze([1,.6,.24],10,1.05),shells(sun,2,.08,BALL.prism,true),disc([1,.85,.5],[1,.5,.16])]},
   'Necrozma Dawn Wings':{tone:[.7,.66,1],scenes:[both(disc([.9,.9,1],[.5,.5,1],true),shards([.14,.13,.2],6,.2,.28)),wings([.4,.4,1],[.85,.88,1],6,1.3),stars([.85,.86,1],11,[.5,.55,1]),shells([.55,.55,1],2,.08,BALL.prism,true)]},
-  'Ultra Necrozma':{tone:[1,.93,.68],scenes:[both(rays(spectrum,14,1.15,.03,.2),sign(CARD.star,[1,.95,.75],gold,1.3,.05)),bow(1.3),shards(eighteen,12,.8,.32,.12),wings(spectrum,WHITE,7,1.4)]},
+  'Ultra Necrozma':{tone:[1,.93,.68],scenes:[both(rays(spectrum,14,1.15,.03,.2),emblem([1,.95,.75],gold,1.3)),bow(1.3),shards(eighteen,12,.8,.32,.12),wings(spectrum,WHITE,7,1.4)]},
   // The sword and the shield, out of the fog of an old forest.
-  'Zacian':{tone:[.62,.86,1],scenes:[comets([.66,.92,1],4,.85,.6,12,.045),sign(CARD.claw,[.6,.88,1],rose,1.2,0),swirl(CARD.blossom,i=>i%2?[1,.78,.9]:[.7,.9,1],11,.14,.06),rays([.65,.9,1],8,.9,.02,.1)]},
-  'Zamazenta':{tone:[1,.66,.46],scenes:[sign(CARD.shield,[1,.6,.4],gold,1.35,0),shells([1,.62,.4],2,.08,BALL.cells),swirl(CARD.star,i=>i%2?gold:[1,.55,.42],11,.12,.06),rays([1,.72,.42],8,.8,.02,.12)]},
+  'Zacian':{tone:[.62,.86,1],scenes:[comets([.66,.92,1],4,.85,.6,12,.045),emblem([.6,.88,1],rose,1.2),swirl(CARD.blossom,i=>i%2?[1,.78,.9]:[.7,.9,1],11,.14,.06),rays([.65,.9,1],8,.9,.02,.1)]},
+  'Zamazenta':{tone:[1,.66,.46],scenes:[emblem([1,.6,.4],gold,1.35),shells([1,.62,.4],2,.08,BALL.cells),swirl(CARD.star,i=>i%2?gold:[1,.55,.42],11,.12,.06),rays([1,.72,.42],8,.8,.02,.12)]},
   // The darkest day: a core that drinks what the land has.
   'Eternatus':{tone:[1,.36,.62],scenes:[shells([1,.25,.5],3,.1,BALL.dome,true),swirl(CARD.glow,[1,.3,.55],15,.1,.12,true),arms([.5,.08,.32],PIPE.dark,7),comets([1,.32,.6],4,.45,.55)]},
   'Eternamax Eternatus':{tone:[1,.2,.36],scenes:[arcs([1,.12,.2],4,.5),both(arms([.42,.03,.14],PIPE.dark,9,1.5),arcs([1,.12,.2],2)),swirl(CARD.glow,[1,.16,.28],14,.1,.1,true)]},
   // The king of harvests on the steed of snow, or on the one of the graves.
-  'Calyrex Ice Rider':{tone:[.82,.95,1],scenes:[sign(CARD.flake,WHITE,[.6,1,.72],1.4,.05),swirl(CARD.flake,WHITE,14,.13,.06,true),shards(ice,8,.4,.28,.06),both(swirl(CARD.blossom,bloom,8,.13,.05),swirl(CARD.fern,leaf,6,.13,.05))]},
+  'Calyrex Ice Rider':{tone:[.82,.95,1],scenes:[emblem(WHITE,[.6,1,.72],1.4),swirl(CARD.flake,WHITE,14,.13,.06,true),shards(ice,8,.4,.28,.06),both(swirl(CARD.blossom,bloom,8,.13,.05),swirl(CARD.fern,leaf,6,.13,.05))]},
   'Calyrex Shadow Rider':{tone:[.74,.5,1],scenes:[blaze([.55,.32,1],11,1.15),arms([.3,.14,.52],PIPE.dark,6),both(swirl(CARD.blossom,i=>i%2?violet:[.6,.85,.95],10,.13,.05),disc([.8,.75,1],night,true)),comets([.7,.45,1],4,.5,.5)]},
   // An ancient sun, and a current from a time to come.
   'Koraidon':{tone:[1,.62,.36],scenes:[both(rays(i=>i%2?[1,.4,.24]:sun,13,.9,.04,.2),disc([1,.85,.5],[1,.5,.2])),swirl(CARD.feather,i=>i%2?[1,.36,.24]:[.95,.85,.55],12,.17,.07),blaze(i=>i%2?fire:sun,10,1),arms([.55,.8,.3],PIPE.coil,6,1.2)]},
-  'Koraidon Apex Build':{tone:[1,.56,.3],scenes:[both(sign(CARD.seal,[1,.5,.22],sun,1.45,.05),rays([1,.55,.24],13,1,.04,.2)),blaze(i=>i%2?fire:sun,13,1.3),swirl(CARD.feather,i=>i%2?[1,.36,.24]:[.95,.85,.55],14,.18,.09),shells(sun,3,.12)]},
-  'Miraidon':{tone:[.7,.56,1],scenes:[both(sign(CARD.hex,[.62,.46,1],[1,.92,.4],1.3,.08),arcs([1,.92,.45],2)),swirl(CARD.plate,i=>i%3?[.62,.5,1]:[1,.92,.4],14,.09,.13),comets(i=>i%2?[1,.92,.4]:[.6,.45,1],4,.9,.4,12,.035),shells([.55,.4,1],2,.11,BALL.cells)]},
-  'Miraidon Ultimate Mode':{tone:[.72,.55,1],scenes:[both(sign(CARD.hex,[.62,.42,1],[1,.92,.4],1.55,.1),comets([1,.92,.4],3,1.1,.4,12,.035)),arcs([.75,.6,1],5),swirl(CARD.plate,i=>i%3?[.62,.5,1]:[1,.92,.4],18,.1,.16),veils([[.5,.35,1],[1,.85,.35]],1.5)]},
+  'Koraidon Apex Build':{tone:[1,.56,.3],scenes:[both(emblem([1,.5,.22],sun,1.45),rays([1,.55,.24],13,1,.04,.2)),blaze(i=>i%2?fire:sun,13,1.3),swirl(CARD.feather,i=>i%2?[1,.36,.24]:[.95,.85,.55],14,.18,.09),shells(sun,3,.12)]},
+  'Miraidon':{tone:[.7,.56,1],scenes:[both(emblem([.62,.46,1],[1,.92,.4],1.3),arcs([1,.92,.45],2)),swirl(CARD.plate,i=>i%3?[.62,.5,1]:[1,.92,.4],14,.09,.13),comets(i=>i%2?[1,.92,.4]:[.6,.45,1],4,.9,.4,12,.035),shells([.55,.4,1],2,.11,BALL.cells)]},
+  'Miraidon Ultimate Mode':{tone:[.72,.55,1],scenes:[both(emblem([.62,.42,1],[1,.92,.4],1.55),comets([1,.92,.4],3,1.1,.4,12,.035)),arcs([.75,.6,1],5),swirl(CARD.plate,i=>i%3?[.62,.5,1]:[1,.92,.4],18,.1,.16),veils([[.5,.35,1],[1,.85,.35]],1.5)]},
   // The treasure of Area Zero: every type at once.
   'Terapagos':{tone:[.7,1,.95],scenes:[shards(eighteen,9,.7,.26,.1),shells([.6,1,.92],2,.08,BALL.prism),swirl(CARD.hex,eighteen,11,.1,.07),stars([.8,1,.95],8,[.55,.95,.9])]},
-  'Terapagos Terastal':{tone:[.7,.98,1],scenes:[both(sign(CARD.hex,[.65,.95,1],WHITE,1.35,.04),shards(eighteen,12,.75,.26,.1)),shells([.62,.95,1],2,.08,BALL.prism),rays(eighteen,12,.8,.03),swirl(CARD.hex,eighteen,14,.11,.07)]},
-  'Terapagos Stellar':{tone:[.8,.98,1],scenes:[both(rays(eighteen,18,1.1,.03),sign(CARD.star,WHITE,[.7,.95,1],1.35,.04)),both(bow(1.35),shards(eighteen,12,.8,.26,.1)),stars(WHITE,14,[.7,.95,1]),shells(eighteen,3,.09,BALL.prism)]},
+  'Terapagos Terastal':{tone:[.7,.98,1],scenes:[both(emblem([.65,.95,1],WHITE,1.35),shards(eighteen,12,.75,.26,.1)),shells([.62,.95,1],2,.08,BALL.prism),rays(eighteen,12,.8,.03),swirl(CARD.hex,eighteen,14,.11,.07)]},
+  'Terapagos Stellar':{tone:[.8,.98,1],scenes:[both(rays(eighteen,18,1.1,.03),emblem(WHITE,[.7,.95,1],1.35)),both(bow(1.35),shards(eighteen,12,.8,.26,.1)),stars(WHITE,14,[.7,.95,1]),shells(eighteen,3,.09,BALL.prism)]},
 }
 
 /** How long two scenes overlap. */
@@ -246,7 +255,7 @@ export class Auras {
       g.surge=max(0,sin(clamp((time-g.calm+6)/6)*PI))*.9
       const {frame}=pet,at=frame.center,b=max(.55,min(6,max(pet.height,pet.serpent?frame.tall*.8:pet.length*.6,pet.width*.5)*.5)),k=g.on*this.power*(.6+.32*g.swell+.35*g.surge)*(.92+.2*dusk)*(.75+.25*this.far)
       if(k<.02||hypot(at[0]-view.x,at[2]-view.z)>view.reach*1.6+b*2)continue
-      const {right,up,eye}=vfx,foot:Vec3=[at[0],world.place.surface(at[0],at[2])+.07,at[2]],c:Brush={v:vfx,t:time,k,at,foot,b,r:pet.radius,yaw:pet.yaw,seed:id%7,
+      const {right,up,eye}=vfx,foot:Vec3=[at[0],world.place.surface(at[0],at[2])+.07,at[2]],c:Brush={v:vfx,id:pet.id,t:time,k,at,foot,b,r:pet.radius,yaw:pet.yaw,seed:id%7,
         frame:(a,d,deep=.55)=>{const u=cos(a)*d*b,w=sin(a)*d*b,q=deep*b;return [at[0]+right[0]*u+up[0]*w-eye[0]*q,at[1]+right[1]*u+up[1]*w-eye[1]*q,at[2]+right[2]*u+up[2]*w-eye[2]*q]},
         round:(a,d,h=0,tilt=0)=>[at[0]+cos(a)*d*b,at[1]+(h+sin(a+id)*d*tilt)*b,at[2]+sin(a)*d*b]}
       // A soft light behind the body lifts it off the land.

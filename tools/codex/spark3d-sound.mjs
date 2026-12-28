@@ -43,7 +43,9 @@ try{
     const out=[]
     for(const cue of cues)out.push(await measure(cue))
     // Everything at once: a duel in a storm.
-    const ctx=new OfflineAudioContext(2,rate*8,rate),o=new Orchestra(ctx,1);await teach(o);o.surround({wind:1,rain:1,water:1,beam:1,storm:1})
+    const ctx=new OfflineAudioContext(2,rate*8,rate),o=new Orchestra(ctx,1);await teach(o)
+    // Keep the weather clock running so rain reaches the mix during the duel.
+    for(let i=0;i<40;i++)o.surround({wind:1,rain:1,water:1,beam:1,storm:1},i/5)
     const mute=new Orchestra(new OfflineAudioContext(2,rate,rate),.5),silent=!mute.play({kind:'roar',form:'Mewtwo',voice:'mind',size:2,seed:.5,...at})&&!mute.play({kind:'roar',voice:'beast',size:4,seed:.5,...at})
     // All channels follow the master. Combat and pet calls are independent.
     const only=async(levels,cue)=>{const c=new OfflineAudioContext(2,rate*4,rate),b=new Orchestra(c,levels.all,levels.pets,levels.bell);b.levels=levels;b.play(cue,.4);let top=0;for(const v of (await c.startRendering()).getChannelData(0))top=Math.max(top,Math.abs(v));return top}

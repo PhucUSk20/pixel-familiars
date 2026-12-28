@@ -77,6 +77,7 @@ const NEAR=4
 /** One region map. The layout exists without a GPU, so pets can be simulated in tests. */
 export class Place {
   readonly lamps:Lamp[]=[]
+  readonly lanterns:Vec3[]=[]
   readonly chimneys:Vec3[]=[]
   readonly currents:[number,number,number,number][]=[]
   readonly cascades:Cascade[]=[]

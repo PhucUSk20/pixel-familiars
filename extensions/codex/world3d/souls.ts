@@ -1,6 +1,7 @@
 import type {Vec3} from './gl'
 import {hex,type Builder,type Color} from './geometry'
 import {LOOKS,SOUL_STYLES,type Look,type SoulStyle} from './choices'
+import {herdVertex} from './herd'
 import {bodyOf,veil,type Body,type Ring} from './bodies'
 export {LOOKS,SOUL_STYLES,type Look,type SoulStyle}
 
@@ -135,9 +136,9 @@ export const faceOf=(look:Look)=>{
 }
 
 /** The light of a spirit: thin where one looks straight through, bright at the rim, and dense only at eyes and lamps. */
-export const ghostVertex=`
-in vec3 position;in vec4 normal;in vec4 color;uniform mat4 view;out vec3 world;out vec3 facing;out vec4 tint;
-void main(){world=position;facing=normal.xyz;tint=color;gl_Position=view*vec4(position,1.);}`
+export const ghostVertex=herdVertex+`
+out vec3 world;out vec3 facing;out vec4 tint;
+void main(){small(world,facing,tint);gl_Position=view*vec4(world,1.);}`
 export const ghostFragment=`
 in vec3 world;in vec3 facing;in vec4 tint;uniform vec3 eye;uniform float pale;uniform float time,night;out vec4 result;
 void main(){

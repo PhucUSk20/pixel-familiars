@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join, isAbsolute, resolve, relative } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { readTheme } from '../../plugins/pixel-pet/hooks/theme'
-import { CodexQuotaReader, discoverSessions, SessionTail, type Session } from './sessions'
+import { CodexQuotaReader, discoverSessions, SessionTail, TailShelf, type Session } from './sessions'
 import { emptySnapshot, object, combineActivity, type Preferences, type Usage } from './protocol'
 import { bridgeRoot, eventPath, atomicJson, storedTheme, saveTheme, readJson } from './bridge'
 import { installBridge, disableBridge } from './install'
@@ -45,7 +45,6 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   private observedUsage = arenaHudState(undefined)
   private usageListeners = new Set<(usage: ArenaUsage) => void>()
   private arenaClaude?: Session
-  private arenaClaudeTail?: SessionTail
   private arenaCodex: Session[] = []
   private arenaCodexQuota = new CodexQuotaReader()
 
@@ -88,7 +87,6 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
 
   private clearArenaUsage(): void {
     this.arenaClaude = undefined
-    this.arenaClaudeTail = undefined
     this.arenaCodex = []
     this.arenaCodexQuota = new CodexQuotaReader()
     this.observedUsage = arenaHudState(undefined)
@@ -116,8 +114,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     if(this.followed?.kind==='claude'){claudeHp=active.hp;claudeContext=context}
     else if(other){
       try{
-        if(this.arenaClaudeTail?.path!==other.path)this.arenaClaudeTail=new SessionTail(other.path,()=>new ClaudeReducer(config().get<number>('claudeContextWindow',0)))
-        const snapshot=await this.arenaClaudeTail.poll()
+        const snapshot=await this.claudeTail(other.path).poll()
         if(this.arenaClaude===other){claudeHp=snapshot.usage.hp;claudeContext=snapshot.assistant?.context}
       }catch(error){
         if(object(error).code!=='ENOENT')this.reportOnce('Spark could not read Claude context.')
@@ -132,6 +129,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
 
   private sessions: Session[] = []
   private followed?: Session
+  private shelf = new TailShelf()
   private tail?: SessionTail
   private hookTail?: SessionTail
   private subagents = new SubagentObserver()
@@ -315,18 +313,19 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     this.sessions = [...(choice === 'claude' ? [] : codex), ...claude].sort((a, b) => b.modified - a.modified)
     const selected = this.pinned ? this.sessions.find(s => s.path === this.pinned) : this.sessions[0]
     // A pinned older session remains selected even if it falls outside the discovery window.
-    if (selected && this.tail?.path !== selected.path) this.follow(selected)
+    if (selected && (this.tail?.path !== selected.path || this.followed?.id !== selected.id)) this.follow(selected)
     if (!selected && !this.pinned) { this.tail = undefined; this.hookTail = undefined; this.followed = undefined }
   }
 
+  private claudeTail(path: string): SessionTail { return this.shelf.open(path, () => new ClaudeReducer(config().get<number>('claudeContextWindow', 0))) }
   private follow(session: Session): void {
     this.followed = session
     if (session.kind === 'claude') {
-      this.tail = new SessionTail(session.path, () => new ClaudeReducer(config().get<number>('claudeContextWindow', 0)))
+      this.tail = this.claudeTail(session.path)
       this.hookTail = undefined // The transcript already carries tool, subagent and turn lifecycles.
     } else {
-      this.tail = new SessionTail(session.path)
-      this.hookTail = new SessionTail(eventPath(home(), session.id))
+      this.tail = this.shelf.open(session.path)
+      this.hookTail = this.shelf.open(eventPath(home(), session.id))
     }
   }
 
@@ -453,6 +452,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   toggleDemo(): void { this.demo = !this.demo; void this.poll(true) }
   settingsChanged(resetProject = false): void {
     this.nextScan = 0
+    this.shelf.clear() // The settings decide how a log is read.
     const homeChanged = this.observedHome !== home()
     // Assistant, Claude home or context-window settings can change which transcript applies and how it reads.
     if (homeChanged || !this.pinned) { this.tail = undefined; this.hookTail = undefined; this.followed = undefined }

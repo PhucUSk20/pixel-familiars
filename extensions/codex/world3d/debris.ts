@@ -2,6 +2,7 @@ import type {Vec3} from './gl'
 import {bodyOf,lathe,type Body} from './bodies'
 import {hex} from './geometry'
 import type {World} from './world'
+import {POSE,type Pose} from './herd'
 
 const {sin,cos,PI,max,min}=Math
 const roll=(i:number)=>{const s=sin(i*91.7+3.1)*43758.5453;return s-Math.floor(s)}
@@ -33,12 +34,12 @@ function around(world:World){
   known.set(place,list);return list
 }
 /** Hands out every piece as it hangs now. When the circles open they rise, turn faster and light up. */
-export function debris(world:World,each:(body:Body,at:Vec3,yaw:number,size:number,lean:(p:Vec3)=>void,shine:number)=>void){
+export function debris(world:World,each:(body:Body,at:Vec3,yaw:number,size:number,lean:Pose,shine:number)=>void){
   const at=world.place.temple
   if(!at)return
   const {time,magic}=world,q=magic.open,hit=magic.wave>=0?max(0,1-magic.wave/1.4):0
   for(const d of around(world)){
     const tilt=.12*sin(time*.4+d.seed*2)+.25*(roll(d.seed)-.5),c=cos(tilt),s=sin(tilt),out=1+.16*hit*sin(min(1,(1-hit)*4)*PI/2)
-    each(d.body,[at.x+(d.at[0]-at.x)*out,d.at[1]+.13*sin(time*.55+d.seed*1.7)+q*(.35+.5*roll(d.seed+7))*at.size,at.z+(d.at[2]-at.z)*out],d.yaw+time*.03*(d.seed%2?1:-1)+magic.turned*.09*(d.seed%2?1:-1),d.size,p=>{const x=p[0],y=p[1];p[0]=x*c-y*s;p[1]=y*c+x*s},.3*q+.4*hit)
+    each(d.body,[at.x+(d.at[0]-at.x)*out,d.at[1]+.13*sin(time*.55+d.seed*1.7)+q*(.35+.5*roll(d.seed+7))*at.size,at.z+(d.at[2]-at.z)*out],d.yaw+time*.03*(d.seed%2?1:-1)+magic.turned*.09*(d.seed%2?1:-1),d.size,[POSE.roll,c,s],.3*q+.4*hit)
   }
 }

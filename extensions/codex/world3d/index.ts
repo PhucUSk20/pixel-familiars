@@ -1,3 +1,5 @@
+import {restoreMarks,towerPanel} from './tower-panel'
+import {keystone} from './seal-stone'
 import {DOING} from './haunts'
 import {Activity,FrameBudget,graphics} from './graphics'
 import {Scene,lighting,type WorldModel} from './scene'
@@ -10,6 +12,8 @@ import {World,type Creature} from './world'
 import type {Spirit} from './wilds'
 import {sessionPanel,sessionRows} from './session-panel'
 import {RESTING,type Work} from './skies'
+import {trioPicker} from './trio'
+import {DAWN,MOON,passage,Sanctuary,crown,altar as lake,type Aspect} from './mystery'
 import {VALLEY,regionOf} from './regions'
 export {curtain} from './curtain'
 import {ARENA,shuffled} from './gathering'
@@ -67,6 +71,8 @@ export type World3D={focus(on:boolean):void;graphics(value:string):void;roster(n
   look(season:string,style:string):void;
   /** Festivals and rare nights on or off. */
   festivals(on:boolean):void;
+  glitter(on:boolean):void;
+  previewTemple(gen:number):void;
   /** Show one of them now, for a while. */
   celebrate(what:string):void;
   /** Whether the temple bell also rings when the viewer sends a prompt. */
@@ -84,9 +90,10 @@ export type View={zoom:number;yaw:number;pitch:number;spot:[number,number]}
 /** A full circle of the camera takes about two minutes. */
 const SPIN=.05
 /** Two pages where everybody may meet come after the maps of the generations. The valley opens first. */
-const HOME=LINEUPS.length,GRAND=HOME+1
+const HOME=LINEUPS.length
 const HALL={...ARENA,gen:VALLEY,label:'Valley'}
-const lineup=(page:number)=>page===HOME?HALL:page===GRAND?ARENA:LINEUPS[page]
+const sharedMaps=[HALL,ARENA]
+const lineup=(page:number)=>page>=HOME?sharedMaps[page-HOME]:LINEUPS[page]
 
 /** Starts Spark 3D on a fresh canvas. Throws when the GPU cannot draw it, so the caller can use 2D. */
 export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3D{
@@ -111,6 +118,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   let year=0,finds:ReadonlySet<string>=new Set(options.relics?.read()),showFinds=()=>{}
   const populate=(members:Member[],size=1)=>{
     const next=new World(Math.random,false,members,lineup(page).gen,size)
+    if(next.place.region.gen===VALLEY)restoreMarks(next)
     next.evolves=true;next.ready=drawable;next.residents=homely
     if(labour.sessions)next.guides.tell(next,labour.sessions)
     next.skies.still=still.matches;next.vigil.tell(labour);next.bell.tell(labour);next.skies.overcast=labour.failing
@@ -137,6 +145,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   form.textContent='Evolve'
   form.title='Transform a pet now (G). It also happens by itself.'
   group.id='spark-group'
+  const trio=trioPicker()
   const duel=document.createElement('button')
   duel.id='spark-duel'
   duel.textContent='Duel'
@@ -200,6 +209,8 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   showFinds=()=>{seeker.title='Relics of the legends · '+world.relics.found.size+' of '+world.relics.total+' found · show the next one (L)';seeker.setAttribute('aria-label',seeker.title)}
   showFinds()
   seeker.onclick=()=>{const {hero}=world,[x,,z]=scene.shot.at;options.say?.(world.relics.hint(stroll?[hero.x,hero.z]:[x,z]));canvas.focus()}
+  const seal=icon('<path d="M12 2 4 10l8 12 8-12zM4 10h16M12 2 9 10l3 12 3-12z"/>','Seal Tower · All pets · Right-click for star charts','spark-seal',extras)
+  const tower=towerPanel(seal,()=>world)
   const rover=icon('<path d="M12 9V3m0 0L9.6 5.4M12 3l2.4 2.4M12 15v6m0 0-2.4-2.4M12 21l2.4-2.4M9 12H3m0 0 2.4-2.4M3 12l2.4 2.4M15 12h6m0 0-2.4-2.4M21 12l-2.4 2.4"/>','','spark-roam',extras)
   const showRoam=()=>{rover.setAttribute('aria-pressed',String(wild));rover.title=wild?'The pets roam the whole map \u00b7 call them back into the picture (F)':'The pets keep to the picture \u00b7 let them roam the whole map (F)';rover.setAttribute('aria-label',rover.title)}
   const roam=(on:boolean)=>{wild=on;world.roam(on||!!stroll);showRoam()}
@@ -442,7 +453,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     // Each art pixel covers whole device pixels, and a very large panel gets larger ones.
     const {pixels,shadow}=budget.profile
     const background=budget.mode==='adaptive'&&budget.profile.fps<=15
-    scene.quality(background?128:shadow,budget.quality==='eco',background)
+    scene.quality(shadow,budget.quality==='eco',background)
     const density=window.devicePixelRatio||1
     let pixel=density>=1.5?2:1
     while(rect.width*rect.height*density*density/pixel**2>pixels)pixel++
@@ -480,6 +491,28 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     if(watched&&world.creatures[scene.focus]?.id!==watched&&seat(watched)<0)inspect(-1)
     else if(watched&&world.creatures[scene.focus]?.id!==watched){scene.focus=seat(watched);canvas.dataset.focus=world.creatures[scene.focus]?.id??'island'}
     shoot(step);tell();answer()
+    const site=world.sanctuary
+    if(site){
+      site.finish(world.time)
+      const h=site.progress(world.time,still.matches)
+      if(site.fading&&h<=0){
+        world.sanctuary=undefined
+        canvas.dataset.shrine=''
+        canvas.dataset.assembly='dormant'
+        delete canvas.dataset.chime;delete canvas.dataset.seals;delete canvas.dataset.resonance
+      }else{
+        const phase=site.fading?(site.seals===3?'ascending':'fading'):h>=1?'lit':h>.45?'arch':'stones'
+        if(canvas.dataset.assembly!==phase){
+          canvas.dataset.assembly=phase
+          if(phase==='lit')options.say?.('Three seals · Tap the bell when it glows')
+        }
+        const ready=String(site.ready(world.time,still.matches))
+        if(canvas.dataset.chime!==ready)canvas.dataset.chime=ready
+        site.shine(world.effects.vfx,world.time,still.matches)
+      }
+    }
+    tower.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0)
+    trio.update(world,!tower.panel.hidden||!!stroll||!!watch||!!director||scene.focus>=0)
     paint()
     speaker.play(listener.hear(world,stroll?ear:at=>scene.locate(at),!!stroll),listener.air)
     if(world.gathering){
@@ -488,7 +521,10 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     }
     const spent=performance.now()-began
     busy+=spent
-    Object.assign(canvas.dataset,{quality:budget.quality,targetFps:String(focused?budget.profile.fps:5),models:String(scene.modelCount)})
+    const fps=String(focused?budget.profile.fps:5),models=String(scene.modelCount)
+    if(canvas.dataset.targetFps!==fps)canvas.dataset.targetFps=fps
+    if(canvas.dataset.quality!==budget.quality)canvas.dataset.quality=budget.quality
+    if(canvas.dataset.models!==models)canvas.dataset.models=models
     if(focused)budget.sample(now,spent)
     Object.assign(canvas.dataset,{watch:watch?.id??'',walk:stroll?stroll.back?'behind':'eyes':'off',ride:world.hero.ride?.pet.id??'',hero:[world.hero.x,world.hero.y,world.hero.z].map(v=>v.toFixed(2)).join(),frames:String(++frames),milliseconds:(busy/frames).toFixed(2),triangles:String(scene.triangles),
       zoom:scene.zoom.toFixed(2),yaw:scene.yaw.toFixed(3),pitch:scene.pitch.toFixed(3),half:scene.half.toFixed(1),spot:scene.spot.map(v=>v.toFixed(1)).join(),through:String(scene.through),map:world.place.region.id,film:touring?'on':director?'back':'off',sound:speaker.playing?'on':speaker.on?'waiting':'off',crowd:String(world.creatures.length),clash:world.clash?'yes':'no',rain:world.skies.now.rain.toFixed(2),gloom:world.skies.now.gloom.toFixed(2),bell:String(world.bell.strokes),tolled:String(speaker.tolled),lanterns:String(world.wilds.lanterns.length),season:world.seasons.season??'off',snow:world.seasons.snow.toFixed(2),spirits:world.wilds.style,work:world.vigil.celebrating?'passed':labour.running?'running':labour.busy?'busy':'rest'})
@@ -599,7 +635,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     }else if(event.altKey){
       if(watch||stroll){zoom(Math.exp(Math.max(-90,Math.min(90,y))*.005));return}
       mine();scene.approach(Math.max(-90,Math.min(90,y))*.005);keep()
-    }else if(x||y)pan(-x,y)
+    }else if(x||y)pan(x,y)
   },{passive:false})
   const touches=new Map<number,{clientX:number;clientY:number}>()
   let pinch=0,middle={clientX:0,clientY:0}
@@ -619,6 +655,51 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     world.greet(creature.id)
     options.say?.(creature.name+' answers with a roar.')
   }
+  const tapShrine=(event:MouseEvent)=>{
+    if(world.place.region.gen!==VALLEY)return false
+    const rect=canvas.getBoundingClientRect()
+    const hit=(point:typeof lake)=>{
+      const q=scene.locate(point)
+      return Math.hypot(event.clientX-rect.left-q.x*rect.width,event.clientY-rect.top-q.y*rect.height)<Math.max(10,q.unit*rect.width*2.35)
+    }
+    if(world.tower&&hit(keystone)){seal.click();return true}
+    if(world.tower&&!world.tower.end)return false
+    const site=world.sanctuary
+    if(site?.fading)return false
+    if(site){
+      if(!hit(crown))return false
+      if(site.seals===3){
+        options.say?.('All three seals are open')
+        return true
+      }
+      const team=trio.team(),voice=team[site.seals]
+      const pet=voice&&(world.find(voice.id)??voice)
+      if(site.strike(world.time,still.matches,pet?.center)){
+        if(site.seals===1){
+          site.chorus.bind(team)
+          trio.panel.open=false
+          canvas.dataset.resonance=site.chorus.song.key
+        }
+        world.bell.ring()
+        canvas.dataset.seals=String(site.seals)
+        if(site.seals>=3){
+          preview=undefined
+          const now=new Date()
+          if(passage(now)){
+            quietUntil=now.setMinutes(50,0,0)
+            try{localStorage.setItem(quietKey,String(quietUntil))}catch{/* Keep this window quiet in memory. */}
+          }
+          if(!still.matches)world.wilds.marvel(world,crown,true)
+        }
+        options.say?.(site.seals>=3?'3/3 · '+site.chorus.song.name+' · The valley awakens':site.seals+'/3 · '+(pet?.name??'A spirit')+' lights a seal')
+      }else options.say?.(site.seals+'/3 · Wait for the bell to glow')
+      return true
+    }
+    if(!hit(lake))return false
+    const now=new Date()
+    previewTemple(passage(now)??(now.getHours()>=6&&now.getHours()<18?DAWN:MOON))
+    return true
+  }
   /** A tap on a fire, a pond, a shrine: it lights up, and the closest pet that is free goes there. */
   const beckon=(event:MouseEvent)=>{
     const rect=canvas.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top
@@ -630,9 +711,19 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       const [bx,by,bz]=temple.bell,p=scene.locate([bx,by-.6*temple.size,bz])
       if(Math.hypot(p.x*rect.width-x,p.y*rect.height-y)<Math.max(16,p.unit*rect.width*1.3)){world.bell.ring();options.say?.('The temple bell rings');return}
     }
+    for(const at of world.place.lanterns){
+      const p=scene.locate(at)
+      if(Math.hypot(p.x*rect.width-x,p.y*rect.height-y)<Math.max(7,p.unit*rect.width*.48)){
+        world.wayside.water.light(at,world.time)
+        options.say?.('Lantern lit')
+        return
+      }
+    }
     // A tap on a spirit tells what it is doing.
     const small=[...world.wilds.troops.filter(t=>t.shown>.5).flatMap(t=>t.spirits),...world.haunts.boats.map(b=>({...b,y:world.place.surface(b.x,b.z)}) as unknown as Spirit)].map(s=>{const p=scene.locate([s.x,s.y+.45,s.z]);return {s,d:Math.hypot(p.x*rect.width-x,p.y*rect.height-y)}}).sort((a,b)=>a.d-b.d)[0]
     if(small&&small.d<13){options.say?.(world.wilds.say(world,small.s));return}
+    const water=scene.waterAt(world,x/rect.width,y/rect.height)
+    if(water){world.wayside.water.splash(water,world.time);return}
     const place=world.haunts.list.map(h=>({h,d:far(h)})).filter(e=>e.d<0).sort((a,b)=>a.d-b.d)[0]?.h
     if(!place)return
     const pet=world.haunts.call(world,place)
@@ -671,7 +762,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     if(touches.has(event.pointerId))touches.set(event.pointerId,event)
     if(pinch&&touches.size===2){
       const now=spread(),at=between()
-      pan(at.clientX-middle.clientX,at.clientY-middle.clientY);zoom(now/pinch,at)
+      pan(middle.clientX-at.clientX,at.clientY-middle.clientY);zoom(now/pinch,at)
       pinch=now;middle=at;return
     }
     if(drag?.id===event.pointerId){
@@ -701,6 +792,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     const still=!drag.moved&&event.type==='pointerup',tapped=still?near(event):undefined
     drag=undefined;canvas.style.cursor='grab'
     // While one pet is watched, a tap on another one goes over to it.
+    if(still&&!watch&&!director&&scene.focus<0&&!stroll&&tapShrine(event))return
     if(still&&atHero(event))walk_()
     else if(tapped&&watch&&tapped.id!==watch.id)follow(tapped.id)
     else if(tapped&&stroll&&!world.hero.ride&&world.hero.reaches(tapped))ride(tapped)
@@ -788,10 +880,11 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   })
   const picker=document.createElement('select')
   picker.id='spark-party'
-  picker.setAttribute('aria-label','Pokémon generation')
+  picker.setAttribute('aria-label','Island or generation')
   const generations=new Map<number,number[]>()
   picker.onchange=()=>{
-    page=generations.get(Number(picker.value))![0]
+    const gen=Number(picker.value)
+    page=generations.get(gen)![0]
     advanceParty()
   }
   /** The model on its way. `spare` ones are other forms, fetched while the map is already alive. */
@@ -853,6 +946,11 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       if(stopped||turn!==entering)return
       speaker.prepare()
       year=world.seasons.clock
+      if(page!==HOME)preview=undefined
+      canvas.dataset.shrine=''
+      canvas.dataset.assembly='dormant'
+      delete canvas.dataset.chime;delete canvas.dataset.seals;delete canvas.dataset.resonance
+      world.tower?.finish(world,'released')
       world=populate(members,world.size)
       if(shared)world.open(cast())
       openers=[]
@@ -876,6 +974,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       if(watching)follow(world.creatures[0]?.id)
       if(walking)walk_(true)
       cover?.hide()
+      checkPassage()
       canvas.focus()
       fetchForms()
     }
@@ -886,7 +985,12 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   const refreshControls=()=>{
     generations.clear()
     picker.replaceChildren()
-    for(const [index,label] of [[HOME,'Valley'],[GRAND,'Arena']] as const)if(opens(index)){const {gen}=lineup(index);generations.set(gen,[index]);picker.add(new Option(label,String(gen)))}
+    for(const [offset,{gen,label}] of sharedMaps.entries()){
+      const index=HOME+offset
+      if(!opens(index))continue
+      generations.set(gen,[index])
+      picker.add(new Option(label,String(gen)))
+    }
     for(let gen=1;gen<=9;gen++){
       const pages=LINEUPS.flatMap((p,i)=>p.gen===gen&&cast(i).length?[i]:[])
       if(!pages.length)continue
@@ -899,6 +1003,48 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     group.textContent=(pages.indexOf(page)+1)+'/'+pages.length+' ⇄'
     group.title='Next group in Gen '+gen
     group.setAttribute('aria-label',group.title)
+  }
+  // Never change the map, the camera or the traveller to show an apparition.
+  let preview:{aspect:Aspect;until:number;intro?:boolean}|undefined,welcomed=false
+  const quietKey='spark-stone-bell-quiet'
+  let quietUntil=0
+  try{quietUntil=Number(localStorage.getItem(quietKey))||0}catch{/* Storage may be restricted. */}
+  const raise=(aspect:Aspect)=>{
+    world.sanctuary=new Sanctuary(aspect,world.time)
+    delete canvas.dataset.resonance
+    canvas.dataset.seals='0'
+    canvas.dataset.shrine=world.sanctuary.name
+    canvas.dataset.assembly='stones'
+    options.say?.(world.sanctuary.name+' · Stones rise over the lake')
+  }
+  const checkPassage=()=>{
+    if(!settled||idle||cover?.open||world.place.region.gen!==VALLEY)return
+    if(world.sanctuary?.seals===3)return
+    const now=new Date(),remaining=quietUntil-now.getTime()
+    const scheduled=remaining>0&&remaining<=1200000?undefined:passage(now)
+    if(!welcomed){
+      welcomed=true
+      try{
+        const key='spark-stone-bell-revealed'
+        if(!localStorage.getItem(key)&&!scheduled&&!preview){
+          preview={aspect:now.getHours()>=6&&now.getHours()<18?DAWN:MOON,until:Date.now()+180000,intro:true}
+        }
+        localStorage.setItem(key,'1')
+      }catch{/* The local clock still works in a storage-restricted webview. */}
+    }
+    if(preview&&(Date.now()>=preview.until||preview.intro&&scheduled))preview=undefined
+    const aspect=preview?.aspect??scheduled,site=world.sanctuary
+    if(!aspect){site?.dismiss(world.time);return}
+    if(site?.aspect!==aspect||site.fading)raise(aspect)
+  }
+  const previewTemple=(gen:number)=>{
+    if(gen!==DAWN&&gen!==MOON)return
+    if(page!==HOME||!settled||idle||cover?.open||world.place.region.gen!==VALLEY){
+      options.say?.('The stone shrine appears in Lantern Valley')
+      return
+    }
+    preview={aspect:gen,until:Date.now()+180000}
+    raise(gen)
   }
   /** Follow the pet picker. In the valley and the arena those who are switched off walk away; another map opens anew. */
   const hide=(ids:readonly string[])=>{
@@ -970,13 +1116,15 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     }else advanceParty()
   }
   const events=new AbortController()
+  const passageTimer=setInterval(checkPassage,10000)
+  document.addEventListener('visibilitychange',checkPassage,{signal:events.signal})
   const interact=()=>{activity.playingUntil=performance.now()+3000}
   for(const name of ['pointerdown','wheel','keydown'])canvas.closest('main')?.addEventListener(name,interact,{capture:true,passive:true,signal:events.signal})
   canvas.addEventListener('pointermove',e=>{if(e.buttons)interact()},{signal:events.signal})
   const dispose=()=>{
     if(stopped)return
-    events.abort();clearTimeout(saving)
-    speaker.dispose();card.remove();scene.disposeModels();sessions.dispose();fold.remove();delete document.body.dataset.sparkTools;delete document.body.dataset.sparkCamera;form.remove();group.remove();duel.remove();side.remove();plate.remove();compass.remove();delete document.body.dataset.sparkWalk;picker.remove();cover?.remove();stopped=true;cancelAnimationFrame(request)
+    events.abort();clearInterval(passageTimer);clearTimeout(saving)
+    tower.panel.remove();trio.panel.remove();speaker.dispose();card.remove();scene.disposeModels();sessions.dispose();fold.remove();delete document.body.dataset.sparkTools;delete document.body.dataset.sparkCamera;form.remove();group.remove();duel.remove();side.remove();plate.remove();compass.remove();delete document.body.dataset.sparkWalk;picker.remove();cover?.remove();stopped=true;cancelAnimationFrame(request)
     if(!gl.isContextLost())gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
   canvas.addEventListener('webglcontextlost',()=>{if(!stopped){dispose();options.lost?.()}})
@@ -985,7 +1133,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   if(gl.isContextLost()||gl.getError())throw Error('The GPU could not draw Spark 3D')
   if(options.focused===undefined)for(const name of ['focus','blur'])window.addEventListener(name,visibility,{signal:events.signal})
   document.addEventListener('visibilitychange',visibility,{signal:events.signal})
-  canvas.after(fold,picker,group,form,duel,side,plate,compass,sessions.panel)
+  canvas.after(fold,picker,group,form,duel,side,plate,compass,sessions.panel,trio.panel,tower.panel)
   request=requestAnimationFrame(tick)
   const work=(next:Work)=>{
     if(!next||typeof next!=='object')return
@@ -1009,5 +1157,5 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     }
     if(!stopped)speaker.voices(known)
   }
-  return {focus,graphics(value){budget=new FrameBudget(graphics(value))},festivals(on){festive=on;world.feasts.on=on},celebrate(what){if(world.feasts.show(what)&&!world.place.region.cycle)options.say?.('Nights fall in the Valley and the Arena. Go there to see it')},model,roster,cries,work,hide,settle,sound(on,levels){speaker.loud(levels);if(on!==speaker.on){speaker.switch(on);showSound()}},seeThrough(on){scene.through=on},roam,spirits(crowd,scale){folk=[crowd,scale];world.wilds.populate(...folk)},look(when,look){season=when;style=look;world.seasons.choose(when);world.wilds.dress(look)},aura(power){if(Number.isFinite(power))world.auras.power=halo=Math.max(0,Math.min(1.5,power))},setSize(percent){world.size=Math.max(.5,Math.min(1.8,percent/100))},dispose}
+  return {focus,previewTemple,glitter(on){scene.glitter=on;canvas.dataset.glitter=String(on)},graphics(value){budget=new FrameBudget(graphics(value))},festivals(on){festive=on;world.feasts.on=on},celebrate(what){if(world.feasts.show(what)&&!world.place.region.cycle)options.say?.('Nights fall in the Valley and the Arena. Go there to see it')},model,roster,cries,work,hide,settle,sound(on,levels){speaker.loud(levels);if(on!==speaker.on){speaker.switch(on);showSound()}},seeThrough(on){scene.through=on},roam,spirits(crowd,scale){folk=[crowd,scale];world.wilds.populate(...folk)},look(when,look){season=when;style=look;world.seasons.choose(when);world.wilds.dress(look)},aura(power){if(Number.isFinite(power))world.auras.power=halo=Math.max(0,Math.min(1.5,power))},setSize(percent){world.size=Math.max(.5,Math.min(1.8,percent/100))},dispose}
 }

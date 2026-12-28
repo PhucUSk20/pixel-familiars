@@ -171,6 +171,7 @@ function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture,role?:Role,box?:readon
   for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,param,gl.NEAREST)
   gl.activeTexture(gl.TEXTURE0)
   const factor=[...m.color.clone().convertLinearToSRGB().toArray(),m.opacity]
+  let posed=NaN
   return {triangles:count/3,dispose(){if(!painted)gl.deleteTexture(tex);gl.deleteTexture(bones);mesh.dispose()},
     draw(shader:Shader,shadow:boolean,{power,time}:State){
       if(!shows(role,power,time))return
@@ -179,7 +180,9 @@ function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture,role?:Role,box?:readon
       gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex)
       gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,bones)
       if(skin){
-        if(shadow){
+        // Whichever pass comes first in a frame brings the new pose. Not every frame has a shadow pass.
+        if(posed!==time){
+          posed=time
           skin.skeleton.update()
           gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,4,rows,gl.RGBA,gl.FLOAT,skin.skeleton.boneMatrices)
         }

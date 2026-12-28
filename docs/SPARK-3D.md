@@ -16,9 +16,21 @@ Choose **Graphics (3D)** in **Spark · Pets**, or set `pixelPet.spark3dGraphics`
 
 The meter shows Spark / computer for CPU and RAM. The yellow trace tracks Spark. Hover for details including estimates. FPS is measured / target over approximately one second. An em dash means there is no sample yet.
 
-Adaptive responds to edits in the active text editor for five seconds and island input for three seconds. It reads no source text. VS Code tasks in the build group and running AI commands reduce particles and shadows. At 85% system CPU, elevated macOS memory pressure or 94% used memory on other local hosts it caps rendering at 8 FPS for at least 6.5 seconds. Remote host pressure is ignored. Sustained slow frames also lower quality. At 15 FPS or below Adaptive skips shadow rendering and reuses the background meshes between updates. With spare capacity, detail returns one step every six seconds.
+Adaptive keeps the High pixel budget and 2048px shadow map when coding or waiting for AI. At 15 FPS or below, Spark reuses the last shadow projection between refreshes. Pets, spirits and animals still move in every frame. Slow frames reduce the update rate and small ambient details. These recover gradually with sustained headroom. System CPU at 85%, elevated macOS memory pressure or 94% used memory on other local hosts caps rendering at 8 FPS for at least 6.5 seconds. An unfocused window targets 5 FPS. Hidden panels skip rendering.
 
-Run `node tools/codex/spark3d-performance.mjs` after building to compare High and simulated typing in Adaptive in an isolated Chromium window. The renderer measurement is a percentage of the whole CPU. The graphics process is listed separately.
+In Lantern Valley, tap open water to make rings, the temple bell to ring it or a path lantern to light it for 45 island seconds. Swipe right with two fingers to move the camera left. Use **Pixel Familiars: Preview a Spark 3D Festival** to try the solar eclipse, blood moon, sea of clouds, meteor shower and aurora. In a close view, turn toward open sky to see the disc. Dawn mist follows the island clock.
+
+### Small bodies
+
+A full map holds several hundred spirits, animals, relics and tools. Each shape is sent to the GPU once (`Shapes` in `herd.ts`). For every frame `fauna.ts` only fills a table with six texels per body: where it stands, how large it is, how it glows and how it is bent. The vertex shader bends it. Before 0.42.54 the page moved every corner itself, up to 176,000 in a frame, which took about half of all script time. A pose has a number in `POSE`; the shader and the function `bent` both know it, and `node tools/codex/spark3d-herd.mjs` compares the two in a real browser. Add a new pose to both.
+
+### Reading the logs
+
+`TailShelf` keeps the readers of the last six logs. When two sessions write in turn, Spark goes on where it stopped instead of reading a log of hundreds of megabytes again. `Heads` caches only the fields needed to identify and select sessions. If a log is replaced at the same path, the reader starts again at the beginning.
+
+### Measuring
+
+Run `node tools/codex/spark3d-performance.mjs [folder with the imported models]` after building to compare High, simulated typing in Adaptive and a window behind another program in an isolated Chromium window. Pass the folder: without models the island takes much less than it does for a viewer. `scriptPerFrame` is the time in milliseconds that one frame keeps the page busy, and depends less on other programs than the percentages. The renderer measurement is a percentage of the whole CPU. The graphics process is listed separately.
 
 A visible island in an unfocused editor window targets 5 FPS. Typing in that editor still counts as focused. A hidden page skips drawing and simulation. Map changes release unneeded models before loading new ones. The old particle buffers can be collected as soon as their world is gone.
 
@@ -83,8 +95,10 @@ Run `node tools/codex/spark3d-smoke.mjs` after building to generate an original 
 | `presence.ts` | The light, prints and motes around each pet |
 | `aura.ts` | The aura of every form: scenes from its story that take turns, and the light along its outline |
 | `trades.ts`, `ferry.ts` | What spirits do with the things of the map, by season; the cloud boats between islands |
+| `seal-tower.ts`, `seal-stone.ts`, `seal-powers.ts`, `sigils.ts`, `afterglow.ts` | The altar of the Valley that calls every pet: its ritual, its stones, how each pet answers, the 34 emblems, and what it leaves behind |
+| `herd.ts` | Draws many small bodies at once: shapes, places and poses on the GPU |
 | `souls.ts`, `bodies.ts` | The six looks of the spirits and the light that shines through them; how small bodies are built |
-| `wilds.ts`, `fauna.ts` | Spirits and fireflies; koi, frogs and birds, and the mesh of all small bodies |
+| `wilds.ts`, `fauna.ts` | Spirits and fireflies; koi, frogs and birds, and who of them is in the picture |
 | `haunts.ts` | Places where pets find something to do, how each place answers, butterflies and boats |
 | `terastal.ts` | Terapagos: its arrival, Teraform Zero and the jewels it gives |
 | `feasts.ts` | Festivals, meteor showers and the aurora |
@@ -471,3 +485,40 @@ Run `node tools/codex/spark3d-poses.mjs <models folder> <output.png> [slot numbe
 The native Windows miniplayer reads the setting when it opens; 3D has not been tested there yet.
 
 Run `node tools/codex/spark3d-dialga.mjs` to inspect the head, cheek guards and stance at three angles in `dist/dialga-study.png`.
+
+### Three seals in Lantern Valley
+
+Stones rise from the central lake and assemble into a bell shrine that floats above the water. The Valley camera and traveller stay in place. Sunwake appears at 05:30–05:50 and Moonwell at 21:30–21:50 local time. The first visit also shows a three-minute preview. Tap the cluster of floating lights in the centre of the lake to summon it again, or choose either preview in **Settings → World** while viewing Valley.
+
+Tap the bell when it flashes gold. Each successful beat lights one seal. Misses keep your progress. The third seal calls nearby spirits to bow and release lanterns. The sky glows for about 28 seconds. Then the shrine separates into stones that rise and fade over 4.5 seconds. Finishing a ritual keeps that scheduled appearance quiet until the next window. Tap the lights on the lake to summon it again at any time after it disappears. With reduced motion, the shrine appears fully built and the bell accepts three taps without timing. Lantern Valley requires at least three enabled pets.
+
+**Resonance.** Open the small selector at the lower left of the Valley before the first successful strike. Pick up to three pets from the current visitors, then press **Done**. Auto completes the numbered slots, preferring a matching trio. The first seal remembers the three voices for this ritual even if someone leaves or changes form. The pets remain free to roam.
+
+| Voices in any order | Blessing |
+| --- | --- |
+| Dialga, Palkia, Giratina | Time Rift opens two portals and briefly slows the scene. |
+| Groudon, Kyogre, Rayquaza | Stormbreak sends up spirals of fire and water that clear into a rainbow. |
+| Ho-Oh, Lugia, Xerneas | Rebirth brings a shower of blossoms, leaves and feathers. |
+| Other groups | Lantern Night colours the lanterns with the pets’ own colours. |
+
+Only pets available in the current 3D collection can take part. Stormbreak and Rebirth require imported models. Reduced motion skips the time slowdown and screen distortion.
+
+Turn off **Snow & ice sparkles** (`pixelPet.spark3dGlitter`) to hide the flickering white points on snowy surfaces and ice. This preserves snow cover, snowfall and the seasonal activities.
+
+### Seal Tower
+
+Open the Valley tools (T) and click the gold diamond to call a floating astrolabe over the western channel. Right-click the diamond to open the constellation journal or switch automatic appearances on and off. The first automatic visit is due after three minutes of Valley simulation and the next is due twelve minutes after each summon. Automatic visits wait while the bell shrine, journal, film, walk or pet view is open.
+
+Existing journeys, spells, transformations and duels finish first. Once the entire active roster is free, the pets rise together into the ring. The tower holds the roster steady through the ritual, traces a constellation and releases everyone. It dissolves within five more seconds. Release cancels early. Changing maps or removing a participant cancels the ritual. A 45-second timeout also releases everyone if the group cannot settle.
+
+The rings expand to fit the current model dimensions, including changes to the pet size slider. Pet scale stays the same during capture, resistance and release. Large groups can extend beyond the view, so zoom out to see the outer rings. The tower does not move the camera.
+
+**How it rises.** The altar is written on the water first: two circles of magic, light that runs in from all sides, and a column. Then 128 stones come out of the lake in one wide whirl, course by course: a torn piece of land, three round steps, a lotus, four broken pillars that hang in the air, a cord with folded paper, and the great ring, which closes from the top down both sides with a spark for every stone. The last one is the seal, a clear stone in golden leaves. `seal-stone.ts` builds the stones and holds their shader; every stone turns around its own middle. This takes 6.4 seconds.
+
+**How the pets answer.** No two legends share an effect. Each has an emblem of its own (`sigils.ts`), a night sky in its colour, an answer out of its story (`POWERS` in `seal-powers.ts`), and its own beam. Time stops and ticks backwards around Dialga, Giratina reaches out with six arms among islands that hang upside down, Lugia keeps its three treasures, the moon goes through her faces around Lunala, Regigigas pulls at the ropes that moved continents. Stronger forms add to the answer of their kind (`FORMS`). A test compares what is drawn for all 34. The auras of everyday life use the same emblems where several pets used to share a picture.
+
+**How it goes.** When the seal opens, the great ring becomes a window on the night, and the chart is drawn in it star by star. Then the stones turn to gold dust, from the seal outwards, and `afterglow.ts` takes over for 21 seconds: the chart stays over the Valley, petals fall, a circle fades on the water, and a light goes from the stars to each pet and gives it its emblem. Nobody fights or changes form during the first 14 seconds. If the ritual is called off, the stones sink back into the lake instead. Reduced motion skips the flight, the pull and all of the moving lights.
+
+Every distinct set of pet IDs earns a chart in **Stars**. Order and evolution do not change the chart. The drawing is generated from all the IDs. Names and the six mark families can repeat. Dialga, Palkia and Giratina together yield Eclipse, the Hoenn trio yields Aurora, Ho-Oh and Lugia yield Moon garden, and Groudon with Kyogre yield Twin flame, in that order of precedence. Other groups can yield any family, including Frost crown and Sunfall.
+
+When auras are enabled, each pet wears its own emblem above it, in a thin hoop of the colour of its latest group. Charts, marks and the automatic appearance setting are local to the webview when storage is available.

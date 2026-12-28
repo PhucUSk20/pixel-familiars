@@ -155,7 +155,7 @@ const LAMPS:[number,number,number,number?][]=[
   [292,498,5],[320,536,5,1.2],[609,294,112],[912,274,102],[886,300,102,.8],[1065,392,57],[1098,382,57],[1049,364,80],[1084,342,102],[848,452,57,.8],[842,446,57,.8],[1066,642,28],[1228,738,10],[666,300,112,.8],[916,448,57,.8],[952,462,57,.8],[1012,322,102,.8],[868,284,102,.8],
 ]
 const TORCHES:[number,number,number,number][]=[[506,352,106,46],[533,340,112,46],[645,412,76,40],[622,424,76,36],[1072,468,57,40],[1088,458,57,42],[790,846,9,38],[806,860,8,40],[793,186,112,44]]
-export const FLOATING:[number,number,number][]=[[481,405,62],[572,427,62],[703,411,77],[730,367,77],[660,384,77],[974,696,0],[1126,552,0],[1168,666,0],[1078,749,0],[299,476,0],[246,500,0]]
+export const FLOATING:[number,number,number][]=[[481,405,62],[572,427,62],[703,411,77],[730,367,77],[660,384,77],[830,695,0],[974,696,0],[1126,552,0],[1168,666,0],[1078,749,0],[299,476,0],[246,500,0]]
 /** Gates: feet, land, size, whether the beam runs down to the right, colour. */
 export const GATES:[number,number,number,number,boolean,boolean][]=[
   [272,472,0,62,false,true],[284,480,0,62,false,true],[296,487,0,60,false,true],[260,465,0,62,false,true],[272,546,0,58,true,true],[699,390,77,58,false,true],
@@ -203,7 +203,7 @@ function furnish(s:Place,chart:Chart){
   const glade=(px:number,py:number,up:number)=>{const [x,z]=ground(px,py,up);return Math.hypot(x-HILL[0],z-HILL[1])<GLADE}
   for(const [px,py,up,tall,wide,leaf,bloom] of TREES)if(!glade(px,py,up))place(px,py,up,max(.45,wide/PX*.2),tall/RISE,(b,x,y,z,random)=>g.tree(b,x,y,z,tall/RISE,wide/PX,random,leaf,bloom))
   for(const [px,py,up,size,leaf,flowers] of BUSHES)place(px,py,up,size*.55,size,(b,x,y,z,random)=>g.bush(b,x,y,z,size*.86,random,leaf,flowers))
-  for(const [px,py,up,size] of LAMPS){place(px,py,up,.3,1,(b,x,y,z)=>g.lamp(b,x,y,z,size??1));light(px,py,up)}
+  for(const [px,py,up,size] of LAMPS){s.lanterns.push(at(px,py,up,.46*(size??1)));place(px,py,up,.3,1,(b,x,y,z)=>g.lamp(b,x,y,z,size??1));light(px,py,up)}
   for(const [px,py,up,tall] of TORCHES){place(px,py,up,.25,tall/RISE,(b,x,y,z)=>g.torch(b,x,y,z,tall/RISE));light(px,py,up,tall/RISE,5.4,.85)}
   for(const [px,py,up] of FLOATING){place(px,py,up,0,.5,(b,x,y,z,random)=>g.floating(b,x,y,z,random));light(px,py,up,.4,3.6,.95)}
   // Where pets and spirits find something to do.

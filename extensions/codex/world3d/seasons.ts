@@ -248,7 +248,7 @@ vec3 snowed(vec3 c,vec3 p,vec3 n,float glow,out float cap){
   return c;
 }
 /** Single crystals that catch the light. */
-vec3 glitter(vec3 p,float cap,float time){float s=grit(floor(p*8.)+floor(time*.7+grit(floor(p*8.))*9.));return vec3(.5,.56,.66)*cap*step(.991,s);}
+vec3 glitter(vec3 p,float cap,float time){if(frost.w<.5||cap<=0.)return vec3(0.);float s=grit(floor(p*8.)+floor(time*.7+grit(floor(p*8.))*9.));return vec3(.5,.56,.66)*cap*step(.991,s);}
 /** How much ice lies on the water here. */
 float icy(vec3 p){
   if(frost.y<.004)return 0.;

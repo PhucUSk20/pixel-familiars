@@ -314,7 +314,10 @@ function room(b:Builder,at:Local,yaw:number,k:number,long:number,deep:number,bas
     for(let i=0;i<n;i++){
       const u=-l/2+l*(i+.5)/n
       if(lit.includes(face)&&(random()<.75||n<3)){
+        // Reserved scenery slots keep a whole pane on the same lighting schedule.
+        b.slot=246+(i+face)%4
         side(face,u,high*.52,l/n*.72,high*.56,LIT,.92)
+        b.slot=0
         for(const o of [-.17,.17])side(face,u+o*l/n*1.4,high*.52,.035,high*.56,trim,0,.07);side(face,u,high*.52,l/n*.72,.035,trim,0,.07)
       }else for(let j=0;j<3;j++)side(face,u,high*(.3+j*.22),l/n*.8,.05,mix(trim,wall,.4))
     }
@@ -357,6 +360,12 @@ export function shrine(b:Builder,x:number,y:number,z:number,yaw:number,k:number,
 export function townhouse(b:Builder,x:number,y:number,z:number,yaw:number,k:number,random:Random){
   const at=frame(x,y,z,yaw,k)
   block(b,at,yaw,k,0,.06,0,4.7,.3,3.5,GREY[3]);room(b,at,yaw,k,4.3,3.1,.2,1.75,hex('#54443b'),[0,1],random)
+  // Sliding timber shutter on the front (+w), over a recessed warm doorway.
+  block(b,at,yaw,k,0,.91,1.66,1.12,1.45,.075,LIT,.74)
+  b.slot=yaw===0?250:251
+  block(b,at,yaw,k,0,.91,1.74,1.14,1.47,.06,TIMBER)
+  for(const u of [-.36,0,.36])block(b,at,yaw,k,u,.91,1.78,.055,1.42,.05,GREY[2])
+  b.slot=0
   skirt(b,at,4,2.8,.95,1.85,.62,TILE,k);room(b,at2(at,0,0,0),yaw,k,3.6,2.4,2.3,1.15,hex('#cfc8b8'),[0,1,3],random);gable(b,at,k,yaw,5,3.9,3.4,1.35,TILE,hex('#cfc8b8'))
 }
 /** A white storehouse with two roofs, one behind the other. */

@@ -4,7 +4,7 @@
   "description": "Animated pixel companions, magical summons and legendary pets for your AI workspace.",
   "author": "PhucUSk20",
   "publisher": "pixel-pet-local",
-  "version": "0.42.52",
+  "version": "0.42.65",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -355,6 +355,11 @@
           "enumDescriptions": ["The season of today's date, as in the north.", "Each season lasts four minutes.", "Blossoms and fresh grass.", "Deep green.", "Red and golden leaves.", "Snow on ground and roofs, and ice on parts of the ponds.", "The maps in their own colours."],
           "description": "Spark 3D: season of the island. It changes the leaves, the ground, the water and what the small spirits do."
         },
+        "pixelPet.spark3dGlitter": {
+          "type": "boolean",
+          "default": true,
+          "description": "Spark 3D: show small sparkling highlights on snow and ice. Snow cover and falling snow stay visible when off."
+        },
         "pixelPet.spark3dFestivals": {
           "type": "boolean",
           "default": true,
@@ -553,7 +558,7 @@
     "vscode:prepublish": "npm run typecheck && npm run build",
     "prepackage": "npm run typecheck && npm run build",
     "package": "node tools/codex/package.mjs",
-    "test:spark": "node tools/codex/spark3d-sound.mjs && node tools/codex/spark3d-smoke.mjs && node tools/codex/spark3d-memory.mjs && node tools/codex/spark3d-collection-ui.mjs",
+    "test:spark": "node tools/codex/spark3d-mystery.mjs && node tools/codex/spark3d-resonance.mjs && node tools/codex/spark3d-tower.mjs && node tools/codex/spark3d-herd.mjs && node tools/codex/spark3d-sound.mjs && node tools/codex/spark3d-smoke.mjs && node tools/codex/spark3d-memory.mjs && node tools/codex/spark3d-collection-ui.mjs",
     "test:ui": "node tools/codex/smoke.mjs",
     "record:codex-pets": "node tools/codex/record-pets.mjs",
     "record:legendary": "node tools/codex/record-legendary.mjs",

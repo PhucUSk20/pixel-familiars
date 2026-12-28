@@ -1,10 +1,13 @@
+import {dissolving,monumentVertex,stones} from './seal-stone'
+import {altar,crown,type Sanctuary} from './mystery'
 import {COSMIC,ORIGIN,SPECIES} from './creatures'
 import {views} from './models'
 import {markings} from './markings'
+import {waterHit} from './landscape'
 import {Mesh,Shader,Target,ahead,orthographic,perspective,project,type GL,type Vec3} from './gl'
 import {Builder,seeded} from './geometry'
 import type {Place,Sky} from './place'
-import {OPENING} from './place'
+import {OPENING,mix,smooth} from './place'
 import type {Shot} from './director'
 import {petVertex} from './rig'
 import {MAX_SPARKS} from './effects'
@@ -12,6 +15,7 @@ import {VfxPainter} from './vfx'
 import type {World,Creature} from './world'
 import {RainPainter} from './rain'
 import {FaunaPainter,perchesOf} from './fauna'
+import {herdVertex} from './herd'
 import {Solids} from './solids'
 import {SCARS,scarred} from './scars'
 import {RINGS,tolling} from './bell'
@@ -39,8 +43,27 @@ const SUN:Vec3=[-.52,.74,.43]
 
 const place=`
 in vec3 position;in vec4 normal;in vec4 color;in float slot;
-uniform mat4 view;uniform float time;uniform vec4 wheel;uniform vec2 rim;uniform vec4 gusts[2];
+uniform mat4 view;uniform float time;uniform vec4 wheel;uniform vec2 rim;uniform vec4 gusts[2];uniform vec2 breeze;uniform float twilight;
+uniform vec4 sanctum;
 void place(out vec3 p,out vec3 n){
+  if(sanctum.w>0.){
+    // A distinct rigid flight path for each course, shared by colour and shadow.
+    if(sanctum.x>0.){
+      // The upper courses leave first. Each group moves as one piece until it dissolves.
+      float q=clamp((sanctum.x-.34*(1.-slot/66.))/.66,0.,1.);
+      float a=2.4*slot+.62*q,spread=q*(4.+mod(slot,6.));
+      vec3 pivot=vec3(sanctum.z,5.+slot*.16,sanctum.z);
+      p=mix(position,pivot,smoothstep(.42,1.,q))
+        +vec3(spread*cos(a),sanctum.y+q*q*14.+q*3.,spread*sin(a));
+      n=normal.xyz;
+      return;
+    }
+    float f=smoothstep(slot,slot+34.,sanctum.w);
+    float a=slot*2.4,r=(1.-f)*(5.+mod(slot,5.));
+    p=position+vec3(r*cos(a),sanctum.y-(1.-f)*(15.+slot*.12)+sin(f*3.14159)*6.,r*sin(a));
+    n=normal.xyz;
+    return;
+  }
   // Slot 255 marks the water wheel, which turns around its hub.
   if(slot>254.5){
     float c=cos(wheel.w),s=sin(wheel.w);vec3 d=position-wheel.xyz,side=vec3(rim.x,0.,rim.y);
@@ -49,8 +72,17 @@ void place(out vec3 p,out vec3 n){
     n=normal.xyz-side*v-vec3(0.,normal.y,0.)+side*(v*c-normal.y*s)+vec3(0.,v*s+normal.y*c,0.);
     return;
   }
+  if(slot>=246.&&slot<=251.){
+    p=position;n=normal.xyz;
+    if(slot>=250.){
+      float openDoor=smoothstep(.78,.97,sin(time*.19+slot*2.1))*(1.-twilight);
+      p.xz+=(slot<250.5?vec2(1.,0.):vec2(0.,1.))*openDoor*.85;
+    }
+    return;
+  }
   float sway=slot/255.*.16;
-  p=position+vec3(sin(time*1.3+position.x*.6+position.z*.4),0.,cos(time*1.1+position.z*.7))*sway;n=normal.xyz;
+  p=position;n=normal.xyz;
+  if(sway>0.)p.xz+=breeze*(1.+.65*sin(time*1.9-dot(position.xz,breeze)*.68))*sway;
   // The wave of air of a blow runs through everything that can bend.
   for(int i=0;i<2;i++)if(gusts[i].w>.01&&sway>0.){
     vec2 d=p.xz-gusts[i].xy;float l=max(length(d),.2),front=(l-gusts[i].z)/2.6;
@@ -59,7 +91,20 @@ void place(out vec3 p,out vec3 n){
 }`
 const solidVertex=place+`
 out vec3 world;out vec3 facing;out vec4 tint;out float near;out float leafy;
-void main(){place(world,facing);tint=color;near=max(normal.w,0.);leafy=slot>49.5&&slot<119.5?1.:0.;gl_Position=view*vec4(world,1.);}`
+void main(){place(world,facing);tint=color;
+  if(sanctum.x>0.){
+    float q=(sanctum.x-.34*(1.-slot/66.))/.66;
+    tint=mix(tint,vec4(1.,.85,.49,1.),smoothstep(.3,.78,q));
+  }
+  if(slot>=246.&&slot<=249.){
+    float litWindow=smoothstep(.2,.58,twilight+.16*sin(time*.083+slot*2.));
+    tint.rgb=mix(vec3(.24,.24,.22),color.rgb,litWindow);tint.a*=litWindow;
+  }
+  near=max(normal.w,0.);leafy=slot>49.5&&slot<119.5?1.:0.;gl_Position=view*vec4(world,1.);}`
+/** The same for the small bodies of `fauna.ts`. The wind does not bend them. */
+const smallVertex=herdVertex+`
+out vec3 world;out vec3 facing;out vec4 tint;out float near;out float leafy;
+void main(){small(world,facing,tint);near=leafy=0.;gl_Position=view*vec4(world,1.);}`
 export const lighting=`
 uniform mat4 sunView;uniform sampler2DShadow shadows;
 uniform vec4 lights[${LIGHTS}];uniform vec3 lightColors[${LIGHTS}];
@@ -131,10 +176,12 @@ void main(){
 }`
 const shadowFragment='void main(){}'
 const waterFragment='uniform float time;'+lighting+scenic+scarred+seasonal+tolling+tearing+`
-in vec3 world;in vec3 facing;in vec4 tint;uniform float ripples;uniform vec3 deep,shallow,foam,whirl;out vec4 result;
+in vec3 world;in vec3 facing;in vec4 tint;uniform float ripples;uniform vec2 breeze;uniform vec3 reflectedSky,look;uniform vec3 deep,shallow,foam,whirl;out vec4 result;
 float wave(vec2 p){return sin(p.x*2.1+time*.9)+sin(p.y*2.7-time*1.1)+sin((p.x+p.y)*1.7+time*.6);}
 void main(){
   float lava=step(.5,tint.r),falling=step(.5,tint.b),w=wave(world.xz*1.1)+.6*wave(world.zx*.37+3.);
+  float windWave=sin(dot(world.xz,breeze)*3.2-time*2.);
+  w+=.38*windWave*length(breeze)*(1.-lava);
   float shore=tint.g*(1.-falling);
   vec3 c=mix(deep,shallow,clamp(shore*.85+.16*smoothstep(-.8,2.,w),0.,1.));
   // Two bands of foam lap against the shore.
@@ -158,6 +205,15 @@ void main(){
   c=iced(c,world,ice,time);
   c=lit(c,world,vec3(0.,1.,0.),false);
   c+=vec3(.42,.5,.5)*smoothstep(3.1,3.4,w)*(1.-ice)+glitter(world,ice*.7,time);
+  // Reflect the sky and the bright horizon without a second scene pass.
+  if(ice<1.&&falling<.5&&lava<.5){
+    vec3 normalWater=normalize(vec3(.045*w,1.,.06*windWave));
+    vec3 mirror=reflect(-look,normalWater);
+    float fresnel=.14+.32*pow(1.-clamp(mirror.y,0.,1.),3.);
+    vec3 reflected=mix(haze,reflectedSky,smoothstep(.0,.85,mirror.y));
+    float glint=smoothstep(.974,.999,dot(mirror,normalize(vec3(-.44,.54,-.72))));
+    c=mix(c,reflected,fresnel*(1.-ice))+.48*glint*sunlight*(1.-ice);
+  }
   float column=floor((world.x-world.z)*3.5);
   float strand=sin(world.y*(2.2+mod(column*1.7,1.3))+time*(6.+mod(column*2.3,3.))+column*2.1);
   c=mix(c,mix(mix(deep,shallow,.75),foam,smoothstep(.2,.95,strand)*.55),falling);
@@ -183,10 +239,10 @@ void main(){at=corner;tint=glow;gl_Position=view*vec4(spot.xyz+(right*corner.x+u
 const sparkFragment=`
 in vec2 at;in vec4 tint;out vec4 result;
 void main(){float r=length(at);if(r>1.)discard;float soft=1.-r,core=step(.5,soft);result=vec4(tint.rgb*tint.a*(soft*soft*.7+core*.6),core*tint.a*.8);}`
-const screenVertex='in vec2 corner;out vec2 uv;void main(){uv=corner*.5+.5;gl_Position=vec4(corner,0.,1.);}'
+const screenVertex='in vec2 corner;out vec2 screenUV;void main(){screenUV=corner*.5+.5;gl_Position=vec4(corner,0.,1.);}'
 /** Sky where nothing was drawn, and dark outlines where depth drops away behind an edge. */
 const screenFragment=`
-in vec2 uv;uniform sampler2D colors;uniform sampler2D depths;uniform vec2 texel,edge,deep;uniform vec4 gaze;uniform float time,aspect,stars,swirl,rainbow,aurora;
+in vec2 screenUV;uniform vec3 resonance;uniform sampler2D colors;uniform sampler2D depths;uniform vec2 texel,edge,deep;uniform vec4 gaze;uniform float time,aspect,stars,swirl,rainbow,aurora;uniform vec4 weather;
 uniform vec3 low,high,cloudy,storm;out vec4 result;
 float random(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 /** Curtains of light that hang from the sky, fold slowly, and stand in fine rays. */
@@ -201,6 +257,12 @@ vec3 curtains(vec2 at){
   return sum;
 }
 void main(){
+  vec2 uv=screenUV;
+  if(resonance.z>0.){
+    vec2 diff=(uv-resonance.xy)*vec2(aspect,1.);
+    float r=length(diff);
+    uv+=diff/vec2(aspect,1.)*(.085*resonance.z*sin(r*42.-time*2.1)*(1.-smoothstep(.13,.48,r)));
+  }
   float d=texture(depths,uv).r;vec4 drawn=texture(colors,uv);vec3 c=drawn.rgb;
   // Through a lens depth is not even: deep holds the nearest and the farthest it can see.
   bool lens=deep.x>0.;float away=lens?deep.x*deep.y/(deep.y-d*(deep.y-deep.x)):0.;
@@ -218,6 +280,19 @@ void main(){
     float cloud=sin(at.x*aspect*5.+time*.05)+sin(at.x*aspect*11.-time*.07+at.y*3.);
     sky=mix(sky,cloudy,.42*smoothstep(.02,0.,at.y-.13-cloud*.022)+.26*smoothstep(.02,0.,at.y-.24-cloud*.03));
     sky=mix(sky,cloudy,.22*smoothstep(.03,0.,abs(at.y-.78-cloud*.02)-.018-.012*sin(at.x*aspect*7.+time*.04)));
+    // Leave the middle clear for the elevated islands in the overhead view.
+    vec2 center=lens?vec2(.59,.68):vec2(.068,.843);
+    float disk=length((at-center)*vec2(aspect,1.))/min(1.,aspect);
+    if(weather.x>.001){
+      float corona=1.-smoothstep(.045,.105,disk);
+      sky+=weather.x*vec3(1.,.78,.44)*corona;
+      sky=mix(sky,vec3(.045,.053,.105),weather.x*(1.-smoothstep(.044,.047,disk)));
+    }
+    if(weather.y>.001){
+      sky+=weather.y*vec3(.36,.066,.03)*(1.-smoothstep(.042,.14,disk));
+      sky=mix(sky,vec3(.96,.34,.18)+.04*cloud,weather.y*(1.-smoothstep(.047,.05,disk)));
+    }
+    sky=mix(sky,cloudy,weather.z*.46*smoothstep(.18,.68,at.y+.065*cloud));
     if(swirl>0.){
       vec2 v=(at-vec2(.5,.9))*vec2(aspect,1.8);float l=length(v),arm=sin(atan(v.y,v.x)*3.-9.*log(l+.05)-time*.5);
       sky=mix(sky,storm,swirl*smoothstep(.75,.05,l)*(.25+.6*smoothstep(-.1,.7,arm)));
@@ -244,6 +319,8 @@ void main(){
     // Air lies between the eye and what is far away.
     c=mix(c,mix(low,high,.3),.6*(1.-exp(-max(away-14.,0.)*.014))*smoothstep(200.,120.,deep.y)*drawn.a);
   }else c*=1.-.42*smoothstep(edge.x,edge.y,drop)*drawn.a;
+  float veilLow=weather.w*(1.-smoothstep(.0,.9,uv.y));
+  c=mix(c,mix(low,vec3(.84,.91,.98),.52),.34*veilLow);
   if(aurora>0.){
     // From above the island there is little sky, so the light also hangs in the air over it, and lies softly on snow and water.
     float bright=dot(c,vec3(.3,.55,.15)),sway=.5+.5*sin(uv.x*aspect*4.+uv.y*7.+time*.13+2.*sin(uv.y*5.-time*.07));
@@ -279,6 +356,42 @@ export class Scene {
   private clear={low:0,side:0}
   /** Seconds left in which the camera settles gently after the viewer takes it over. */
   private soft=0
+  private tower?:{site:NonNullable<World['tower']>;mesh:Mesh}
+  private syncTower(site?:World['tower']){
+    if(this.tower?.site===site)return
+    this.tower?.mesh.dispose()
+    this.tower=undefined
+    this.lastShadow=-Infinity
+    if(site){
+      const {count,attributes}=stones(site.body)
+      this.tower={site,mesh:new Mesh(this.gl,count,attributes)}
+    }
+  }
+  private drawTower(shader:Shader){
+    if(!this.tower)return
+    const {site,mesh}=this.tower,{risen,gone}=site.stand(this.world!)
+    if(risen<=0||gone>=1)return
+    shader.vec4('monument',[site.magnification(this.world!),risen,gone,this.world!.skies.still?0:this.world!.time])
+    mesh.draw()
+  }
+  private shrine?:{site:Sanctuary;mesh:Mesh}
+  private syncShrine(site?:Sanctuary){
+    if(this.shrine?.site===site)return
+    this.shrine?.mesh.dispose()
+    this.shrine=undefined
+    this.lastShadow=-Infinity
+    if(site){
+      const {count,attributes,indices}=site.body.attributes()
+      this.shrine={site,mesh:new Mesh(this.gl,count,attributes,indices)}
+    }
+  }
+  private drawShrine(shader:Shader,amount:number){
+    if(!this.shrine||amount<=0)return
+    const {time,skies}=this.world!,{site}=this.shrine
+    shader.vec4('sanctum',[site.ascent(time),site.lift(time,skies.still),altar[0],amount*100])
+    this.shrine.mesh.draw()
+    shader.vec4('sanctum',[0,0,0,0])
+  }
   private seen=0
   private world?:World
   inspect(index:number,region=this.world?.place.region){
@@ -307,12 +420,18 @@ export class Scene {
     else this.imported.delete(key)
   }
   disposeModels(){
+    this.syncTower()
+    this.syncShrine()
     for(const model of this.imported.values())model.dispose()
     this.imported.clear()
   }
   private solid:Shader
   private pet:Shader
   private solidShadow:Shader
+  private little:Shader
+  private littleShadow:Shader
+  private monument:Shader
+  private monumentShadow:Shader
   private petShadow:Shader
   private water:Shader
   private spark:Shader
@@ -337,11 +456,13 @@ export class Scene {
   private shadows:Target
   private eco=false
   private background=false
-  private gathered=-Infinity
-  private gatheredPlace?:World['place']
+  private lastShadow=-Infinity
+  private shadowFocus=-2
+  private shadowPlace?:World['place']
   quality(shadow:number,eco:boolean,background=false){
     this.background=background
     this.eco=eco
+    if(shadow!==this.shadows.width)this.lastShadow=-Infinity
     this.shadows.resize(shadow,shadow)
   }
   get modelCount(){return this.imported.size}
@@ -360,7 +481,9 @@ export class Scene {
     this.solid=new Shader(gl,solidVertex,solidFragment,names)
     this.land=new Shader(gl,solidVertex,sceneryFragment,names)
     this.pet=new Shader(gl,petVertex,petFragment,names)
+    this.little=new Shader(gl,smallVertex,solidFragment,names);this.littleShadow=new Shader(gl,smallVertex,shadowFragment,names)
     this.solidShadow=new Shader(gl,solidVertex,shadowFragment,names)
+    this.monument=new Shader(gl,monumentVertex,dissolving(solidFragment),names);this.monumentShadow=new Shader(gl,monumentVertex,shadowFragment,names)
     this.petShadow=new Shader(gl,petVertex,shadowFragment,names)
     this.water=new Shader(gl,solidVertex,waterFragment,names)
     this.spark=new Shader(gl,sparkVertex,sparkFragment,['corner','spot','glow'])
@@ -473,7 +596,7 @@ export class Scene {
     this.target=[u+goal[0],goal[1],v+goal[2]];this.soft=1.5
   }
 
-  private aim(world:World,width:number,height:number){
+  private aim(world:World,width:number,height:number,shadowDue:boolean){
     if(this.film){this.yaw=this.film.yaw;this.pitch=this.film.pitch}
     const pet=world.creatures[this.focus],aspect=this.aspect=width/height,pitch=this.pitch,{sin,cos,max,min,hypot,exp,abs}=Math
     const yaw=this.yaw+(pet?.yaw??0),{place}=world
@@ -510,11 +633,13 @@ export class Scene {
     this.view=lens?perspective(toward,target,half,half/aspect,lens,RANGE):orthographic(toward,target,half,half/aspect,RANGE)
     // The shadow map covers what is on screen and moves in whole texels, so edges do not crawl.
     const flat=max(half,half/aspect/max(.4,sin(pitch))),reach=pet?half*1.7:max(min(place.radius*1.25,flat*1.2+5),34*close),size=reach*2/this.shadows.width
-    // The traveller sees far ahead, so more of the light goes there.
-    const ground:Vec3=[target[0]-sin(yaw)*13*close,target[1],target[2]-cos(yaw)*13*close]
-    const base=orthographic(SUN,[0,0,0],1,1,RANGE),snap=(axis:Vec3)=>Math.round((axis[0]*ground[0]+axis[1]*ground[1]+axis[2]*ground[2])/size)*size
-    const a=snap(base.right),b=snap(base.up)
-    this.sun=orthographic(SUN,[0,1,2].map(i=>base.right[i]*a+base.up[i]*b) as Vec3,reach,reach,RANGE)
+    if(shadowDue){
+      // The traveller sees far ahead, so more of the light goes there.
+      const ground:Vec3=[target[0]-sin(yaw)*13*close,target[1],target[2]-cos(yaw)*13*close]
+      const base=orthographic(SUN,[0,0,0],1,1,RANGE),snap=(axis:Vec3)=>Math.round((axis[0]*ground[0]+axis[1]*ground[1]+axis[2]*ground[2])/size)*size
+      const a=snap(base.right),b=snap(base.up)
+      this.sun=orthographic(SUN,[0,1,2].map(i=>base.right[i]*a+base.up[i]*b) as Vec3,reach,reach,RANGE)
+    }
     // How far the ground in the picture reaches. In a tall and narrow panel that is much more than its width.
     Object.assign(world.effects.view,{x:target[0],z:target[2],half:lens?max(8,half):half,reach:max(flat,30*close)})
     const {matrix}=this.view,eye:Vec3=[0,1,2].map(i=>target[i]+toward[i]*(lens?half/lens:0)) as Vec3
@@ -525,6 +650,7 @@ export class Scene {
     Object.assign(world.effects.vfx,{right:this.view.right,up:this.view.up,eye:toward.map(v=>v/hypot(...toward))})
   }
   /** Position on the canvas, 0..1 from the top left, and the size of one world unit. */
+  waterAt(world:World,u:number,v:number){return waterHit(world,this.view.matrix,u,v)}
   locate(p:Vec3){
     const [x,y]=project(this.view.matrix,p)
     return {x:x/2+.5,y:.5-y/2,unit:Math.hypot(this.view.matrix[0],this.view.matrix[4],this.view.matrix[8])/2/Math.max(.3,ahead(this.view.matrix,p))}
@@ -538,6 +664,7 @@ export class Scene {
   }
   private sky!:Sky
   private dusk=0
+  private wind={x:0,z:0,mist:0}
   private gusts=new Float32Array(8)
   private tolls=new Float32Array(RINGS*4)
   private tollTones=new Float32Array(RINGS*3)
@@ -555,9 +682,10 @@ export class Scene {
     gl.activeTexture(gl.TEXTURE0)
   }
   /** The season for one shader. Animals and tools keep their own colours, so they get none. */
+  glitter=true
   private weathered(shader:Shader,crowns:number,plain=false){
     const {now,snow,ice,ground,bloom}=this.year!,ready=!plain&&!!ground?.known
-    return shader.vec4('season',plain?[0,0,0,0]:[now.spring+bloom*now.spring,now.summer,now.autumn,now.winter]).vec4('frost',ready?[snow,ice,.5/ground!.reach,0]:[0,0,0,0]).float('crowns',crowns).int('ground',3).vec4('rift',plain?[0,0,0,0]:this.rift.place).vec3('riftTones',this.rift.colors)
+    return shader.vec4('season',plain?[0,0,0,0]:[now.spring+bloom*now.spring,now.summer,now.autumn,now.winter]).vec4('frost',ready?[snow,ice,.5/ground!.reach,this.glitter?1:0]:[0,0,0,0]).float('crowns',crowns).int('ground',3).vec4('rift',plain?[0,0,0,0]:this.rift.place).vec3('riftTones',this.rift.colors)
   }
   /** What only the map needs: its small lamps, its mist and its water wheel. */
   private lightMap(shader:Shader,time:number){
@@ -566,7 +694,7 @@ export class Scene {
     return this.turn(this.lightUp(shader,time),time).vec4('scars',places).vec4('scarStates',states).vec3('scarColors',colors).vec4('tolls',this.tolls).vec3('tollTones',this.tollTones).vec3('warm',[1.32*k,.92*k,.5*k]).vec3('haze',low.map((v,i)=>v+(high[i]-v)*.2)).vec2('depths',mist?.from??0,mist?.to??0).float('grain',(this.place!.region.grain??0)*Math.min(1,Math.max(.35,17/this.half)))
   }
   private turn(shader:Shader,time:number){
-    shader.vec4('gusts',this.gusts)
+    shader.vec4('gusts',this.gusts).vec2('breeze',this.wind.x,this.wind.z).float('twilight',this.dusk)
     const {wheel}=this.place!.region
     return wheel?shader.vec4('wheel',[...wheel.hub,time*wheel.speed]).vec2('rim',Math.cos(wheel.yaw),-Math.sin(wheel.yaw)):shader
   }
@@ -583,8 +711,17 @@ export class Scene {
 
   draw(world:World,width:number,height:number){
     const {gl}=this,{effects,time}=world
+    this.syncTower(world.tower)
+    this.syncShrine(world.sanctuary)
+    const raised=world.sanctuary?.progress(time,world.skies.still)??0
+    this.wind=world.skies.wind
     this.enter(world.place);this.marks=world.scars;this.gusts=world.scars.gusts;this.tolls=world.bell.rings;this.tollTones=world.bell.tones;this.rift=world.rift;world.fauna.perches=this.perches
-    this.aim(world,width,height);this.dress(world.seasons)
+    // Retain both depth and its matching projection between low-rate shadow passes.
+    const shadowDue=!this.background||this.shadowFocus!==this.focus||this.shadowPlace!==world.place||
+      time<this.lastShadow||time-this.lastShadow>=.19
+    if(shadowDue){this.lastShadow=time;this.shadowFocus=this.focus;this.shadowPlace=world.place}
+    this.aim(world,width,height,shadowDue)
+    this.dress(world.seasons)
     const {sea,whirl,ripples=0}=world.place.region,{skies}=world,sky=this.sky=world.rift.over(world.feasts.over(world.seasons.tone(skies.over(world.place.sky(time))),time)),dusk=this.dusk=skies.dim(world.place.dusk(time))
     if(world.place.region.cycle){
       // Lamps are pale by day.
@@ -609,19 +746,13 @@ export class Scene {
 
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(true)
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null)
-    this.shadows.bind();gl.clear(gl.DEPTH_BUFFER_BIT)
+    if(shadowDue){this.shadows.bind();gl.clear(gl.DEPTH_BUFFER_BIT)}
     if(island){
-      // Reuse the uploaded scenery between background frames. A new map must
-      // always populate the buffers immediately. Pet poses still update below.
-      if(!this.background||world.place!==this.gatheredPlace||time-this.gathered>=.22||time<this.gathered){
-        this.fauna.hollow=this.hollow
-        this.fauna.gather(world)
-        this.gathered=time
-        this.gatheredPlace=world.place
-      }
-      if(!this.background){
+      this.fauna.hollow=this.hollow
+      this.fauna.gather(world)
+      if(shadowDue){
         this.turn(this.solidShadow.use().mat4('view',this.sun.matrix).float('time',time),time)
-        this.island.draw();this.props.draw();this.fauna.draw()
+        this.island.draw();this.props.draw();this.drawShrine(this.solidShadow,raised);if(this.tower)this.drawTower(this.monumentShadow.use().mat4('view',this.sun.matrix));this.fauna.draw(this.littleShadow.use().mat4('view',this.sun.matrix))
       }
     }
     world.creatures.forEach(c=>{
@@ -635,11 +766,11 @@ export class Scene {
           const u=back[0]-c.origin[0],w=back[2]-c.origin[2],s=Math.sin(c.yaw),o=Math.cos(c.yaw),seat:Vec3=[u*o-w*s,back[1]-c.origin[1],u*s+w*o]
           c.seat=c.seat?c.seat.map((v,i)=>v+(seat[i]-v)*.4) as Vec3:seat
         }
-        if(this.background)return
+        if(!shadowDue)return
         model.depth.use().mat4('view',this.sun.matrix)
         model.draw(true)
       }else{
-        if(this.background)return
+        if(!shadowDue)return
         this.petShadow.use().mat4('view',this.sun.matrix).mat4('bones',c.rig.bones)
         this.bodies.get(c.species.name)?.draw()
       }
@@ -648,10 +779,13 @@ export class Scene {
     this.frame.bind();gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     gl.bindTexture(gl.TEXTURE_2D,this.shadows.depth)
     if(island){
-      this.weathered(this.lightMap(this.solid,time),0);this.island.draw();this.weathered(this.solid,0,true);this.fauna.draw()
+      this.weathered(this.lightMap(this.solid,time),0);this.island.draw()
+      if(this.tower)this.drawTower(this.weathered(this.lightMap(this.monument,time),0,true))
+      if(this.shrine){this.drawShrine(this.weathered(this.solid.use(),0,true),raised)}
+      this.fauna.draw(this.weathered(this.lightMap(this.little,time),0,true))
       this.weathered(this.lightMap(this.land,time),1).vec3('eye',this.eye).vec4('pets',this.pets).floats('feet',this.feet)
       this.props.draw()
-      this.weathered(this.lightMap(this.water,time),0).float('ripples',ripples).vec3('deep',sea.deep).vec3('shallow',sea.shallow).vec3('foam',sea.foam).vec3('whirl',whirl??[0,0,0])
+      this.weathered(this.lightMap(this.water,time),0).vec3('reflectedSky',sky.high).vec3('look',this.eye).float('ripples',ripples).vec3('deep',sea.deep).vec3('shallow',sea.shallow).vec3('foam',sea.foam).vec3('whirl',whirl??[0,0,0])
       this.pond.draw()
     }
     world.creatures.forEach(c=>{
@@ -665,7 +799,7 @@ export class Scene {
       this.lightUp(this.pet,time).vec4('aura',world.auras.rim(c.id,c.species.name)).vec4('glow',shine(c)).float('aquatic',c.species.id==='groudon'?0:c.species.id==='kyogre'?1:-1).vec3('eye',this.eye).mat4('bones',c.rig.bones).float('pulse',c.rig.pulse).float('flash',Math.min(1,c.flash)*.46)
       this.bodies.get(c.species.name)?.draw()
     })
-    if(island){this.fauna.drawGhosts(this.view.matrix,this.eye.map(v=>v/Math.hypot(...this.eye)) as Vec3,time,dusk,world.seasons.snow);this.vfx.draw(world.divine.vfx,this.view.matrix);this.vfx.draw(world.magic.vfx,this.view.matrix);this.vfx.draw(world.relics.vfx,this.view.matrix);if(!this.eco){this.vfx.draw(world.wilds.halo,this.view.matrix);this.vfx.draw(world.wilds.vfx,this.view.matrix);this.vfx.draw(world.auras.vfx,this.view.matrix);this.vfx.draw(world.presence.vfx,this.view.matrix)}this.vfx.draw(world.terastal.vfx,this.view.matrix);this.vfx.draw(world.feasts.vfx,this.view.matrix);this.vfx.draw(world.haunts.vfx,this.view.matrix);this.vfx.draw(world.bell.vfx,this.view.matrix);this.vfx.draw(world.rift.vfx,this.view.matrix)}
+    if(island){this.fauna.drawGhosts(this.view.matrix,this.eye.map(v=>v/Math.hypot(...this.eye)) as Vec3,time,dusk,world.seasons.snow);this.vfx.draw(world.divine.vfx,this.view.matrix);for(const site of [world.tower,world.afterglow])if(site){this.vfx.draw(site.back,this.view.matrix);this.vfx.draw(site.vfx,this.view.matrix)}this.vfx.draw(world.magic.vfx,this.view.matrix);this.vfx.draw(world.relics.vfx,this.view.matrix);if(!this.eco){this.vfx.draw(world.wilds.halo,this.view.matrix);this.vfx.draw(world.wilds.vfx,this.view.matrix);this.vfx.draw(world.auras.vfx,this.view.matrix);this.vfx.draw(world.presence.vfx,this.view.matrix)}this.vfx.draw(world.terastal.vfx,this.view.matrix);this.vfx.draw(world.feasts.vfx,this.view.matrix);this.vfx.draw(world.haunts.vfx,this.view.matrix);this.vfx.draw(world.bell.vfx,this.view.matrix);this.vfx.draw(world.rift.vfx,this.view.matrix)}
     if(show)this.vfx.draw(effects.vfx,this.view.matrix)
     if(show&&effects.sparkCount){
       const count=this.eco?Math.min(this.background?48:128,effects.sparkCount):effects.sparkCount
@@ -688,9 +822,22 @@ export class Scene {
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,width,height);gl.disable(gl.DEPTH_TEST)
     gl.bindTexture(gl.TEXTURE_2D,this.frame.color!)
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.frame.depth)
+    // Blend the ritual over the current weather, without replacing the festival or season.
+    const shrine=this.shrine?.site,dawn=shrine?.dawn
+    const blessing=shrine&&island?shrine.blessing(time)*raised:0
+    const halo=island?raised*.32+blessing*.68:0
+    const song=shrine?.chorus.song.key
+    const warp=blessing&&song==='rift'&&!world.skies.still&&!this.view.deep?this.locate(crown):undefined
+    const storm=song==='tempest'&&shrine&&!world.skies.still?blessing*(1-smooth(8,15,shrine.age(time))):0
+    const rebirth=song==='spring'?blessing:0
     this.screen.use().int('colors',0).int('depths',1).vec2('texel',1/width,1/height).float('time',time).float('aspect',width/height).vec2('edge',...this.edge).vec2('deep',this.view.near??0,this.view.deep??1).vec4('gaze',[this.yaw,this.pitch,this.film?.lens??1,(this.film?.lens??1)*height/width])
-      .vec3('low',sky.low).vec3('high',sky.high).vec3('cloudy',sky.cloud).float('stars',sky.stars)
-      .vec3('storm',sky.swirl??sky.high).float('swirl',sky.swirl?1:0).float('rainbow',Math.max(skies.now.rainbow,skies.overcast?0:world.wayside.clearing.rainbow*(1-dusk))).float('aurora',world.feasts.aurora)
+      .vec3('resonance',warp?[warp.x,1-warp.y,blessing]:[0,0,0])
+      .vec3('low',halo?mix(sky.low,dawn?[1,.71,.38]:[.35,.23,.61],halo):sky.low)
+      .vec3('high',halo?mix(sky.high,dawn?[.46,.16,.32]:[.028,.038,.16],halo):sky.high)
+      .vec3('cloudy',halo?mix(sky.cloud,dawn?[1,.82,.59]:[.36,.24,.65],halo):sky.cloud)
+      .float('stars',Math.max(sky.stars,halo*(dawn?.4:2.8)))
+      .vec3('storm',sky.swirl??sky.high).float('swirl',sky.swirl?1:storm).float('rainbow',Math.max(skies.now.rainbow,rebirth,song==='tempest'?blessing-storm:0,skies.overcast?0:world.wayside.clearing.rainbow*(1-dusk))).float('aurora',Math.max(world.feasts.aurora,world.skies.still?0:blessing*(song==='lanterns'?1:.36)))
+      .vec4('weather',[world.feasts.eclipse,world.feasts.blood,Math.max(skies.now.gloom,storm),Math.max(this.wind.mist*.54,world.feasts.clouds)])
     this.quad.draw()
     // The same textures are render targets next frame.
     gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null)

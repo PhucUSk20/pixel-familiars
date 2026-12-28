@@ -147,6 +147,7 @@ export class Effects {
   /** Particles are anchored to the world and wrap around the view, so moving the camera does not drag them along. */
   private weather(kind:Weather,time:number,brought=0){
     const {x,z,half,reach}=this.view,wide=max(10,min(this.place.radius*2,max(half*2.8,reach*2.1))),high=9+half*.35
+    const offset=this.weathered?.drift
     const count=kind==='mist'?26:kind==='firefly'||kind==='spark'?54:brought?220:96
     const wrap=(v:number,c:number,l:number)=>c+(((v-c)%l+l)%l)-l/2
     const grow=max(.8,min(2.2,half/11))
@@ -154,7 +155,7 @@ export class Effects {
       const a=(i*.61803)%1,b=(i*.75488)%1,c=(i*.56984)%1,s=sin(time*(.5+a)+i)
       const speed=kind==='snow'?.9+.5*a:kind==='leaf'||kind==='petal'?.55+.4*a:kind==='ember'?-.6-.5*a:0
       const drift=kind==='snow'?.35:kind==='leaf'||kind==='petal'?.8:kind==='mist'?.25:.1
-      const px=wrap(a*97+time*drift+s*.5,x,wide),pz=wrap(b*89+time*drift*.4+s*.4,z,wide)
+      const px=wrap(a*97+(offset?.x??time)*drift+s*.5,x,wide),pz=wrap(b*89+(offset?.z??time*.4)*drift+s*.4,z,wide)
       if(Math.hypot(px,pz)>this.place.radius||!brought&&this.place.region.weatherAt&&this.place.region.weatherAt(px,pz)!==kind)continue
       const ground=max(LEVEL,this.place.height(px,pz))
       if(kind==='firefly'||kind==='spark'){

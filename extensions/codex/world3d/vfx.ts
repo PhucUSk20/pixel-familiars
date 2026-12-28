@@ -1,4 +1,5 @@
 import {Mesh,Shader,type GL,type Vec3} from './gl'
+import {GRID,UNIT,sigilTexture} from './sigils'
 
 const {sin,cos,PI,hypot,abs}=Math
 export const add=(a:Vec3,b:Vec3,k=1):Vec3=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k]
@@ -13,7 +14,7 @@ export const BALL={orb:0,shell:1,cells:2,dark:3,dome:4,prism:5}
 export const PIPE={beam:0,coil:1,flame:2,water:3,column:4,dark:5,funnel:6,prism:7,fire:8,streak:9,/** A column without hard sides: light from the sky. */shaft:4.1}
 /** Added to a pipe style: thin at the start and full at the end, like the tail of a comet. */
 export const TAPER=.5
-export const CARD={ring:0,portal:1,seal:2,blade:3,crack:4,glow:5,clock:6,flake:8,star:9,claw:10,mega:11,alpha:12,omega:13,delta:14,shield:15,patch:16,mist:17,blossom:18,fern:19,feather:20,plate:21,hex:22,veil:23,/** A wound in space, `t` how far it is open. */rent:24,/** Space that breaks like glass, up to the radius `t`. */shatter:25,/** A hole broken into space like into a pane of glass, with another sky behind it. */hole:26,/** A circle of magic: rings, runes, a star and small circles at its points. `seed` picks its design, `t` how much of it is drawn. */circle:27}
+export const CARD={ring:0,portal:1,seal:2,blade:3,crack:4,glow:5,clock:6,flake:8,star:9,claw:10,mega:11,alpha:12,omega:13,delta:14,shield:15,patch:16,mist:17,blossom:18,fern:19,feather:20,plate:21,hex:22,veil:23,/** A wound in space, `t` how far it is open. */rent:24,/** Space that breaks like glass, up to the radius `t`. */shatter:25,/** A hole broken into space like into a pane of glass, with another sky behind it. */hole:26,/** A circle of magic: rings, runes, a star and small circles at its points. `seed` picks its design, `t` how much of it is drawn. */circle:27,/** The emblem of a legend (`seed`, see `sigils.ts`), `t` how much of it is drawn. */sigil:29,/** A round opening on a night sky with a cloud of the given colour, `t` how deep the dark is. */night:30}
 const SHAPES=['ball','pipe','card','gem'] as const
 type Shape=typeof SHAPES[number]
 /** So many shapes of one kind are drawn at a time. There may be thirty legends on a map, each with a sky of its own. */
@@ -129,7 +130,7 @@ void main(){
   seen=stand.w>0.?normalize(stand.xyz-w):eye;soft=stand.w>0.?smoothstep(.5,3.,gl_Position.w):1.;
 }`
 const fragment=`
-in vec3 local,facing;in vec4 dye;flat in vec4 what;in vec3 seen;in float soft,over;uniform int shape;uniform float time;uniform vec4 stand;out vec4 result;
+in vec3 local,facing;in vec4 dye;flat in vec4 what;in vec3 seen;in float soft,over;uniform int shape;uniform float time;uniform vec4 stand;uniform sampler2D sigils;out vec4 result;
 float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
@@ -188,7 +189,8 @@ void main(){
     if(fract(what.x)>.2)a*=smoothstep(0.,.6,y);
   }else if(shape==2){
     vec2 p=local.xy;float r=length(p),w=atan(p.y,p.x),k=0.;
-    if(r>1.&&style!=10.&&style!=23.&&style!=19.)discard;
+    vec2 leaf=vec2(p.x,-p.y)*.5+.5,cells=vec2(${GRID.map(v=>v+'.').join(',')}),leafX=dFdx(leaf)/cells,leafY=dFdy(leaf)/cells;
+    if(r>1.&&style!=10.&&style!=23.&&style!=19.&&style!=29.)discard;
     if(style==0.){k=line(r-.86,.13)+.25*smoothstep(.2,.86,r)*step(r,.86);cover=.95;}
     else if(style==1.){
       float s=sin(w*3.+8.*log(r+.12)+time*5.);
@@ -324,6 +326,18 @@ void main(){
       float run=pow(.5+.5*cos(w*2.-time*(1.4+.3*m)),12.);
       k=clamp(k,0.,1.);float ink=k;k=k*pen*(.78+.3*run)+pen*.045;
       c=mix(c*(.72+.28*ink),vec3(1.),clamp(.1*ink+.55*run*step(.9,r),0.,.7));cover=mix(.2,.92,ink);
+    }else if(style==29.){
+      // Written from the top, once around. A light runs through the strokes.
+      vec4 ink=textureGrad(sigils,(vec2(mod(seed,cells.x),floor(seed/cells.x))+leaf)/cells,leafX,leafY);
+      float pen=smoothstep(fract(w/6.2832+.75)-.04,fract(w/6.2832+.75)+.001,t*1.05),run=pow(.5+.5*sin(r*5.-time*1.7),6.);
+      k=(ink.r*1.15+ink.g*(.42+.3*run))*pen;c=mix(c,vec3(1.),clamp(ink.r*(.3+.5*run),0.,.8));cover=mix(.18,.94,ink.r);
+    }
+    else if(style==30.){
+      vec2 q=p*(1.1-.2*r*r);float turn=.4*r+time*.02;q=mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*q;
+      float cloud=noise(q*2.3+seed)*.6+noise(q*5.1-seed+time*.04)*.4;vec3 dark=mix(vec3(.02,.018,.07),c*.16,.5);
+      c=mix(dark,c*.62,smoothstep(.46,.92,cloud)*.6*(1.-.5*r))+dye.rgb*.3*smoothstep(.8,1.,r);
+      for(int i=0;i<2;i++){vec2 g=q*(7.+7.*float(i))+seed*3.,n=fract(g)-.5;float h=hash(floor(g)+seed);c+=step(.8,h)*smoothstep(.26,.02,length(n))*(.5+.5*sin(time*1.6+h*60.));}
+      k=smoothstep(1.,.9,r)*t;cover=1.;
     }
     a*=clamp(k,0.,1.);
   }else{
@@ -355,11 +369,13 @@ function points():Record<Shape,number[]>{
 export class VfxPainter {
   private shader:Shader
   private meshes:Record<Shape,Mesh>
+  private sigils:WebGLTexture
   private parts=Array.from({length:5},()=>new Float32Array(VFX_LIMIT*4))
   /** Where the eyes of the traveller are. Not set for the camera over the map. */
   stand?:Vec3
   constructor(private gl:GL){
     this.shader=new Shader(gl,vertex,fragment,['position','r0','r1','r2','tint','info'])
+    this.sigils=sigilTexture(gl)
     const p=points()
     this.meshes=Object.fromEntries(SHAPES.map(s=>[s,mesh(gl,p[s])])) as Record<Shape,Mesh>
   }
@@ -368,7 +384,8 @@ export class VfxPainter {
     if(!vfx.total)return
     const {gl,shader,parts}=this
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
-    shader.use().mat4('view',view).float('time',vfx.time).vec3('eye',vfx.eye).vec4('stand',this.stand?[...this.stand,1]:[0,0,0,0])
+    gl.activeTexture(gl.TEXTURE0+UNIT);gl.bindTexture(gl.TEXTURE_2D,this.sigils);gl.activeTexture(gl.TEXTURE0)
+    shader.use().int('sigils',UNIT).mat4('view',view).float('time',vfx.time).vec3('eye',vfx.eye).vec4('stand',this.stand?[...this.stand,1]:[0,0,0,0])
     // Crystals are solid. The rest glows over them, back faces first for dark balls and portals.
     for(const shape of ['gem','ball','pipe','card'] as const){
       const n=vfx.count[shape],data=vfx.data[shape]

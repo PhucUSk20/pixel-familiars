@@ -356,7 +356,7 @@ function showGraphics(value:unknown){
   document.getElementById('spark-graphics-note')!.textContent={
     eco:'Fewer effects and softer shadows to save power.',balanced:'Keeps more resources free while you code.',
     high:'Full effects at the original frame rate.',cinematic:'Up to 60 FPS for a larger view.',
-    adaptive:'60 FPS during play, 30 while watching, 15 while coding, 12 during AI work and 8 under load.'
+    adaptive:'Keeps High resolution and shadows. Targets 60 FPS during play, 30 while watching, 15 while coding, 12 during AI work and 8 under load.'
   }[mode]
   world3D?.graphics(mode)
 }
@@ -381,6 +381,12 @@ spiritsOption.onchange=()=>api?.postMessage({type:'spark-spirits-set',count:Numb
 spiritSizeOption.onchange=()=>api?.postMessage({type:'spark-spirits-set',size:Number(spiritSizeOption.value)})
 const seasonOption=document.querySelector<HTMLSelectElement>('#spark-season-option')!,styleOption=document.querySelector<HTMLSelectElement>('#spark-spirit-style-option')!
 seasonOption.value=document.body.dataset.sparkSeason??'calendar';styleOption.value=document.body.dataset.sparkSpiritStyle??'mixed'
+const glitterOption=document.querySelector<HTMLInputElement>('#spark-glitter-option')!
+glitterOption.checked=document.body.dataset.sparkGlitter!=='false'
+glitterOption.onchange=()=>{world3D?.glitter(glitterOption.checked);api?.postMessage({type:'spark-spirits-set',glitter:glitterOption.checked})}
+for(const [id,gen] of [['sunwake',11],['moonwell',12]] as const){
+  document.querySelector<HTMLButtonElement>('#spark-'+id)!.onclick=()=>api?.postMessage({type:'spark-temple-preview',gen})
+}
 const festivalsOption=document.querySelector<HTMLInputElement>('#spark-festivals-option')!
 festivalsOption.checked=document.body.dataset.sparkFestivals!=='false'
 festivalsOption.onchange=()=>{world3D?.festivals(festivalsOption.checked);api?.postMessage({type:'spark-spirits-set',festivals:festivalsOption.checked})}
@@ -439,6 +445,8 @@ for(const {key,input} of sliders){
 }
 window.addEventListener('message',({data})=>{
   if(data?.type==='spark-sound'){showSound(data);world3D?.sound(soundOption.checked,levels())}
+  if(data?.type==='spark-temple-preview')world3D?.previewTemple(Number(data.gen))
+  if(data?.type==='spark-spirits'&&typeof data.glitter==='boolean'){glitterOption.checked=data.glitter;world3D?.glitter(data.glitter)}
   if(data?.type==='spark-spirits'){spiritsOption.value=String(Number(data.count));spiritSizeOption.value=String(Number(data.size));auraOption.value=String(Number(data.aura));showSpirits();if(data.season)seasonOption.value=String(data.season);if(data.style)styleOption.value=String(data.style);if(typeof data.festivals==='boolean'){festivalsOption.checked=data.festivals;world3D?.festivals(data.festivals)}showLook()}
   if(data?.type==='spark-feast')world3D?.celebrate(String(data.feast))
   if(data?.type==='spark-reactions')reactionsOption.checked=data.on===true
@@ -733,7 +741,7 @@ async function load3D(source:string):Promise<boolean>{
       },
       lost:()=>{leave3D(surface);void load().catch(loadFailed)},
     })
-    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked);showSpirits();showLook();world3D.festivals(festivalsOption.checked)
+    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked);showSpirits();showLook();world3D.glitter(glitterOption.checked);world3D.festivals(festivalsOption.checked)
     if(api)api.postMessage({type:'spark-models-ready'})
     else world3D.roster([])
     return true

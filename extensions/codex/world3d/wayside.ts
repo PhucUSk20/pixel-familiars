@@ -1,3 +1,4 @@
+import {Waterside} from './landscape'
 import type {Vec3} from './gl'
 import {smooth} from './place'
 import {CARD} from './vfx'
@@ -25,6 +26,7 @@ export class AfterRain {
 
 /** Reuse the haunt layer and the map clock. No new timers, buffers or random draws from gameplay. */
 export class Wayside {
+  readonly water=new Waterside()
   density=1
   readonly clearing=new AfterRain()
   update(world:World,dt:number){
@@ -32,6 +34,8 @@ export class Wayside {
     this.clearing.update(dt,skies.falling,skies.frozen)
     const {x:cx,z:cz,reach,half}=world.effects.view
     const near=(x:number,z:number)=>hypot(x-cx,z-cz)<reach*1.5+6
+    const wind=skies.wind
+    this.water.draw(world,d,near)
     const dusk=place.region.cycle?skies.dim(place.dusk(time)):.75
     const glow=smooth(.25,.8,dusk)*(1-seasons.now.winter)*(1-min(1,skies.falling*3))
     if(glow>.01)for(const h of haunts.list){
@@ -50,18 +54,19 @@ export class Wayside {
       const len=hypot(x-u,z-w)
       for(let j=0;j<Math.ceil(4*d);j++){
         const a=(time*.44/len+i*.61+j*.25)%1,spin=time*.45+j*5+i
-        const px=x+(u-x)*a+.16*sin(spin),pz=z+(w-z)*a+.14*cos(spin)
+        const px=x+(u-x)*a+.16*sin(spin)+wind.x*.22,pz=z+(w-z)*a+.14*cos(spin)+wind.z*.22
         if(!place.wet(px,pz)||seasons.iced(px,pz))continue
         v.card([px,place.surface(px,pz)+.065,pz],.17+.03*sin(spin),j%2?[1,.67,.19]:[.82,.4,.15],
           min(1,a*8,(1-a)*8),CARD.feather,{flat:true,wide:1.6,spin})
       }
     }
     for(const [x,y,z] of place.chimneys)if(near(x,z)){
+      const warmth=.2+.65*dusk+.15*sin(time*.09+x)
       const n=Math.ceil(7*d)
       for(let j=0;j<n;j++){
         const a=(time*.15+j/n+Math.abs(x))%1
-        v.card([x+a*(.7+.35*sin(time*.6+a*4)),y+3.1*a,z+.25*a*cos(a*5+time*.54)],.28+.85*a,
-          [.86,.86,.89],.36*sin(a*Math.PI)**.65,CARD.mist,{seed:j+z,wide:.78})
+        v.card([x+a*(wind.x*2+.3*sin(time*.6+a*4)),y+(1.8+1.6*warmth)*a,z+a*(wind.z*2+.25*cos(a*5+time*.54))],.28+.85*a,
+          [.86,.86,.89],.42*warmth*sin(a*Math.PI)**.65,CARD.mist,{seed:j+z,wide:.78})
       }
     }
     const temple=place.temple,wet=this.clearing.drops

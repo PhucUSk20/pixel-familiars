@@ -141,6 +141,7 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   #mini-tools{display:none}
   body[data-native=true] #mini-tools{display:flex;position:absolute;z-index:2;top:0;left:0;right:0;gap:5px;padding:6px;opacity:0;transition:opacity .16s;background:linear-gradient(#08111d99,transparent)}
   body[data-native=true]:hover #mini-tools,#mini-tools:focus-within{opacity:1}
+  @media(max-height:190px){main{min-height:56px}}
   body[data-native=true] main{min-height:0}
   #mini-tools button{background:#0a111dcc;color:#fff;border:1px solid #ffffff2e;border-radius:8px;padding:0;width:29px;height:27px;font:18px system-ui}
   #mini-tools button:hover{background:#28435e}
@@ -203,7 +204,7 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   #spark-meter .own:after{content:" /";font-weight:400;opacity:.65}
   #spark-meter #fps{justify-self:end;white-space:nowrap}
   @media(max-width:420px){#spark-meter{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:3px}#spark-meter #ram-size{display:block}}
-  @media(max-width:224px){#spark-meter{grid-template-columns:1fr}#spark-meter #ram-size{display:none}}
+  @media(max-width:219px){#spark-meter{grid-template-columns:1fr}#spark-meter #ram-size{display:none}}
   #spark-display{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:12px 0;border-bottom:1px solid var(--edge)}
   #spark-display span{margin-right:auto}
   #spark-display label{display:flex;gap:5px;align-items:center;cursor:pointer}
@@ -281,6 +282,31 @@ export function arenaHtml(script: string, ray: string, groudon: string, csp: str
   @media(max-width:520px){.pets-head input{width:100%}#arena-pets .skill-row label{flex-basis:100%}}
 
   #spark-party{left:6px;right:auto!important;width:70px;padding:3px 4px!important;text-overflow:ellipsis}
+  #spark-side #spark-seal{color:#ffe3a4;border-color:#e2c989a6;background:#163832e8}
+  #spark-side #spark-seal[aria-pressed=true]{background:#317666}
+  #spark-side #spark-seal[hidden],#spark-seals[hidden],body[data-clean=true] #spark-seals,body:has(#spark-loading[data-state=busy]) #spark-seals{display:none}
+  #spark-seals{position:absolute;left:8px;bottom:30px;z-index:3;box-sizing:border-box;width:234px;max-width:calc(100% - 58px);max-height:calc(100% - 56px);overflow:auto;padding:8px 10px;background:linear-gradient(120deg,#122f32f5,#0d1726f5);border:1px solid #dbbd7899;border-radius:9px;color:#c4e1dc;font:500 11px/1.4 var(--vscode-font-family,system-ui)}
+  #spark-seals strong{color:#f9d995;font-size:12px}
+  #spark-seals p{margin:2px 0 6px}
+  #spark-seals div{max-height:144px;overflow:auto}
+  #spark-seals article{display:flex;align-items:center;gap:6px;border-top:1px solid #ffffff24;padding:4px 0;margin-top:5px;white-space:pre-line;overflow-wrap:anywhere}
+  #spark-seals canvas{position:static;width:46px;height:46px;flex:none}
+  #spark-seals button{border:1px solid #a9d4cf4d;background:#203c42;color:#ddf6ec;font:inherit;cursor:pointer;padding:4px 6px;border-radius:5px;margin:1px 4px 1px 0}
+  #spark-seals button[aria-pressed=true]{color:#8bf0c6}
+  #spark-seals button:hover{background:#386061}
+  #spark-trio{position:absolute;left:8px;bottom:32px;z-index:3;box-sizing:border-box;max-width:calc(100% - 58px);max-height:calc(100% - 44px);overflow:auto;border:1px solid #edce9380;border-radius:9px;color:#ffdfa1;background:#131c2cf2;font:600 11px/1.4 var(--vscode-font-family,system-ui)}
+  #spark-trio[hidden],body[data-clean=true] #spark-trio,body:has(#spark-loading[data-state=busy]) #spark-trio{display:none}
+  #spark-trio summary{cursor:pointer;padding:5px 9px}
+  #spark-trio[open]{width:288px;padding:3px 8px 8px}
+  #spark-trio div{display:flex;gap:4px;flex-wrap:wrap}
+  #spark-trio button{font:inherit;color:#dce9f6;background:#26364a;border:1px solid transparent;border-radius:6px;padding:4px 7px;cursor:pointer}
+  #spark-trio button[data-order]:before{content:attr(data-order) '  ';color:#ffcf7c}
+  #spark-trio button[aria-pressed=true]{border-color:#f0bc67;background:#53412d}
+  #spark-trio button:last-child:not([data-pet]){float:right;color:#10232c;background:#8ed9c7}
+  #spark-trio button:hover{border-color:#aed9ed}
+  #spark-trio p{margin:7px 0;color:#cbd8e8;font-weight:400}
+  #spark-trio span{display:block;font-size:10px;margin-top:4px}
+  #spark-trio .chosen{color:#86ebc8}
   #spark-party option{background:#152239;color:#fff}
   #spark-group{left:80px;right:auto!important;width:48px;padding-inline:0!important}
   #spark-form{left:132px;right:auto!important}
@@ -473,8 +499,12 @@ ${settingsPage({
       world:`<h2>Island &amp; seasons</h2>
       <label><input id="spark-3d-option" type="checkbox">3D island (preview)</label>
       <label class="spark-choice"><span>Season</span><select id="spark-season-option">${choices(SEASON_CHOICES,SEASON_NAMES)}</select></label>
+      <label><input id="spark-glitter-option" type="checkbox" checked>Snow &amp; ice sparkles</label>
       <label><input id="spark-festivals-option" type="checkbox" checked>Festivals and rare nights</label>
       <p>Special events follow your calendar. Use “Preview a Spark 3D Festival” to see one now.</p>
+      <h2>Three seals · Lantern Valley</h2>
+      <p>Stones gather over the lake at 05:30–05:50 and 21:30–21:50 local time. Tap the floating lights to summon the shrine for three minutes. Choose a trio before the first seal, or leave it on Auto. Tap the bell on three golden flashes to reveal their resonance.</p>
+      <div><button id="spark-sunwake">Preview Sunwake</button> <button id="spark-moonwell">Preview Moonwell</button></div>
       <h2>Exploration</h2>
       <label><input id="spark-roam-option" type="checkbox">Pets roam the whole map</label>
       <label><input id="spark-through-option" type="checkbox">See through scenery</label>
@@ -778,9 +808,10 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const config=vscode.workspace.getConfiguration('pixelPet'),read=(key:string,low:number,high:number)=>{const v=Number(config.get(key,100));return Number.isFinite(v)?Math.max(low,Math.min(high,v)):100}
     const pick=<T extends string>(key:string,list:readonly T[],usual:T)=>{const v=config.get<string>(key,usual) as T;return list.includes(v)?v:usual}
     return {count:read('spark3dSpirits',0,200),size:read('spark3dSpiritSize',60,200),aura:read('spark3dAura',0,150),
-      festivals:config.get<boolean>('spark3dFestivals',true)!==false,season:pick('spark3dSeason',SEASON_CHOICES,'calendar'),style:pick('spark3dSpiritStyle',SOUL_STYLES,'mixed')}
+      glitter:config.get<boolean>('spark3dGlitter',true)!==false,festivals:config.get<boolean>('spark3dFestivals',true)!==false,season:pick('spark3dSeason',SEASON_CHOICES,'calendar'),style:pick('spark3dSpiritStyle',SOUL_STYLES,'mixed')}
   }
-  private async setSpirits(m:{count?:unknown;size?:unknown;aura?:unknown;season?:unknown;style?:unknown;festivals?:unknown}){
+  private async setSpirits(m:{count?:unknown;size?:unknown;aura?:unknown;season?:unknown;style?:unknown;festivals?:unknown;glitter?:unknown}){
+    if(typeof m.glitter==='boolean')await this.setSpark3D(m.glitter,'spark3dGlitter')
     if(typeof m.festivals==='boolean')await this.setSpark3D(m.festivals,'spark3dFestivals')
     if(SEASON_CHOICES.includes(m.season as SeasonChoice))await this.setSpark3D(m.season as SeasonChoice,'spark3dSeason')
     if(SOUL_STYLES.includes(m.style as SoulStyle))await this.setSpark3D(m.style as SoulStyle,'spark3dSpiritStyle')
@@ -831,9 +862,17 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const page=world3d?with3D(markup,asset('dist','spark3d.js')):markup
     const book=this.context.globalState.get<Journal>(this.journalKey)
     const focus=webview instanceof SparkWindow?'':' data-focused="'+vscode.window.state.focused+'"'
-    return page.replace('<body ', '<body'+focus+' data-journal="'+(book?encodeURIComponent(JSON.stringify(book)):'')+'" data-resident-pets="'+this.residents().join(',')+'" data-spark3d="'+chosen+'" data-spark-through="'+this.seeThrough()+'" data-spark-graphics="'+graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))+'" data-spark-roam="'+this.roams()+'" data-spark-spirits="'+this.spirits().count+'" data-spark-spirit-size="'+this.spirits().size+'" data-spark-aura="'+this.spirits().aura+'" data-spark-festivals="'+this.spirits().festivals+'" data-spark-season="'+this.spirits().season+'" data-spark-spirit-style="'+this.spirits().style+'" data-spark-pet-sound="'+mix.pets+'" data-spark-pet-volume="'+mix.petVolume+'" data-spark-reactions="'+this.reactions()+'" data-spark-sound="'+mix.on+'" data-spark-bell="'+mix.bell+'" data-spark-volume="'+mix.volume+'" data-spark-mix="'+encodeURIComponent(JSON.stringify(mix))+'" data-tasks="'+!!this.tasks+'" data-native="'+(webview instanceof SparkWindow)+'" data-mini="'+(mode==='mini')+'" data-settings="'+(mode==='settings')+'" data-preferences="'+encodeURIComponent(JSON.stringify(preferences??null))+'" ')
+    return page.replace('<body ', '<body'+focus+' data-journal="'+(book?encodeURIComponent(JSON.stringify(book)):'')+'" data-resident-pets="'+this.residents().join(',')+'" data-spark3d="'+chosen+'" data-spark-through="'+this.seeThrough()+'" data-spark-graphics="'+graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))+'" data-spark-roam="'+this.roams()+'" data-spark-spirits="'+this.spirits().count+'" data-spark-spirit-size="'+this.spirits().size+'" data-spark-aura="'+this.spirits().aura+'" data-spark-glitter="'+this.spirits().glitter+'" data-spark-festivals="'+this.spirits().festivals+'" data-spark-season="'+this.spirits().season+'" data-spark-spirit-style="'+this.spirits().style+'" data-spark-pet-sound="'+mix.pets+'" data-spark-pet-volume="'+mix.petVolume+'" data-spark-reactions="'+this.reactions()+'" data-spark-sound="'+mix.on+'" data-spark-bell="'+mix.bell+'" data-spark-volume="'+mix.volume+'" data-spark-mix="'+encodeURIComponent(JSON.stringify(mix))+'" data-tasks="'+!!this.tasks+'" data-native="'+(webview instanceof SparkWindow)+'" data-mini="'+(mode==='mini')+'" data-settings="'+(mode==='settings')+'" data-preferences="'+encodeURIComponent(JSON.stringify(preferences??null))+'" ')
   }
 
+  private previewTemple(gen:unknown){
+    if(gen!==11&&gen!==12)return
+    if(!this.spark3D()||![...this.views].some(view=>view.visible)){
+      void vscode.window.showInformationMessage('Open Lantern Valley in Spark 3D to see the shrine.')
+      return
+    }
+    this.broadcast({type:'spark-temple-preview',gen})
+  }
   private broadcast(message:unknown){
     for(const view of this.views)if(view.visible)void view.webview.postMessage(message)
   }
@@ -846,7 +885,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
         if(e.affectsConfiguration('pixelPet.hiddenPets'))void panel.webview.postMessage({type:'hidden-pets',ids:this.hiddenPets()})
         if(e.affectsConfiguration('pixelPet.residentPets'))void panel.webview.postMessage({type:'resident-pets',ids:this.residents()})
         if(e.affectsConfiguration('pixelPet.spark3d'))void panel.webview.postMessage({type:'spark-3d',on:this.spark3D()})
-        if(e.affectsConfiguration('pixelPet.spark3dSpirits')||e.affectsConfiguration('pixelPet.spark3dSpiritSize')||e.affectsConfiguration('pixelPet.spark3dAura')||e.affectsConfiguration('pixelPet.spark3dSeason')||e.affectsConfiguration('pixelPet.spark3dFestivals')||e.affectsConfiguration('pixelPet.spark3dSpiritStyle'))void panel.webview.postMessage({type:'spark-spirits',...this.spirits()})
+        if(e.affectsConfiguration('pixelPet.spark3dSpirits')||e.affectsConfiguration('pixelPet.spark3dSpiritSize')||e.affectsConfiguration('pixelPet.spark3dAura')||e.affectsConfiguration('pixelPet.spark3dSeason')||e.affectsConfiguration('pixelPet.spark3dFestivals')||e.affectsConfiguration('pixelPet.spark3dGlitter')||e.affectsConfiguration('pixelPet.spark3dSpiritStyle'))void panel.webview.postMessage({type:'spark-spirits',...this.spirits()})
         if(e.affectsConfiguration('pixelPet.spark3dGraphics'))void panel.webview.postMessage({type:'spark-graphics',mode:graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))})
         if(e.affectsConfiguration('pixelPet.spark3dRoam'))void panel.webview.postMessage({type:'spark-roam',on:this.roams()})
         if(e.affectsConfiguration('pixelPet.spark3dSeeThrough'))void panel.webview.postMessage({type:'spark-through',on:this.seeThrough()})
@@ -857,6 +896,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
       panel.webview.onDidReceiveMessage(async m=>{
         if(m?.type==='spark-collection'&&(m.action==='export'||m.action==='restore'))await this.collection(m.action)
         if(m?.type==='spark-3d-set'&&typeof m.on==='boolean')await this.setSpark3D(m.on)
+        if(m?.type==='spark-temple-preview')this.previewTemple(m.gen)
         if(m?.type==='spark-spirits-set')await this.setSpirits(m)
         if(m?.type==='spark-graphics-set'&&graphics(m.mode)===m.mode)void this.setSpark3D(m.mode,'spark3dGraphics')
         if(m?.type==='spark-roam-set'&&typeof m.on==='boolean')await this.setSpark3D(m.on,'spark3dRoam')
@@ -957,7 +997,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
       vscode.workspace.onDidChangeConfiguration(event=>{
         if(ready&&view.visible&&event.affectsConfiguration('pixelPet.hiddenPets'))void view.webview.postMessage({type:'hidden-pets',ids:this.hiddenPets()})
         if(event.affectsConfiguration('pixelPet.residentPets'))void view.webview.postMessage({type:'resident-pets',ids:this.residents()})
-        if(event.affectsConfiguration('pixelPet.spark3dSpirits')||event.affectsConfiguration('pixelPet.spark3dSpiritSize')||event.affectsConfiguration('pixelPet.spark3dAura')||event.affectsConfiguration('pixelPet.spark3dSeason')||event.affectsConfiguration('pixelPet.spark3dFestivals')||event.affectsConfiguration('pixelPet.spark3dSpiritStyle'))void view.webview.postMessage({type:'spark-spirits',...this.spirits()})
+        if(event.affectsConfiguration('pixelPet.spark3dSpirits')||event.affectsConfiguration('pixelPet.spark3dSpiritSize')||event.affectsConfiguration('pixelPet.spark3dAura')||event.affectsConfiguration('pixelPet.spark3dSeason')||event.affectsConfiguration('pixelPet.spark3dFestivals')||event.affectsConfiguration('pixelPet.spark3dGlitter')||event.affectsConfiguration('pixelPet.spark3dSpiritStyle'))void view.webview.postMessage({type:'spark-spirits',...this.spirits()})
         if(event.affectsConfiguration('pixelPet.spark3dGraphics')||event.affectsConfiguration('pixelPet.spark3d'))this.sync()
         if(event.affectsConfiguration('pixelPet.spark3dGraphics'))void view.webview.postMessage({type:'spark-graphics',mode:graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))})
         if(event.affectsConfiguration('pixelPet.spark3dRoam'))void view.webview.postMessage({type:'spark-roam',on:this.roams()})
@@ -1000,6 +1040,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
         }
         if(m?.type==='open-pets')this.openPets(m)
         if(m?.type==='spark-3d-set'&&typeof m.on==='boolean')void this.setSpark3D(m.on)
+        if(m?.type==='spark-temple-preview')this.previewTemple(m.gen)
         if(m?.type==='spark-spirits-set')void this.setSpirits(m)
         if(m?.type==='spark-graphics-set'&&graphics(m.mode)===m.mode)void this.setSpark3D(m.mode,'spark3dGraphics')
         if(m?.type==='spark-roam-set'&&typeof m.on==='boolean')void this.setSpark3D(m.on,'spark3dRoam')

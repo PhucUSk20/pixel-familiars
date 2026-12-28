@@ -1,3 +1,4 @@
+import {AmbientDirector,crowdGain} from './ambient'
 import {balance,defaults,type Levels} from '../spark-mix'
 import {Nature} from './nature'
 export type {Levels} from '../spark-mix'
@@ -51,6 +52,9 @@ export class Orchestra {
   private readonly weather:GainNode
   private readonly wildlife:GainNode
   private readonly waterPan:StereoPannerNode
+  private readonly director=new AmbientDirector()
+  private readonly scene:GainNode
+  private readonly ambience:GainNode
   private readonly nature:Nature
   private readonly reflection:GainNode
   private values:Levels
@@ -69,9 +73,11 @@ export class Orchestra {
     const limiter=ctx.createDynamicsCompressor()
     limiter.threshold.value=-14;limiter.ratio.value=8;limiter.attack.value=.004;limiter.release.value=.2
     this.out=ctx.createGain();this.out.gain.value=m.all
+    this.scene=ctx.createGain();this.scene.connect(this.out)
+    this.ambience=ctx.createGain();this.ambience.connect(this.scene)
     this.room=ctx.createGain();this.room.gain.value=.14
     const channel=(level:number,echo=true)=>{
-      const bus=ctx.createGain();bus.gain.value=level;bus.connect(this.out)
+      const bus=ctx.createGain();bus.gain.value=level;bus.connect(echo?this.scene:this.out)
       if(echo)bus.connect(this.room)
       return bus
     }
@@ -88,16 +94,16 @@ export class Orchestra {
     const echo=ctx.createBuffer(2,Math.floor(rate*1.9),rate)
     for(let c=0;c<2;c++){const d=echo.getChannelData(c);for(let i=0,low=0;i<d.length;i++){low+=(random()*2-1-low)*.35;d[i]=low*exp(-i/rate*3.1)*(i<rate*.018?0:1)}}
     const hall=ctx.createConvolver();hall.buffer=echo
-    this.room.connect(hall);hall.connect(this.out)
+    this.room.connect(hall);hall.connect(this.scene)
     // A short wall reflection indoors, a longer diffuse tail at the cave mouth.
     const delay=ctx.createDelay(.2);delay.delayTime.value=.053
     this.reflection=ctx.createGain();this.reflection.gain.value=0
-    this.room.connect(delay).connect(this.reflection).connect(this.out)
-    this.nature=new Nature(ctx,noise,this.out,this.wildlife,this.room)
+    this.room.connect(delay).connect(this.reflection).connect(this.scene)
+    this.nature=new Nature(ctx,noise,this.ambience,this.wildlife,this.room)
     const bed=(type:BiquadFilterType,hz:number,q:number,buffer=noise)=>{
       const from=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain()
       from.buffer=buffer;from.loop=true;filter.type=type;filter.frequency.value=hz;filter.Q.value=q;gain.gain.value=0
-      from.connect(filter);filter.connect(gain);gain.connect(this.out);from.start(0,random()*1.5)
+      from.connect(filter);filter.connect(gain);gain.connect(this.ambience);from.start(0,random()*1.5)
       return {gain,filter}
     }
     const wind=bed('bandpass',310,.8),rain=bed('bandpass',1450,.48),water=bed('lowpass',4100,.2,this.bank.water()),beam=bed('bandpass',190,1.6)
@@ -105,7 +111,7 @@ export class Orchestra {
     const sway=(filter:BiquadFilterNode,rate:number,depth:number)=>{const lfo=ctx.createOscillator(),amount=ctx.createGain();lfo.frequency.value=rate;amount.gain.value=depth;lfo.connect(amount);amount.connect(filter.frequency);lfo.start()}
     sway(wind.filter,.11,130);sway(wind.filter,.043,90);sway(beam.filter,7,45)
     this.waterPan=ctx.createStereoPanner()
-    water.gain.disconnect();water.gain.connect(this.waterPan).connect(this.out)
+    water.gain.disconnect();water.gain.connect(this.waterPan).connect(this.ambience)
     beam.gain.disconnect();beam.gain.connect(this.battle)
     this.beds={wind:wind.gain,rain:rain.gain,water:water.gain,beam:beam.gain}
   }
@@ -119,29 +125,31 @@ export class Orchestra {
   surround(air:Air,at=this.ctx.currentTime){
     if(at<this.nextAir)return
     this.nextAir=at+.1
-    const {wind,rain,water,beam,cover=0,snow=0,cave=0}=air,{beds,mix:m}=this
+    const {water,beam,cover=0,snow=0,cave=0}=air,{beds,mix:m}=this
     const outside=(1-.55*snow)*(1-.65*max(cover,cave))
-    const drizzle=m.mode==='rainy'?max(.68,rain):rain
+    const state=this.director.update(air,m,at,this.voices)
+    this.ambience.gain.setTargetAtTime(state.quiet?.65:1,at,1.6)
     const flow=m.mode==='zen'||m.mode==='rainy'?.24+.76*water:water
-    beds.wind.gain.setTargetAtTime(.09*max(.22,wind)*m.wind*outside,at,.65)
-    beds.rain.gain.setTargetAtTime(.09*drizzle*m.rain*outside,at,.7)
+    beds.wind.gain.setTargetAtTime(.09*max(.18,state.wind)*m.wind*outside,at,.65)
+    beds.rain.gain.setTargetAtTime(.09*state.rain*m.rain*outside,at,m.rain?.35:.03)
     beds.water.gain.setTargetAtTime(.53*flow*m.water*outside,at,.48)
     this.waterPan.pan.setTargetAtTime(air.waterPan??0,at,.38)
     beds.beam.gain.setTargetAtTime(.28*beam,at,.2)
     this.reflection.gain.setTargetAtTime(cover*.65,at,.22)
-    if(this.nature.update(air,m,at))this.play({kind:'thunder',pan:-.34,loud:.8},at)
+    this.nature.update(air,m,at,state)
+    if(state.detail?.kind==='thunder')this.play({kind:'thunder',pan:state.detail.pan,loud:.8},at)
   }
   learn(slot:Slot,bytes:ArrayBuffer){return this.bank.learn(slot,bytes)}
   forget(){this.bank.forget()}
   play(cue:Cue,at=this.ctx.currentTime){
     const {mix:m}=this,bell=cue.kind==='bell',fight=cue.combat||combat.has(cue.kind)
-    const bus=bell?this.chime:fight?this.battle:pets.has(cue.kind)?this.pets:cue.kind==='thunder'?this.weather:this.out
+    const bus=bell?this.chime:fight?this.battle:pets.has(cue.kind)?this.pets:cue.kind==='thunder'?this.weather:this.scene
     if(!m.all||cue.loud<.04)return false
     if(bell){
       if(!m.bell||m.completeOnly&&cue.call!=='done')return false
     }else{
       if(this.voices>=CROWD-1||bus===this.pets&&!m.pets||fight&&!m.battle||bus===this.weather&&!m.rain)return false
-      if(m.mode!=='living'&&(bus===this.out||cue.kind==='gate'||cue.kind==='change'||cue.kind==='tera'))return false
+      if(m.mode!=='living'&&(bus===this.scene||cue.kind==='gate'||cue.kind==='change'||cue.kind==='tera'))return false
       if(cue.kind==='roar'&&(!this.bank.knows(cue.form)||at<this.quietUntil))return false
     }
     const before=this.last.get(cue.kind)??-Infinity
@@ -164,7 +172,13 @@ export class Orchestra {
     // One silent source marks the end, so the nodes go away with it.
     const clock=ctx.createBufferSource(),mute=ctx.createGain()
     mute.gain.value=0;clock.buffer=this.hiss;clock.loop=true;clock.connect(mute);mute.connect(lane)
-    this.voices++;clock.onended=()=>{this.voices--;lane.disconnect();side.disconnect()}
+    this.voices++
+    this.scene.gain.setTargetAtTime(crowdGain(this.voices),at,.045)
+    clock.onended=()=>{
+      this.voices--
+      this.scene.gain.setTargetAtTime(crowdGain(this.voices),ctx.currentTime,.85)
+      lane.disconnect();side.disconnect()
+    }
     clock.start(at);clock.stop(end+.05)
     return true
   }

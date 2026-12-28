@@ -98,7 +98,7 @@ try{
       assert.equal(await turn(-30,0,4),false,'the canvas handles the swipe itself')
       await page.waitForTimeout(400)
       const right=await camera(),along=([x,z],[u,w])=>(u-x)*Math.cos(.72)-(w-z)*Math.sin(.72)
-      assert.equal(right.zoom,1);assert.ok(along(rested.spot,right.spot)>4,'fingers to the right move the camera to the right '+JSON.stringify([rested,right]))
+      assert.equal(right.zoom,1);assert.ok(along(rested.spot,right.spot)<-4,'fingers to the right move the camera to the left '+JSON.stringify([rested,right]))
       const vertical=([x,z],[u,w])=>(u-x)*Math.sin(.72)+(w-z)*Math.cos(.72)
       await turn(0,-30,3);await drawn(10)
       const up=await camera()

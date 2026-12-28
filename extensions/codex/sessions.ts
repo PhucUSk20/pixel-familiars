@@ -22,14 +22,46 @@ export function matchesWorkspace(cwd: string, roots: string[]): boolean {
   })
 }
 
-async function metadata(path: string): Promise<Record<string, unknown>> {
+/** What the head of a log says never changes, so it is read once for each file. A file that was replaced or cut is read again. */
+export class Heads<T> {
+  private known = new Map<string, { inode: number; size: number; head: T }>()
+  constructor(private read: (path: string) => Promise<T | undefined>) {}
+  async of(path: string, file: { inode: number; size: number }): Promise<T | undefined> {
+    const old = this.known.get(path)
+    if (old && old.inode === file.inode && file.size >= old.size) { old.size = file.size; return old.head }
+    this.known.delete(path)
+    const head = await this.read(path)
+    if (head === undefined) return // It is not written yet.
+    if (this.known.size >= 1000) this.known.clear()
+    this.known.set(path, { ...file, head })
+    return head
+  }
+}
+// Project before caching, even for candidates outside the current workspace.
+// session_meta may contain instructions and nested tool definitions.
+export function discoveryFields(payload: unknown) {
+  const meta = object(payload), source = meta.source
+  if (typeof meta.cwd !== 'string') return
+  const id = meta.id ?? meta.session_id
+  const parent = object(object(object(source).subagent).thread_spawn).parent_thread_id
+  return {
+    id: typeof id === 'string' ? id : '',
+    cwd: meta.cwd,
+    vscode: source === 'vscode' || meta.originator === 'codex_vscode',
+    cli: source === 'cli',
+    parent: typeof parent === 'string' ? parent : undefined,
+  }
+}
+const heads = new Heads(metadata)
+
+async function metadata(path: string) {
   const handle = await open(path, 'r')
   try {
     const buffer = Buffer.alloc(256 * 1024)
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
     const first = buffer.subarray(0, bytesRead).toString('utf8').split('\n')[0]
     const row = object(JSON.parse(first))
-    return row.type === 'session_meta' ? object(row.payload) : {}
+    return row.type === 'session_meta' ? discoveryFields(row.payload) : undefined
   } finally { await handle.close() }
 }
 
@@ -50,25 +82,22 @@ export async function discoverSessions(home: string, roots: string[], includeCli
       }
     }
   }
-  const candidates: { path: string; modified: number }[] = []
+  const candidates: { path: string; modified: number; inode: number; size: number }[] = []
   for (const directory of directories) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue
       const path = join(directory, entry.name)
-      try { candidates.push({ path, modified: (await stat(path)).mtimeMs }) }
+      try { const { mtimeMs, ino, size } = await stat(path); candidates.push({ path, modified: mtimeMs, inode: ino, size }) }
       catch (error) { if (object(error).code !== 'ENOENT') throw error }
     }
   }
   const sessions: Session[] = []
   for (const candidate of candidates.sort((a, b) => b.modified - a.modified).slice(0, 200)) {
     try {
-      const meta = await metadata(candidate.path)
-      const source = meta.source
-      const vscode = source === 'vscode' || meta.originator === 'codex_vscode'
-      const parent = object(object(object(source).subagent).thread_spawn).parent_thread_id
-      if (parentId ? parent !== parentId : !vscode && !(includeCli && source === 'cli')) continue
-      if (typeof meta.cwd !== 'string' || !matchesWorkspace(meta.cwd, roots)) continue
-      sessions.push({ ...candidate, id: String(meta.id ?? meta.session_id ?? ''), cwd: meta.cwd, ...(!parentId && !vscode && { cli: true as const }) })
+      const { path, modified } = candidate, meta = await heads.of(path, candidate)
+      if (!meta || !matchesWorkspace(meta.cwd, roots)) continue
+      if (parentId ? meta.parent !== parentId : !meta.vscode && !(includeCli && meta.cli)) continue
+      sessions.push({ path, modified, id: meta.id, cwd: meta.cwd, ...(!parentId && !meta.vscode && { cli: true as const }) })
     } catch (error) {
       if (object(error).code === 'ENOENT' || error instanceof SyntaxError) continue
       throw error
@@ -77,12 +106,17 @@ export async function discoverSessions(home: string, roots: string[], includeCli
   return sessions
 }
 
+/** Longer records are left out. */
+const LONGEST = 2 * 1024 * 1024
 /** Incremental, bounded JSONL reader. A split UTF-8 sequence stays buffered until its newline. */
 export class SessionTail {
   private position = 0
-  private pending = Buffer.alloc(0)
+  /** The beginning of a record whose end has not been written or read yet. */
+  private pending: Buffer[] = []
+  private waiting = 0
   private discarding = false
   private reducer: TranscriptReducer
+  private lastFile?: { dev: number; ino: number }
   private lastSize = -1
   private lastModified = -1
   malformed = 0
@@ -93,39 +127,58 @@ export class SessionTail {
     const handle = await open(this.path, 'r')
     try {
       const info = await handle.stat()
-      if (info.size < this.position || (info.size === this.lastSize && info.mtimeMs !== this.lastModified)) {
-        this.position = 0; this.pending = Buffer.alloc(0); this.discarding = false; this.reducer = this.create()
+      const replaced = this.lastFile && (info.dev !== this.lastFile.dev || info.ino !== this.lastFile.ino)
+      if (replaced || info.size < this.lastSize || (info.size === this.lastSize && info.mtimeMs !== this.lastModified)) {
+        this.position = 0; this.pending = []; this.waiting = 0; this.discarding = false; this.reducer = this.create()
+        this.malformed = 0; this.caughtUp = false
       }
+      this.lastFile = { dev: info.dev, ino: info.ino }
       this.lastSize = info.size; this.lastModified = info.mtimeMs
       // Replay at most 4 MB per tick so a large history never blocks the extension host.
       const end = Math.min(info.size, this.position + 4 * 1024 * 1024)
+      const buffer = Buffer.allocUnsafe(Math.min(1024 * 1024, Math.max(0, end - this.position)))
       while (this.position < end) {
-        const buffer = Buffer.alloc(Math.min(64 * 1024, end - this.position))
-        const { bytesRead } = await handle.read(buffer, 0, buffer.length, this.position)
+        const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, end - this.position), this.position)
         if (!bytesRead) break
         this.position += bytesRead
         this.consume(buffer.subarray(0, bytesRead))
       }
-      this.caughtUp = this.position >= info.size && this.pending.length === 0 && !this.discarding
+      this.caughtUp = this.position >= info.size && this.waiting === 0 && !this.discarding
       return this.reducer.current()
     } finally { await handle.close() }
   }
 
   private consume(chunk: Buffer): void {
-    let buffer = Buffer.concat([this.pending, chunk])
-    this.pending = Buffer.alloc(0)
-    let newline: number
-    while ((newline = buffer.indexOf(10)) >= 0) {
-      const line = buffer.subarray(0, newline)
-      buffer = buffer.subarray(newline + 1)
+    let from = 0, newline: number
+    while ((newline = chunk.indexOf(10, from)) >= 0) {
+      const end = chunk.subarray(from, newline), line = this.pending.length ? Buffer.concat([...this.pending, end]) : end
+      from = newline + 1
+      this.pending = []; this.waiting = 0
       if (this.discarding) { this.discarding = false; continue }
       if (!line.length) continue
+      if (line.length > LONGEST) { this.malformed++; continue }
       try { this.reducer.apply(JSON.parse(line.toString('utf8'))) } catch { this.malformed++ }
     }
+    if (this.discarding || from >= chunk.length) return
+    // A record with a picture spans many pieces. They are only joined once its end has come.
+    this.pending.push(Buffer.from(chunk.subarray(from))); this.waiting += chunk.length - from
     // Prompts may be huge. Skip oversized records, including their remainder, without retaining them.
-    if (buffer.length > 2 * 1024 * 1024) { this.discarding = true; this.malformed++ }
-    else if (!this.discarding) this.pending = Buffer.from(buffer)
+    if (this.waiting > LONGEST) { this.discarding = true; this.malformed++; this.pending = []; this.waiting = 0 }
   }
+}
+
+/** Keeps the readers of the last few logs. Several sessions often write in turn, and a reader that starts anew reads the whole
+    log again, which can be hundreds of megabytes. */
+export class TailShelf {
+  private tails = new Map<string, SessionTail>()
+  constructor(private most = 6) {}
+  open(path: string, create?: () => TranscriptReducer): SessionTail {
+    const tail = this.tails.get(path) ?? new SessionTail(path, create)
+    this.tails.delete(path); this.tails.set(path, tail)
+    for (const old of this.tails.keys()) if (this.tails.size > this.most) this.tails.delete(old)
+    return tail
+  }
+  clear(): void { this.tails.clear() }
 }
 
 /** Reads only the end of a Codex log to find the most recent account quota report. */

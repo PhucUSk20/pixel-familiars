@@ -32,12 +32,14 @@ test('adaptive drops under sustained GPU or CPU pressure and recovers slowly',()
   for(const [interval,cost] of [[100,1],[42,40]]){
     const b=new FrameBudget('adaptive')
     for(let i=1;i<55;i++)b.sample(i*interval,cost)
-    assert.equal(b.quality,'eco')
+    assert.equal(b.quality,'high')
+    assert.equal(b.profile.fps,8)
     b.reset()
     for(let i=1;i<44;i++)b.sample(i*125,2)
-    assert.equal(b.quality,'eco')
+    assert.equal(b.profile.fps,8)
     for(let i=44;i<54;i++)b.sample(i*125,2)
-    assert.equal(b.quality,'balanced')
+    assert.equal(b.profile.fps,15)
+    assert.equal(b.profile.pixels,900000)
   }
 })
 test('schema migration uses stable slots and never accepts unrelated settings',()=>{
@@ -171,7 +173,7 @@ test('Adaptive prioritizes pressure over play, coding and background work',()=>{
   assert.equal(a.target(2,true,true),60)
   a.building=true
   b.update(a.target(2,false,true),a.building)
-  assert.equal(b.quality,'eco')
+  assert.equal(b.quality,'high')
   assert.equal(b.profile.fps,60)
   a.system(3,42,80,true,2)
   assert.equal(a.target(4,true,true),8)

@@ -3,7 +3,7 @@ import { join, basename, resolve } from 'node:path'
 import { commandCheck, type CommandCheck } from './checks'
 import { toolMode, targetOf, type ToolMode } from '../../plugins/pixel-pet/hooks/status'
 import { SessionReducer, object, type AssistantInfo, type Snapshot } from './protocol'
-import { matchesWorkspace, type Session } from './sessions'
+import { Heads, matchesWorkspace, type Session } from './sessions'
 import { ContextMeter } from './context-detail'
 
 /**
@@ -56,6 +56,8 @@ async function head(path: string): Promise<{ id: string; cwd: string; entrypoint
   } finally { await handle.close() }
 }
 
+const heads = new Heads(head)
+
 /** Recent Claude Code sessions whose cwd is inside a workspace folder, newest first. */
 export async function discoverClaudeSessions(home: string, roots: string[], includeCli = false): Promise<Session[]> {
   const base = join(home, 'projects')
@@ -69,23 +71,23 @@ export async function discoverClaudeSessions(home: string, roots: string[], incl
   // The encoding is lossy (`a-b` and `a/b` collide), so the folder name only preselects; the cwd inside decides.
   const prefixes = roots.map(root => encodeProjectPath(root).toLowerCase())
   const matching = folders.filter(name => prefixes.some(prefix => name.toLowerCase() === prefix || name.toLowerCase().startsWith(prefix + '-')))
-  const candidates: { path: string; modified: number }[] = []
+  const candidates: { path: string; modified: number; inode: number; size: number }[] = []
   for (const folder of matching) {
     const directory = join(base, folder)
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue
       const path = join(directory, entry.name)
-      try { candidates.push({ path, modified: (await stat(path)).mtimeMs }) }
+      try { const { mtimeMs, ino, size } = await stat(path); candidates.push({ path, modified: mtimeMs, inode: ino, size }) }
       catch (error) { if (object(error).code !== 'ENOENT') throw error }
     }
   }
   const sessions: Session[] = []
   for (const candidate of candidates.sort((a, b) => b.modified - a.modified).slice(0, MAX_CANDIDATES)) {
     try {
-      const meta = await head(candidate.path)
+      const { path, modified } = candidate, meta = await heads.of(path, candidate)
       if (!meta || !matchesWorkspace(meta.cwd, roots)) continue
       if (!includeCli && meta.entrypoint && !ideEntrypoint(meta.entrypoint)) continue
-      sessions.push({ ...candidate, id: meta.id, cwd: meta.cwd, kind: 'claude', ...(meta.entrypoint && !ideEntrypoint(meta.entrypoint) && { cli: true as const }) })
+      sessions.push({ path, modified, id: meta.id, cwd: meta.cwd, kind: 'claude', ...(meta.entrypoint && !ideEntrypoint(meta.entrypoint) && { cli: true as const }) })
     } catch (error) {
       if (object(error).code === 'ENOENT') continue
       throw error

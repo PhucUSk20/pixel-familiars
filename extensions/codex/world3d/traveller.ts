@@ -2,6 +2,7 @@ import type {Vec3} from './gl'
 import {hex} from './geometry'
 import {bodyOf,lathe,type Body} from './bodies'
 import type {Hero} from './hero'
+import {POSE,type Pose} from './herd'
 
 const {sin,cos,min,max,abs,PI}=Math
 /** `at` is the joint that a part hangs from. A part with `fold` hangs from the limb above it, at its knee or elbow. */
@@ -72,7 +73,7 @@ export const travellerParts=()=>parts??=[
   })},
 ]
 /** Bends a part of the traveller for this moment. The points come in around their joint. */
-export function bend(hero:Hero,part:Part,time:number):(p:Vec3)=>void{
+export function bend(hero:Hero,part:Part,time:number):Pose{
   const {pace,step,shade,swims,ground,sits,kneels}=hero,{side,limb,fold}=part,run=min(1,pace*2.2)*(1-sits)*(1-kneels),swing=sin(step)*side*(.25+.6*pace)*run,[jx,jy,jz]=part.at,lean=(swims?.5:.05+.2*pace*(1-.3*sits)),mix=(a:number,b:number)=>a+(b-a)*sits
   const wide=limb==='umbrella'?.12+.88*max(0,shade):1,tall=limb==='umbrella'?min(1,max(0,shade)*1.6):1,leg=limb==='thigh'||limb==='shin'
   let turn=0,out=0,splay=0,crook=0
@@ -90,14 +91,7 @@ export function bend(hero:Hero,part:Part,time:number):(p:Vec3)=>void{
   else if(limb==='scarf'){turn=.22+1.05*min(1,pace*1.1+shade*.5)+(.05+.1*pace)*sin(time*(3+5*pace));crook=(.08+.28*pace)*sin(time*(3+5*pace)-1.3)-.1;splay=.14*sin(time*1.9)}
   // On both knees: the shins lie on the ground behind.
   if(leg&&kneels){turn+=(.06-turn)*kneels;crook+=(1.5-crook)*kneels}
-  const c=cos(turn),s=sin(turn),co=cos(out),so=sin(out),cw=cos(splay),sw=sin(splay),ck=cos(crook),sk=sin(crook),cl=cos(lean),sl=sin(lean),lift=(abs(cos(step))*.035*run+.008*sin(time*1.7)*(1-run))
-  return p=>{
-    let x=p[0]*wide,y=p[1]*tall,z=p[2]*wide
-    if(fold){[y,z]=[y*ck-z*sk,z*ck+y*sk];x+=fold[0];y+=fold[1];z+=fold[2]}
-    ;[y,z]=[y*c-z*s,z*c+y*s];[x,y]=[x*co-y*so,y*co+x*so];if(splay)[x,z]=[x*cw+z*sw,z*cw-x*sw]
-    x+=jx;y+=jy;z+=jz
-    // The whole body leans from the hips, except for the legs.
-    if(!leg||swims){const h=y-.5;y=.5+h*cl-z*sl;z=z*cl+h*sl}
-    p[0]=x;p[1]=y+lift-.205*kneels;p[2]=z
-  }
+  // The whole body leans from the hips, except for the legs.
+  const lift=(abs(cos(step))*.035*run+.008*sin(time*1.7)*(1-run))
+  return [POSE.limb,wide,tall,crook,lift-.205*kneels,fold?.[0]??0,fold?.[1]??0,fold?.[2]??0,fold?1:0,jx,jy,jz,!leg||swims?1:0,turn,out,splay,lean]
 }

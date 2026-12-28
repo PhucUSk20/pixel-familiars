@@ -1,3 +1,4 @@
+import {airAt} from './landscape'
 import type {Slot} from '../spark-glb'
 import type {Vec3} from './gl'
 import type {Sky} from './place'
@@ -44,6 +45,9 @@ export class Skies {
   readonly now:Climate={...CALM}
   /** 0..1, how much of the rain falls as snow in winter. */
   frozen=0
+  wind=airAt(0,undefined,0,false)
+  readonly drift={x:0,z:0}
+  private gathering=0
   get falling(){return this.now.rain*(1-.9*this.frozen)}
   /** Set while the last check of the project failed. */
   overcast=false
@@ -85,12 +89,17 @@ export class Skies {
     }
     // Showers swell and thin out, so no weather stays the same for long.
     const swell=.78+.22*sin(time*.075),ease=1-exp(-dt*(world.terastal.clearing?.9:.26))
+    this.gathering=lead?.of.rain?min(5,this.gathering+dt):0
     for(const kind of KINDS){
       let want=(lead?.of[kind]??0)*(kind==='rainbow'?1:swell)
+      if(kind==='rain')want*=min(1,max(0,(this.gathering-2.5)/2.5))
       if(overcast)want=kind==='gloom'?max(want,.85):kind==='sun'||kind==='rainbow'?0:want
       this.now[kind]+=(want-this.now[kind])*ease
       if(this.now[kind]<.002&&!want)this.now[kind]=0
     }
+    this.wind=airAt(time,world.place.region.cycle,this.now.gloom,this.still)
+    this.drift.x+=dt*this.wind.x
+    this.drift.z+=dt*this.wind.z
     const tint=lead?.of.tint??[1,1,1]
     this.tint=this.tint.map((v,i)=>v+(tint[i]-v)*ease) as Vec3
     // A signature move of the story, on its way.

@@ -4,6 +4,8 @@ import {Builder,seeded,type Color} from './geometry'
 const {sin,cos,PI,abs}=Math
 /** A small body, built once. It looks towards +Z and is about one unit long. */
 export type Body={position:Float32Array;normal:Int8Array;color:Uint8Array;count:number}
+/** How much lower the head of a spirit is when it sits. */
+export const SEAT=.24
 export const bodyOf=(draw:(b:Builder)=>void,shift:Vec3=[0,0,0],grain=.03):Body=>{
   const b=new Builder(seeded(5),grain);b.shift=shift;draw(b)
   const {count,attributes:[p,n,c]}=b.attributes()

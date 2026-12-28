@@ -9,7 +9,7 @@ export type Journal={
 export const blank=():Journal=>({views:{},relics:[],memories:[],tools:false,lens:false,spin:false,card:true})
 const key=(name:string)=>'spark-3d-'+name
 const id=(s:unknown)=>typeof s==='string'&&/^[a-z0-9-]{1,48}$/.test(s)
-const map=(s:string)=>['valley','grand','kanto','johto','hoenn','sinnoh','unova','kalos','alola','galar','paldea'].includes(s)
+const map=(s:string)=>['valley','grand','sunwake','moonwell','kanto','johto','hoenn','sinnoh','unova','kalos','alola','galar','paldea'].includes(s)
 export function journal(value:unknown):Journal{
   const v=value as Journal
   if(!v||!Array.isArray(v.relics)||v.relics.length>128||!v.relics.every(id)||new Set(v.relics).size!==v.relics.length||

@@ -16,6 +16,6 @@ export const SOUL_STYLES:readonly SoulStyle[]=['mixed',...LOOKS]
 export const SOUL_NAMES:Record<SoulStyle,string>={mixed:'Mixed',flame:'Flame wisps',grove:'Grove children',fox:'Moonlit foxes',moon:'Star rabbits',bell:'Sky bells',pilgrim:'Ghost pilgrims'}
 
 /** Rare evenings of the island. */
-export const FEASTS=['newyear','tet','moon','meteors','aurora'] as const
+export const FEASTS=['newyear','tet','moon','eclipse','bloodmoon','clouds','meteors','aurora'] as const
 export type Feast=typeof FEASTS[number]
-export const FEAST_NAMES:Record<Feast,string>={newyear:"New Year's Eve",tet:'Lunar New Year',moon:'Mid-Autumn night',meteors:'Meteor shower',aurora:'Winter aurora'}
+export const FEAST_NAMES:Record<Feast,string>={newyear:"New Year's Eve",tet:'Lunar New Year',moon:'Mid-Autumn night',eclipse:'Solar eclipse',bloodmoon:'Blood moon',clouds:'Sea of clouds',meteors:'Meteor shower',aurora:'Winter aurora'}

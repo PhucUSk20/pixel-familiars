@@ -49,7 +49,12 @@ export class Gathering {
   /** Whether it is here for good, or only passing through. */
   private settled=(c:{id:string})=>this.world.stays(c.id)||this.answered.has(c.id)
   /** How many visitors may be here besides them. */
-  private get room(){const {creatures}=this.world;return Math.max(Math.min(2,this.crowd),this.crowd-creatures.filter(this.settled).length)}
+  private get room(){
+    const {creatures,sanctuary}=this.world
+    // Keep a third spot open while the bell is waiting for its first seal.
+    const limit=sanctuary&&!sanctuary.fading&&!sanctuary.seals?Math.max(3,this.crowd):this.crowd
+    return Math.max(Math.min(2,limit),limit-creatures.filter(this.settled).length)
+  }
   private pick(){
     const here=(m:Member)=>this.world.knows(m.id),absent=this.cast.filter(m=>!here(m))
     if(!absent.length)return

@@ -10,7 +10,7 @@ const profiles={
   high:{fps:30,shadow:2048,pixels:900000},
   cinematic:{fps:60,shadow:2048,pixels:2000000},
 }
-const steps=['eco','balanced','high','cinematic'] as const
+const rates=[8,15,30,60] as const
 
 export class Activity {
   editingUntil=0
@@ -38,11 +38,9 @@ export class FrameBudget {
   get density(){return Math.min(this.quality==='eco'?.25:this.quality==='balanced'?.65:1,[.25,.55,1][this.detail])}
   private level=3
   private target=30
-  private building=false
-  update(target:number,building:boolean){
-    if(this.mode!=='adaptive'||this.target===target&&this.building===building)return
+  update(target:number,_building:boolean){
+    if(this.mode!=='adaptive'||this.target===target)return
     this.target=target
-    this.building=building
     this.reset()
   }
   private since=0
@@ -53,11 +51,11 @@ export class FrameBudget {
   constructor(public mode:Graphics='high'){}
   get quality(){
     if(this.mode!=='adaptive')return this.mode
-    return steps[Math.min(this.level,this.building||this.target<=15?0:this.target===30?2:3)]
+    return 'high' as const
   }
   get profile(){
     const base=profiles[this.quality]
-    return this.mode==='adaptive'?{...base,fps:Math.min(this.target,[8,15,30,60][this.level])}:base
+    return this.mode==='adaptive'?{...base,fps:Math.min(this.target,rates[this.level])}:base
   }
   reset(){
     this.due=this.since=this.count=this.cost=this.spare=0
@@ -79,10 +77,11 @@ export class FrameBudget {
     const ratio=this.count*1000/(elapsed*this.profile.fps)
     if(ratio<.84||load>.85){
       this.detail=Math.max(0,this.detail-1)
-      this.level=0
+      // Reduce cadence first, keeping the pixel grid and shadow textures stable.
+      this.level=load>1||ratio<.5?0:Math.max(0,Math.min(this.level,rates.findIndex(rate=>rate>=this.target))-1)
       this.spare=0
     }else if(ratio>.94&&load<.38){
-      if(++this.spare>=3){this.detail=Math.min(2,this.detail+1);this.level=Math.min(steps.length-1,this.level+1);this.spare=0}
+      if(++this.spare>=3){this.detail=Math.min(2,this.detail+1);this.level=Math.min(rates.length-1,this.level+1);this.spare=0}
     }else this.spare=0
     this.since=now
     this.cost=this.count=0

@@ -1,13 +1,14 @@
-import {Mesh,Shader,type GL,type Vec3} from './gl'
+import {Shader,type GL,type Vec3} from './gl'
 import {hex} from './geometry'
 import {METRE,type Place} from './place'
 import type {World} from './world'
-import {SEAT,embered,grown,lit} from './wilds'
+import {embered,grown,lit} from './wilds'
 import {RIPE} from './trades'
 import {BELL_LONG} from './altar'
 import {debris} from './debris'
-import {bodyOf,lathe,type Body} from './bodies'
+import {SEAT,bodyOf,lathe,type Body} from './bodies'
 import {bend,travellerParts} from './traveller'
+import {Herd,PLAIN,POSE,Shapes,type Pose} from './herd'
 import {EYES,HOVERS,type Look,faceOf,ghostFragment,ghostVertex,soulOf} from './souls'
 
 const {sin,cos,PI,min,max,abs,hypot,exp,atan2,floor,sqrt}=Math
@@ -338,28 +339,20 @@ export function perchesOf(position:Float32Array,normal:Int8Array,place:Place,ran
   return list
 }
 
-/** Enough for twice the usual number of spirits, seen close, together with all animals. */
 /** The body of the traveller is built a little over one unit tall. */
 const HERO=1.6*METRE/1.37
-const ROOM=110000,SPIRITS=150000
-/** Corners that are gathered anew for every frame. */
-class Heap {
-  readonly position:Float32Array
-  readonly normal:Int8Array
-  readonly color:Uint8Array
-  count=0
-  constructor(readonly room:number){this.position=new Float32Array(room*3);this.normal=new Int8Array(room*4);this.color=new Uint8Array(room*4)}
-}
-/** Puts all animals into one mesh, so the light, the shadows and the outlines of the map apply to them. The spirits have a second one, which light shines through. */
+/** A spirit that stands still, and one that sits: the lower part of the robe spreads on the ground, and the rest comes down. */
+const STILL:Pose=[POSE.spirit,0,0,0,0,0,1,1,0],SEATED:Pose=[POSE.spirit,0,0,0,1,0,1,1,0]
+/** Keeps what goes into a sine small, because the GPU counts with fewer digits. */
+const wave=(v:number)=>v%(PI*2)
+/** Puts all animals into one herd, so the light, the shadows and the outlines of the map apply to them. The spirits have a second one, which light shines through. */
 export class FaunaPainter {
-  private solid=new Heap(ROOM)
-  private ghosts=new Heap(SPIRITS)
-  private into=this.solid
-  private point:Vec3=[0,0,0]
+  private shapes:Shapes
+  private solid:Herd
+  private ghosts:Herd
+  private into:Herd
   /** The camera is inside the head of the traveller, so its body is left out. */
   hollow=false
-  private mesh:Mesh
-  private pale:Mesh
   private ghost:Shader
   private koi=KOI.map((c,i)=>koi(c,i===1?'#f8d680':'#f7ead8'))
   private frogs=FROGS.map(([a,b])=>frog(a,b))
@@ -370,42 +363,29 @@ export class FaunaPainter {
   private lamps=LAMPS.map(([paper,warm,petal])=>[skyLamp(paper,warm),pondLamp(paper,petal)])
   private birds=BIRDS.map(([a,b,c])=>({body:bird(a,b,c),wing:wing(a)}))
   constructor(private gl:GL){
-    const mesh=({position,normal,color,room}:Heap)=>new Mesh(gl,0,[{data:position,size:3},{data:normal,size:4},{data:color,size:4},{data:new Uint8Array(room),size:1}])
-    this.mesh=mesh(this.solid);this.pale=mesh(this.ghosts);this.ghost=new Shader(gl,ghostVertex,ghostFragment,['position','normal','color'])
+    this.shapes=new Shapes(gl);this.solid=this.into=new Herd(gl,this.shapes);this.ghosts=new Herd(gl,this.shapes)
+    this.ghost=new Shader(gl,ghostVertex,ghostFragment,['position','normal','color'])
   }
+  /** How many small bodies there are, and how many corners their shapes have together. */
+  get size(){return {solid:this.solid.count,ghosts:this.ghosts.count,shapes:this.shapes.length,corners:this.shapes.corners}}
 
-  /** `shape` moves a point of the body before it is turned and placed. */
-  private stamp(body:Body,at:Vec3,yaw:number,size:number,shape?:(p:Vec3)=>void,wash=0,water:ArrayLike<number>=[0,0,0],shine=0){
-    const {into}=this
-    if(into.count+body.count>into.room||size<.01)return
-    // This runs for every corner of every small body in every frame, so it keeps to plain numbers.
-    const s=sin(yaw)*size,c=cos(yaw)*size,su=s/size,cu=c/size,[ax,ay,az]=at,n=body.count,from=into.count
-    const {position,normal,color}=into,{position:bp,normal:bn,color:bc}=body,p=this.point
-    if(shape)for(let i=0,j=0,o=from*3;i<n;i++,j+=3,o+=3){
-      p[0]=bp[j];p[1]=bp[j+1];p[2]=bp[j+2];shape(p)
-      const x=p[0],z=p[2];position[o]=ax+x*c+z*s;position[o+1]=ay+p[1]*size;position[o+2]=az+z*c-x*s
-    }else for(let i=0,j=0,o=from*3;i<n;i++,j+=3,o+=3){const x=bp[j],z=bp[j+2];position[o]=ax+x*c+z*s;position[o+1]=ay+bp[j+1]*size;position[o+2]=az+z*c-x*s}
-    for(let k=0,o=from*4,end=n*4;k<end;k+=4,o+=4){const x=bn[k],z=bn[k+2];normal[o]=x*cu+z*su;normal[o+1]=bn[k+1];normal[o+2]=z*cu-x*su}
-    color.set(bc,from*4)
-    if(wash||shine)for(let k=from*4,end=k+n*4;k<end;k+=4){for(let q=0;q<3;q++)color[k+q]=color[k+q]*(1-wash)+water[q]*255*wash;color[k+3]=max(color[k+3],shine*255)}
-    into.count+=n
-  }
-  /** A spirit: its body and, from near, a face that blinks. `pose` bends both alike. */
-  private soul(world:World,look:Look,s:{kind:number;robe:number;offset:number},at:Vec3,yaw:number,size:number,detail:number,pose?:(p:Vec3)=>void){
+  private stamp(...body:Parameters<Herd['add']>){this.into.add(...body)}
+  /** A spirit: its body and, from near, a face that blinks. The pose bends both alike. */
+  private soul(world:World,look:Look,s:{kind:number;robe:number;offset:number},at:Vec3,yaw:number,size:number,detail:number,pose:Pose=PLAIN){
     const body=soulOf(look,s.robe,s.kind),{time}=world
     this.into=this.ghosts
     this.stamp(detail>1?body.far:detail?body.mid:body.near,at,yaw,size,pose)
     if(detail<2||size>.9){
       // The eyes close for a moment every few seconds, and stay narrow while it bows or listens.
-      const beat=(time*.21+s.offset*.37)%1,open=max(.12,1-1.1*max(0,1-abs(beat-.5)/.018)),y=EYES[look]
-      this.stamp(faceOf(look)[detail?1:0],at,yaw,size,p=>{p[1]=y+(p[1]-y)*open;pose?.(p)})
+      const beat=(time*.21+s.offset*.37)%1,open=max(.12,1-1.1*max(0,1-abs(beat-.5)/.018)),[kind=0,...bend]=pose[0]?pose:STILL
+      this.stamp(faceOf(look)[detail?1:0],at,yaw,size,[kind,...bend.slice(0,6),open,EYES[look]])
     }
     this.into=this.solid
   }
-  /** Fill the mesh for this frame. */
+  /** Say for this frame who stands where. */
   gather(world:World){
     const {fauna,place,time,effects,skies,wilds}=world
-    this.solid.count=this.ghosts.count=0;this.into=this.solid
+    this.solid.clear();this.ghosts.clear();this.into=this.solid
     const {x,z,half,reach}=effects.view,seen=(u:number,w:number)=>hypot(u-x,w-z)<reach*1.5+4,grow=max(1,min(1.7,half/12)),{shallow}=place.region.sea
     const size=grown(world),whole=half>14*wilds.scale?2:half>9?1:0
     let detail=whole
@@ -418,38 +398,32 @@ export class FaunaPainter {
     }
     /** Only who is in the picture, or close to its edge. */
     const shown=(s:{x:number;y:number;z:number})=>{if(!seen(s.x,s.z))return false;if(world.gaze)return world.gaze.sees([s.x,s.y+.5,s.z]);const p=world.frame?.at([s.x,s.y+.5,s.z]);return !p||abs(p[0])<1.12&&abs(p[1])<1.15}
-    /** Legs folded: the lower part of the robe spreads on the ground, and the rest comes down. */
-    const seat=(p:Vec3,sit:number)=>{if(p[1]<.36){const low=1-p[1]/.36;p[2]+=sit*.1*low;p[0]*=1+.25*sit*low;p[1]*=1-SEAT/.36*sit}else p[1]-=SEAT*sit}
     for(const g of world.guides.visitors)if(shown(g)){
       from(g.x,g.y,g.z)
       const rest=g.state==='idle',moving=g.state==='working'&&!skies.still
       const y=g.y+(moving?.06+.05*sin(time*3+g.phase):.02)*g.size
       this.soul(world,'pilgrim',{kind:rest||g.state==='completed'?0:1,robe:g.kind==='claude'?4:1,offset:g.phase},
-        [g.x,y,g.z],g.yaw,g.size,detail,rest?p=>seat(p,1):undefined)
+        [g.x,y,g.z],g.yaw,g.size,detail,rest?SEATED:PLAIN)
     }
     for(const t of wilds.troops)if(t.act==='picnic'&&t.post&&t.shown>.1&&seen(t.post.x,t.post.z))this.stamp(picnic,[t.post.x,t.post.y,t.post.z],t.phase*6,size*1.25*t.shown)
     for(const t of wilds.troops)if((t.act==='hanami'||t.act==='moon')&&t.post&&t.shown>.1&&seen(t.x,t.z)){
       // Beside the tree the cloth lies in their middle.
       const by=t.act==='hanami'&&hypot(t.x-t.post.x,t.z-t.post.z)>t.post.r+.45?[t.x,place.surface(t.x,t.z),t.z] as Vec3:t.act==='moon'?[t.post.x,t.post.y,t.post.z] as Vec3:undefined
-      if(by){if(t.act==='hanami')this.stamp(picnic,by,t.phase*6,size*.95*t.shown);else{this.stamp(moonStand,by,t.phase*6,size*1.1*t.shown);this.stamp(pampas,by,t.phase*6,size*1.1*t.shown,p=>{p[0]+=.05*p[1]*sin(time*1.1+t.phase*9)})}}
+      if(by){if(t.act==='hanami')this.stamp(picnic,by,t.phase*6,size*.95*t.shown);else{this.stamp(moonStand,by,t.phase*6,size*1.1*t.shown);this.stamp(pampas,by,t.phase*6,size*1.1*t.shown,[POSE.shear,.05*sin(time*1.1+t.phase*9),0])}}
     }
     for(const t of wilds.troops)if(t.shown>.02)for(const s of t.spirits)if(shown(s)){
       from(s.x,s.y,s.z)
-      const run=min(1,s.pace/1.1)*(1-s.glide),stride=sin(s.step),lift=abs(cos(s.step))*.025*run+sin((1-s.hop)*PI)*.16*(s.hop>0?1:0),lean=.1*run+.16*s.glide,bow=s.bow*.75,cb=cos(bow),sb=sin(bow),breath=.008*sin(time*1.6+s.offset),k=s.size*size*(.35+.65*t.shown)
+      const run=min(1,s.pace/1.1)*(1-s.glide),stride=sin(s.step),lift=abs(cos(s.step))*.025*run+sin((1-s.hop)*PI)*.16*(s.hop>0?1:0),lean=.1*run+.16*s.glide,bow=s.bow*.75,breath=.008*sin(time*1.6+s.offset),k=s.size*size*(.35+.65*t.shown)
       const look=wilds.lookOf(t),hover=HOVERS.has(look)?(.1+.045*sin(time*1.4+s.offset))*(1-s.sit*.7):0
-      this.soul(world,look,s,[s.x,s.y+(lift+hover)*k,s.z],s.yaw,k,detail,detail>1&&abs(s.bow)<.12&&s.sit<.1?undefined:p=>{
+      this.soul(world,look,s,[s.x,s.y+(lift+hover)*k,s.z],s.yaw,k,detail,detail>1&&abs(s.bow)<.12&&s.sit<.1?PLAIN:
         // The hem swings like legs in a robe, the body leans into the walk, and it bows from the waist.
-        if(p[1]<.36)p[2]+=stride*(p[0]>0?.075:-.075)*(1-p[1]/.36)*run
-        else if(abs(bow)>.01){const y=p[1]-.36,z=p[2];p[1]=.36+y*cb-z*sb;p[2]=z*cb+y*sb}
-        p[2]+=p[1]*p[1]*lean;p[0]+=stride*.02*p[1]*run+s.glide*p[1]*.1*sin(time*1.9+s.offset);p[1]*=1+breath
-        if(s.sit>.01)seat(p,s.sit)
-      })
+        [POSE.spirit,stride*run,bow,lean,s.sit,s.glide*.1*sin(time*1.9+s.offset),1+breath,1,0])
       // On a picture of the whole map a rod or a broom is thinner than a point.
       if(s.tool&&half<34&&t.shown>.3&&!t.hush){
         const {x,z,y,yaw}=s,drop=s.tool===1?(place.surface(x+sin(yaw)*1.05*k,z+cos(yaw)*1.05*k)-y)/k:0,sweep=(s.tool===2||s.tool===8)&&run<.3?sin(time*2.6+s.offset)*.7:0
         // The rod is on the shoulder until its owner sits at the water.
-        if(s.tool!==1||s.sit>.5)this.stamp(this.tools[s.tool-1],[x,y+lift*k,z],yaw+sweep,k,s.tool===1?p=>{if(p[1]<.03)p[1]+=drop+.05+s.bite*.6*sin(s.bite*PI);else{p[1]+=s.bite*p[2]*.45-SEAT*s.sit}}:s.tool===3?p=>{p[0]+=.2;p[2]+=.12+.2*s.bow;p[1]-=.12*s.bow}:undefined)
-        if(s.tool===1&&s.bite>.25){const t=(1-s.bite)/.75,u=1.05*k;this.stamp(this.koi[s.robe%KOI.length],[x+sin(yaw)*u,y+drop*k+sin(t*PI)*.75*k,z+cos(yaw)*u],yaw+PI/2,.42*k,p=>{const c=cos(1.1-2.2*t),q=sin(1.1-2.2*t),v=p[1];p[1]=v*c+p[2]*q;p[2]=p[2]*c-v*q})}
+        if(s.tool!==1||s.sit>.5)this.stamp(this.tools[s.tool-1],[x,y+lift*k,z],yaw+sweep,k,s.tool===1?[POSE.rod,drop+.05+s.bite*.6*sin(s.bite*PI),s.bite*.45,SEAT*s.sit]:s.tool===3?[POSE.shift,.2,-.12*s.bow,.12+.2*s.bow]:PLAIN)
+        if(s.tool===1&&s.bite>.25){const t=(1-s.bite)/.75,u=1.05*k;this.stamp(this.koi[s.robe%KOI.length],[x+sin(yaw)*u,y+drop*k+sin(t*PI)*.75*k,z+cos(yaw)*u],yaw+PI/2,.42*k,[POSE.pitch,cos(1.1-2.2*t),sin(1.1-2.2*t)])}
       }
       if(s.lamp!==undefined&&s.lamp>0){
         // First it is held low while the paper fills, then high over the hat.
@@ -461,7 +435,7 @@ export class FaunaPainter {
     const {trades}=wilds
     for(const c of trades.crops)if(seen(c.x,c.z)){
       const grown=min(1,c.age/RIPE),ripe=c.age>RIPE,k=size*(.4+.6*ramp(grown,0,.8))*(1-ramp(c.age,RIPE*3,RIPE*3.2)),w=.05*sin(time*1.3+c.turn)
-      this.stamp(this.rice[ripe?1:0],[c.x,c.y,c.z],c.turn,k*1.15,p=>{p[0]+=w*p[1]})
+      this.stamp(this.rice[ripe?1:0],[c.x,c.y,c.z],c.turn,k*1.15,[POSE.shear,w,0])
     }
     for(const p of trades.piles)if(seen(p.x,p.z)){
       const fade=ramp(p.left,0,8)
@@ -470,72 +444,70 @@ export class FaunaPainter {
     }
     for(const f of trades.fires)if(seen(f.x,f.z)&&f.wood>.02)this.stamp(logs,[f.x,f.y,f.z],f.turn,size*(.55+.45*f.wood)*(f.kept?1.45:1)*min(1,f.left))
     for(const c of trades.cairns)if(seen(c.x,c.z))for(let i=0;i<c.n;i++){const k=1-.1*i;this.stamp(rock,[c.x+.03*sin(i*2.3+c.turn)*size,c.y+(.13*i-.006*i*i)*size,c.z+.03*cos(i*1.9)*size],c.turn+i*1.4,size*k*min(1,c.left))}
-    for(const t of wilds.troops)if(t.act==='kite'&&t.game==='work'){const s=t.spirits[0];if(s.task>.4&&s.shy<=0&&seen(s.x,s.z)){const at=trades.kite(s,time,s.size*size);this.stamp(this.kites[s.robe%3],at,atan2(at[0]-s.x,at[2]-s.z),size*1.15*t.shown,p=>{if(p[1]<-.5)p[0]+=.1*sin(time*5+p[1]*7)})}}
+    for(const t of wilds.troops)if(t.act==='kite'&&t.game==='work'){const s=t.spirits[0];if(s.task>.4&&s.shy<=0&&seen(s.x,s.z)){const at=trades.kite(s,time,s.size*size);this.stamp(this.kites[s.robe%3],at,atan2(at[0]-s.x,at[2]-s.z),size*1.15*t.shown,[POSE.kite,wave(time*5)])}}
     for(const f of wilds.ferries?.list??[])if(hypot(f.at[0]-x,f.at[2]-z)<reach*1.5+14){const tip=f.flying?.02*sin(time*.9):.008*sin(time*.7);const k=size*1.18,sn=sin(f.yaw),cs=cos(f.yaw),pitch=(f.flying?.05:.02)*sin(time*.8)
-      this.stamp(skyboat,f.at,f.yaw,k,p=>{if(p[2]<-1.04){const far=-1.04-p[2];p[0]+=.13*far*sin(time*2.3-far*4.2+p[1]*2);p[1]+=.09*far*sin(time*1.7-far*3)}else{p[1]+=p[2]*pitch;p[0]+=p[1]*tip}})
+      this.stamp(skyboat,f.at,f.yaw,k,[POSE.boat,wave(time*2.3),wave(time*1.7),pitch,tip])
       this.soul(world,wilds.lookOf({look:f.look}),{kind:0,robe:4,offset:f.look*1.7},[f.at[0]-sn*.62*k,f.at[1]+.1*k,f.at[2]-cs*.62*k],f.yaw+.35*sin(time*.3),size*.62,(from(...f.at),detail))
       this.into=this.ghosts
-      this.stamp(cloud,f.at,f.yaw,k,p=>{const q=1+.07*sin(time*.9+p[0]*5+p[2]*3);p[0]*=q;p[1]*=q;p[2]*=q})
+      this.stamp(cloud,f.at,f.yaw,k,[POSE.cloud,wave(time*.9)])
       // On the way they swim before the prow; at the landing they circle around the boat.
       for(const side of [-1,1]){
         const a=time*.55+(side>0?PI:0),go=f.flying?ramp(min(f.t,f.flight-f.t),0,3):0,u=(1-go)*cos(a)*1.45+go*(.62*side+.3*sin(time*.7+side)),w=(1-go)*sin(a)*1.75+go*(2.25+.3*sin(time*.5+side*2)),turned=(1-go)*(-a)+go*.3*cos(time*.7+side),back=time*4.4+side
-        this.stamp(guide[side>0?1:0],[f.at[0]+(u*cs+w*sn)*k,f.at[1]+(.42+.16*sin(time*.8+side*2))*k,f.at[2]+(w*cs-u*sn)*k],f.yaw+turned,k*.78,p=>{const tail=max(0,.5-p[2]);p[0]+=sin(back-tail*4)*.085*tail*1.6})
+        this.stamp(guide[side>0?1:0],[f.at[0]+(u*cs+w*sn)*k,f.at[1]+(.42+.16*sin(time*.8+side*2))*k,f.at[2]+(w*cs-u*sn)*k],f.yaw+turned,k*.78,[POSE.fish,wave(back),4,.136,1,0])
       }
       this.into=this.solid}
     for(const l of wilds.lanterns)if(hypot(l.x-x,l.z-z)<reach*1.5+16){
       const tip=.1*sin(time*.9+l.seed),k=l.size*size*(.3+.7*lit(l))
-      this.stamp(this.lamps[l.tone][l.water?1:0],[l.x,l.y,l.z],l.yaw,k,p=>{p[0]+=p[1]*tip*(l.water?.5:1)})
+      this.stamp(this.lamps[l.tone][l.water?1:0],[l.x,l.y,l.z],l.yaw,k,[POSE.shear,tip*(l.water?.5:1),0])
     }
     detail=whole;const {temple}=place
     if(temple){
-      const {lean,shine}=world.bell,c=cos(lean),s=sin(lean)
-      this.stamp(BELL,temple.bell,temple.yaw,BELL_LONG*temple.size,p=>{const u=p[0],v=p[1];p[0]=u*c-v*s;p[1]=v*c+u*s},.35*shine,[1,.86,.5],.42*shine)
+      const {lean,shine}=world.bell
+      this.stamp(BELL,temple.bell,temple.yaw,BELL_LONG*temple.size,[POSE.roll,cos(lean),sin(lean)],.35*shine,[1,.86,.5],.42*shine)
     }
-    world.relics.each(world,(body,at,yaw,k,shine,tone)=>{if(seen(at[0],at[2]))this.stamp(body,at,yaw,k,undefined,0,tone,shine)})
-    if(temple&&seen(temple.x,temple.z))debris(world,(body,at,yaw,k,lean,shine)=>this.stamp(body,at,yaw,k,lean,0,[1,.86,.5],shine))
+    /** In the picture or a little beside it, so a shadow from there still falls into it. */
+    const near=(at:Vec3)=>{if(!seen(at[0],at[2]))return false;const p=world.gaze?undefined:world.frame?.at(at);return !p||abs(p[0])<1.35&&abs(p[1])<1.35}
+    world.relics.each(world,(body,at,yaw,k,shine,tone)=>{if(near(at))this.stamp(body,at,yaw,k,PLAIN,0,tone,shine)})
+    if(temple&&seen(temple.x,temple.z))debris(world,(body,at,yaw,k,lean,shine)=>{if(near(at))this.stamp(body,at,yaw,k,lean,0,[1,.86,.5],shine)})
     for(const b of world.haunts.boats)if(seen(b.x,b.z)){
       const k=1.15*size*(.3+.7*b.shown),y=place.surface(b.x,b.z)+.05+.025*sin(time*1.3+b.x),stroke=sin(time*2.1),rock=.03*sin(time*1.1+b.z)
-      const tilt=(p:Vec3)=>{p[1]+=p[0]*rock}
-      this.stamp(hull,[b.x,y,b.z],b.yaw,k,tilt);from(b.x,y,b.z)
-      this.soul(world,wilds.lookOf({look:b.look}),{kind:0,robe:b.look,offset:b.look*2},[b.x-sin(b.yaw)*.2*k,y+.02*k,b.z-cos(b.yaw)*.2*k],b.yaw,k*.92,detail,p=>{seat(p,1);p[2]+=p[1]*.08*stroke;tilt(p)})
-      this.stamp(paddle,[b.x-sin(b.yaw)*.1*k,y+.05*k,b.z-cos(b.yaw)*.1*k],b.yaw+.35*stroke,k,p=>{p[1]+=.05*cos(time*2.1)*p[0]})
+      this.stamp(hull,[b.x,y,b.z],b.yaw,k,[POSE.shear,0,rock]);from(b.x,y,b.z)
+      this.soul(world,wilds.lookOf({look:b.look}),{kind:0,robe:b.look,offset:b.look*2},[b.x-sin(b.yaw)*.2*k,y+.02*k,b.z-cos(b.yaw)*.2*k],b.yaw,k*.92,detail,[POSE.rower,stroke,rock,0,0,0,0,1,0])
+      this.stamp(paddle,[b.x-sin(b.yaw)*.1*k,y+.05*k,b.z-cos(b.yaw)*.1*k],b.yaw+.35*stroke,k,[POSE.shear,0,.05*cos(time*2.1)])
     }
     const {winter}=world.seasons.now
-    for(const [i,f] of world.haunts.flutters.entries())if(i%4<4*world.wayside.density&&half<30&&winter<.5&&skies.falling<.22&&seen(f.at[0],f.at[2]))for(const side of [-1,1]){const up=sin(f.beat);this.stamp(this.moths[f.kind],f.at,f.yaw,.24*min(1.6,grow),p=>{const u=p[0];p[0]=side*u*cos(up);p[1]+=u*sin(up)})}
+    for(const [i,f] of world.haunts.flutters.entries())if(i%4<4*world.wayside.density&&half<30&&winter<.5&&skies.falling<.22&&seen(f.at[0],f.at[2]))for(const side of [-1,1]){const up=sin(f.beat);this.stamp(this.moths[f.kind],f.at,f.yaw,.24*min(1.6,grow),[POSE.wing,side*cos(up),sin(up)])}
     for(const [i,f] of fauna.fish.entries())if(i<fauna.fish.length*world.wayside.density&&f.shown>.03&&seen(f.x,f.z)){
       // The back shows through the surface. Deeper down it takes the colour of the water.
       const wag=.075+.05*min(1,f.speed)
-      this.stamp(this.koi[f.kind],[f.x,place.surface(f.x,f.z)-.015,f.z],f.yaw,f.size*grow*(.4+.6*f.shown),p=>{const back=max(0,.5-p[2]);p[0]+=sin(f.swim-back*4.2)*wag*back*1.5;p[1]=p[1]*.42+.02},min(.92,.16+.7*(1-f.shown)+(world.seasons.iced(f.x,f.z)?.5:0)),shallow)
+      this.stamp(this.koi[f.kind],[f.x,place.surface(f.x,f.z)-.015,f.z],f.yaw,f.size*grow*(.4+.6*f.shown),[POSE.fish,wave(f.swim),4.2,wag*1.5,.42,.02],min(.92,.16+.7*(1-f.shown)+(world.seasons.iced(f.x,f.z)?.5:0)),shallow)
     }
     for(const f of fauna.frogs)if(!f.water&&winter<.5&&seen(f.at[0],f.at[2])){
       const h=f.hop?sin(f.hop.t*PI):0,breath=.035*sin(f.breath*4.2)
-      this.stamp(this.frogs[f.kind],f.at,f.yaw,f.size*grow,p=>{if(h){if(p[2]<0)p[2]*=1+1.1*h;p[1]*=1-.16*h;p[1]+=(p[2]*.45+.1)*h*(f.hop!.t<.5?1:-.4)}else{p[1]*=1+breath;p[0]*=1-breath*.5}})
+      this.stamp(this.frogs[f.kind],f.at,f.yaw,f.size*grow,[POSE.frog,h,f.hop&&f.hop.t>=.5?-.4:1,breath])
     }
     for(const b of fauna.birds)if(!b.away&&seen(b.at[0],b.at[2])){
       const {body,wing}=this.birds[b.kind],size=b.size*grow,flap=b.fly?sin(b.beat):0,nod=sin(b.peck*PI)*.75,s=sin(b.yaw),c=cos(b.yaw),puff=1+.1*min(1,skies.now.snow+skies.now.rain)
-      this.stamp(body,b.at,b.yaw,size,b.fly?p=>{p[1]+=-.02*flap;if(p[1]<.13)p[1]=.16}:p=>{p[0]*=puff;if(nod&&p[1]>.1){const y=p[1]-.1,z=p[2];p[1]=.1+y*cos(nod)-z*sin(nod)*.8;p[2]=z*cos(nod)+y*sin(nod)}})
+      this.stamp(body,b.at,b.yaw,size,b.fly?[POSE.flying,flap]:[POSE.perched,puff,cos(nod),sin(nod)])
       for(const side of [-1,1]){
         const root:Vec3=[b.at[0]+c*.15*side*size,b.at[1]+.4*size,b.at[2]-s*.15*side*size]
-        this.stamp(wing,root,b.yaw,size,p=>{const u=p[0];if(b.fly){p[0]=side*u*cos(flap*.95);p[1]+=u*sin(flap*.95)}else{p[0]=side*(.05+u*.05);p[1]=-u*.26-.02;p[2]=p[2]*.8-u*.5}})
+        this.stamp(wing,root,b.yaw,size,b.fly?[POSE.wing,side*cos(flap*.95),sin(flap*.95)]:[POSE.folded,side])
       }
     }
-    for(const [heap,mesh] of [[this.solid,this.mesh],[this.ghosts,this.pale]] as const){
-      if(heap.count){mesh.update(0,heap.position,heap.count*3);mesh.update(1,heap.normal,heap.count*4);mesh.update(2,heap.color,heap.count*4)}
-      mesh.limit(heap.count)
-    }
-    return this.solid.count
+    this.solid.send();this.ghosts.send()
   }
-  draw(){if(this.solid.count)this.mesh.draw()}
+  /** The shader must be made of `herdVertex` and in use. */
+  draw(shader:Shader){this.solid.draw(shader)}
   /** The spirits, after everything solid: first how deep they are, so no body shows through itself, then their light. */
   drawGhosts(view:Float32Array,eye:Vec3,time:number,night:number,snow=0){
     if(!this.ghosts.count)return
     const {gl}=this
     this.ghost.use().mat4('view',view).vec3('eye',eye).float('time',time).float('night',night).float('pale',snow*(1-night))
-    gl.colorMask(false,false,false,false);this.pale.draw();gl.colorMask(true,true,true,true)
+    gl.colorMask(false,false,false,false);this.ghosts.draw(this.ghost);gl.colorMask(true,true,true,true)
     gl.enable(gl.BLEND);gl.depthFunc(gl.LEQUAL);gl.depthMask(false)
     // The picture keeps in its alpha how dark the outline is. Light has none.
     gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE_MINUS_SRC_ALPHA)
-    this.pale.draw()
+    this.ghosts.draw(this.ghost)
     gl.depthMask(true);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND)
   }
 }
