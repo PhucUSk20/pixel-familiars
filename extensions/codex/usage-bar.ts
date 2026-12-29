@@ -14,20 +14,22 @@ export function usageBar(meter:HTMLElement,hud:HTMLElement,drawer?:HTMLElement,o
   for(const [k,v] of Object.entries({role:'separator','aria-orientation':'horizontal','aria-label':'Details of the usage: pull up to see more','aria-valuemin':'0'}))grip.setAttribute(k,v)
   meter.before(grip);if(drawer)meter.before(drawer)
   // What the viewer asked for, in pixels. A low panel may show less of it for a while.
-  let wish=0,natural=0,shown=0
+  let wish=0,natural=0,shown=0,size=1
   try{wish=Math.max(0,Number(localStorage.getItem(KEY+'-px'))||0)}catch{/* Storage may be disabled. */}
   const save=()=>{wish=settle(wish);fit();try{localStorage.setItem(KEY+'-px',String(Math.round(wish)))}catch{/* Storage may be disabled. */}}
   const most=()=>room(innerHeight,natural)
   /** Where everything fits, the letters use the space that is left. */
   const type=()=>{
-    if(!drawer||drawer.hidden)return
+    if(!drawer||drawer.hidden||body.dataset.dock==='right')return
     for(let t=LARGEST;;t-=.05){
-      drawer.style.setProperty('--type',Math.max(1,t).toFixed(2))
+      drawer.style.setProperty('--type',(Math.max(1,t)*size).toFixed(2))
       if(t<=1||drawer.scrollHeight<=drawer.clientHeight+1&&drawer.scrollWidth<=drawer.clientWidth+1)break
     }
   }
   const fit=()=>{
-    natural=meter.offsetHeight+hud.offsetHeight;grip.hidden=!natural||!drawer
+    // Beside the island it has another edge, see usage-dock.ts.
+    if(body.dataset.dock==='right'){delete body.dataset.grown;return}
+    natural=Math.round(meter.getBoundingClientRect().height+hud.getBoundingClientRect().height);grip.hidden=!natural||!drawer
     shown=Math.min(wish,most())
     grip.setAttribute('aria-valuemax',String(Math.round(most())));grip.setAttribute('aria-valuenow',String(Math.round(shown)))
     if(!drawer)return
@@ -45,7 +47,7 @@ export function usageBar(meter:HTMLElement,hud:HTMLElement,drawer?:HTMLElement,o
   /** Open far enough to see all of it, where the panel has the room. */
   grip.ondblclick=()=>{
     if(shown){set(0);save();return}
-    set(most());drawer?.style.setProperty('--type','1')
+    set(most());drawer?.style.setProperty('--type',String(size))
     const inner=drawer?.firstElementChild as HTMLElement|null|undefined;if(drawer&&inner)set(Math.min(most(),inner.offsetHeight+drawer.offsetHeight-drawer.clientHeight+2))
     save()
   }
@@ -55,5 +57,5 @@ export function usageBar(meter:HTMLElement,hud:HTMLElement,drawer?:HTMLElement,o
     e.preventDefault();e.stopPropagation();set(next);save()
   }
   addEventListener('resize',fit);fit()
-  return {fit,type}
+  return {fit,type,/** The letters of the drawer never get smaller than this, 1 is the usual size. */size(to:number){size=to;fit()}}
 }

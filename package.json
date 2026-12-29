@@ -4,7 +4,7 @@
   "description": "Animated pixel companions, magical summons and legendary pets for your AI workspace.",
   "author": "PhucUSk20",
   "publisher": "pixel-pet-local",
-  "version": "0.42.65",
+  "version": "0.42.75",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -60,6 +60,10 @@
       {
         "command": "pixelPet.previewSparkFeast",
         "title": "Pixel Familiars: Preview a Spark 3D Festival"
+      },
+      {
+        "command": "pixelPet.callSparkDisaster",
+        "title": "Pixel Familiars: Call a Disaster of the Legends (Spark 3D)"
       },
       {
         "command": "pixelPet.resetSparkModel",
@@ -310,6 +314,34 @@
           "default": "high",
           "description": "Spark 3D graphics and target FPS. Eco 12, Balanced 24, High 30, Cinematic up to 60, Adaptive follows load."
         },
+        "pixelPet.spark3dStatsPosition": {
+          "type": "string",
+          "enum": ["bottom", "right", "auto"],
+          "enumDescriptions": ["Below the island.", "Right of the island. Pull its edge to change the width. A narrow panel shows it below.", "Right of the island while the panel is wide and low, otherwise below."],
+          "default": "bottom",
+          "description": "Spark: where CPU, RAM and the usage of Codex, Claude and Gemini are shown."
+        },
+        "pixelPet.spark3dContextPlace": {
+          "type": "string",
+          "enum": ["under", "beside"],
+          "enumDescriptions": ["Under the usage, in the same column.", "To the right of the usage, with one panel for Claude and one for Codex. A view narrower than 536 pixels shows it under the usage."],
+          "default": "under",
+          "description": "Spark: where the details about the context stand while the usage is on the right of the island."
+        },
+        "pixelPet.spark3dUsageSize": {
+          "type": "number",
+          "default": 100,
+          "minimum": 80,
+          "maximum": 160,
+          "description": "Spark: size of CPU, RAM and the usage rows, in percent. Large sizes stop where the island needs the room."
+        },
+        "pixelPet.spark3dContextSize": {
+          "type": "number",
+          "default": 100,
+          "minimum": 80,
+          "maximum": 160,
+          "description": "Spark: size of the details about the context, in percent."
+        },
         "pixelPet.spark3dRoam": {
           "type": "boolean",
           "default": false,
@@ -364,6 +396,16 @@
           "type": "boolean",
           "default": true,
           "description": "Spark 3D: festivals and rare nights. Lanterns over the whole island on New Year's Eve and the eve of the Lunar New Year, peach blossoms in its first week, lanterns at Mid-Autumn, showers of meteors, and northern lights in winter."
+        },
+        "pixelPet.spark3dAncients": {
+          "type": "boolean",
+          "default": true,
+          "description": "Spark 3D: from time to time an Ancient wakes behind Lantern Valley, and all pets seal it again. It never wakes by itself while reduced motion is on."
+        },
+        "pixelPet.spark3dDisasters": {
+          "type": "boolean",
+          "default": true,
+          "description": "Spark 3D: about every half hour Dialga, Palkia, Giratina, Groudon, Kyogre, Rayquaza or Arceus may change the whole of Lantern Valley for less than a minute, if it is there. Afterwards everything is as it was. It never happens by itself while reduced motion is on."
         },
         "pixelPet.spark3dReactions": {
           "type": "boolean",
@@ -558,7 +600,7 @@
     "vscode:prepublish": "npm run typecheck && npm run build",
     "prepackage": "npm run typecheck && npm run build",
     "package": "node tools/codex/package.mjs",
-    "test:spark": "node tools/codex/spark3d-mystery.mjs && node tools/codex/spark3d-resonance.mjs && node tools/codex/spark3d-tower.mjs && node tools/codex/spark3d-herd.mjs && node tools/codex/spark3d-sound.mjs && node tools/codex/spark3d-smoke.mjs && node tools/codex/spark3d-memory.mjs && node tools/codex/spark3d-collection-ui.mjs",
+    "test:spark": "node tools/codex/spark3d-mystery.mjs && node tools/codex/spark3d-resonance.mjs && node tools/codex/spark3d-tower.mjs && node tools/codex/spark3d-ancient.mjs && node tools/codex/spark3d-disasters.mjs && node tools/codex/spark3d-herd.mjs && node tools/codex/spark3d-sound.mjs && node tools/codex/spark3d-smoke.mjs && node tools/codex/spark3d-compact.mjs && node tools/codex/spark3d-memory.mjs && node tools/codex/spark3d-collection-ui.mjs",
     "test:ui": "node tools/codex/smoke.mjs",
     "record:codex-pets": "node tools/codex/record-pets.mjs",
     "record:legendary": "node tools/codex/record-legendary.mjs",

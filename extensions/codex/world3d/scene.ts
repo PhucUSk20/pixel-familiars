@@ -1,17 +1,20 @@
 import {dissolving,monumentVertex,stones} from './seal-stone'
 import {altar,crown,type Sanctuary} from './mystery'
+import {ColossusPainter} from './colossus-view'
 import {COSMIC,ORIGIN,SPECIES} from './creatures'
 import {views} from './models'
 import {markings} from './markings'
 import {waterHit} from './landscape'
-import {Mesh,Shader,Target,ahead,orthographic,perspective,project,type GL,type Vec3} from './gl'
+import {Mesh,Shader,Target,ahead,mirrorAt,product,orthographic,perspective,project,type GL,type Vec3} from './gl'
 import {Builder,seeded} from './geometry'
+import {VALLEY} from './regions'
 import type {Place,Sky} from './place'
 import {OPENING,mix,smooth} from './place'
 import type {Shot} from './director'
 import {petVertex} from './rig'
 import {MAX_SPARKS} from './effects'
 import {VfxPainter} from './vfx'
+import {KEPT} from './cataclysm'
 import type {World,Creature} from './world'
 import {RainPainter} from './rain'
 import {FaunaPainter,perchesOf} from './fauna'
@@ -20,6 +23,7 @@ import {Solids} from './solids'
 import {SCARS,scarred} from './scars'
 import {RINGS,tolling} from './bell'
 import {tearing} from './rift'
+import {CataclysmPainter,blend,omened,omens,shaping,shapesTrack,type Track} from './cataclysm-view'
 import {DriftPainter,seasonal,type Ground,type Seasons} from './seasons'
 
 /** The light on a body: that of a change of form, or what is left of the move that has just hit it. */
@@ -34,6 +38,9 @@ export interface WorldModel{
   /** The point of its back where a rider sits, in the pose of the last update. */
   back?():Vec3|undefined
   draw(shadow:boolean):void
+  /** Its pose as numbers, and the same pose again. */
+  keep?():Float32Array
+  wear?(pose:Float32Array,time:number):void
   dispose():void
 }
 
@@ -89,9 +96,10 @@ void place(out vec3 p,out vec3 n){
     p.xz+=d/l*gusts[i].w*exp(-front*front)*(1.+.5*sin(time*9.+l))*min(1.,3./sqrt(l+1.))*sway*3.2;
   }
 }`
-const solidVertex=place+`
+const solidVertex=omens+shaping+place+`
+uniform float grown;
 out vec3 world;out vec3 facing;out vec4 tint;out float near;out float leafy;
-void main(){place(world,facing);tint=color;
+void main(){place(world,facing);if(omen.x>6.5)genesis(world,grown);tint=color;
   if(sanctum.x>0.){
     float q=(sanctum.x-.34*(1.-slot/66.))/.66;
     tint=mix(tint,vec4(1.,.85,.49,1.),smoothstep(.3,.78,q));
@@ -139,13 +147,14 @@ vec4 veiled(vec3 c,vec3 base,vec3 p){
   float f=depths.x>depths.y?smoothstep(depths.x,depths.y,p.y):0.;
   return vec4(mix(c,haze,f),1.-f);
 }`
-const solidFragment='uniform float time;'+lighting+scenic+scarred+seasonal+tolling+tearing+`
+const solidFragment='uniform float time;'+lighting+scenic+scarred+seasonal+tolling+tearing+omens+omened+`
 in vec3 world;in vec3 facing;in vec4 tint;out vec4 result;
-void main(){vec3 shine,n=normalize(facing);float cap;vec3 base=marked(snowed(speck(aged(tint.rgb,world,n,leafy,tint.a),world,tint.a),world,n,tint.a,cap),world,n,shine);shine+=tolled(base,world)+glitter(world,cap,time);result=veiled(mix(lit(base,world,n,false),tint.rgb*1.12,tint.a)+shine,base*(1.-tint.a),world);result=torn(result,world,0.);}`
+void main(){if(elsewhere(world))discard;vec3 shine,n=normalize(facing);float cap;vec3 base=marked(snowed(speck(aged(tint.rgb,world,n,leafy,tint.a),world,tint.a),world,n,tint.a,cap),world,n,shine);shine+=tolled(base,world)+glitter(world,cap,time);result=veiled(mix(lit(base,world,n,false),tint.rgb*1.12,tint.a)+shine,base*(1.-tint.a),world);result=ominous(torn(result,world,0.),world,n,0.,time);}`
 /** If `through` is on, scenery between the camera and a pet dissolves. */
-const sceneryFragment='uniform float time;'+lighting+scenic+scarred+seasonal+tolling+tearing+`
+const sceneryFragment='uniform float time;'+lighting+scenic+scarred+seasonal+tolling+tearing+omens+omened+`
 in vec3 world;in vec3 facing;in vec4 tint;uniform vec3 eye;uniform vec4 pets[${PETS}];uniform float feet[${PETS}];out vec4 result;
 void main(){
+  if(elsewhere(world))discard;
   for(int i=0;i<${PETS};i++){
     vec3 d=world-pets[i].xyz;float along=dot(d,eye),r=pets[i].w;
     if(r<=0.||along<r*.7||world.y<feet[i]+.5)continue;
@@ -155,7 +164,7 @@ void main(){
     if(smoothstep(1.25,.85,side)*.97>grid)discard;
   }
   vec3 shine,n=normalize(facing);float cap;vec3 base=marked(snowed(speck(aged(tint.rgb,world,n,leafy,tint.a),world,tint.a),world,n,tint.a,cap),world,n,shine);shine+=tolled(base,world)+glitter(world,cap,time);
-  result=veiled(mix(lit(base,world,n,false),tint.rgb*1.12,tint.a)+shine,base*(1.-tint.a),world);result=torn(result,world,1.);
+  result=veiled(mix(lit(base,world,n,false),tint.rgb*1.12,tint.a)+shine,base*(1.-tint.a),world);result=ominous(torn(result,world,1.),world,n,1.,time);
 }`
 const petFragment=markings+lighting+`
 in vec3 world,facing;in vec4 tint;uniform float flash;uniform vec4 glow,aura;uniform vec3 eye;out vec4 result;
@@ -175,10 +184,13 @@ void main(){
   result=vec4(mix(mix(base,vec3(1.),flash),glow.rgb,glow.a),1.);
 }`
 const shadowFragment='void main(){}'
-const waterFragment='uniform float time;'+lighting+scenic+scarred+seasonal+tolling+tearing+`
+/** The shadow of one piece of the land. */
+const cutFragment=omens+'in vec3 world;void main(){if(elsewhere(world))discard;}'
+const waterFragment='uniform float time;'+lighting+scenic+scarred+seasonal+tolling+tearing+omens+omened+`
 in vec3 world;in vec3 facing;in vec4 tint;uniform float ripples;uniform vec2 breeze;uniform vec3 reflectedSky,look;uniform vec3 deep,shallow,foam,whirl;out vec4 result;
 float wave(vec2 p){return sin(p.x*2.1+time*.9)+sin(p.y*2.7-time*1.1)+sin((p.x+p.y)*1.7+time*.6);}
 void main(){
+  if(elsewhere(world))discard;
   float lava=step(.5,tint.r),falling=step(.5,tint.b),w=wave(world.xz*1.1)+.6*wave(world.zx*.37+3.);
   float windWave=sin(dot(world.xz,breeze)*3.2-time*2.);
   w+=.38*windWave*length(breeze)*(1.-lava);
@@ -231,7 +243,7 @@ void main(){
   melt=mix(melt,vec3(1.,.83,.36),smoothstep(1.1,2.1,heat));
   // Ice floes, current and other marks lie on the water too.
   vec3 shine;c=marked(c,world,vec3(0.,1.,0.),shine);shine+=tolled(c,world);
-  result=torn(veiled(mix(c+shine,melt,lava),c*.8,world),world,0.);
+  result=ominous(torn(veiled(mix(c+shine,melt,lava),c*.8,world),world,0.),world,vec3(0.,1.,0.),2.,time);
 }`
 const sparkVertex=`
 in vec2 corner;in vec4 spot;in vec4 glow;uniform mat4 view;uniform vec3 right;uniform vec3 up;out vec2 at;out vec4 tint;
@@ -242,9 +254,29 @@ void main(){float r=length(at);if(r>1.)discard;float soft=1.-r,core=step(.5,soft
 const screenVertex='in vec2 corner;out vec2 screenUV;void main(){screenUV=corner*.5+.5;gl_Position=vec4(corner,0.,1.);}'
 /** Sky where nothing was drawn, and dark outlines where depth drops away behind an edge. */
 const screenFragment=`
-in vec2 screenUV;uniform vec3 resonance;uniform sampler2D colors;uniform sampler2D depths;uniform vec2 texel,edge,deep;uniform vec4 gaze;uniform float time,aspect,stars,swirl,rainbow,aurora;uniform vec4 weather;
+in vec2 screenUV;uniform vec3 resonance;uniform sampler2D colors;uniform sampler2D depths;uniform vec2 texel,edge,deep;uniform vec4 gaze;uniform float time,aspect,stars,swirl,rainbow,aurora;uniform vec4 weather,omen,lord;
 uniform vec3 low,high,cloudy,storm;out vec4 result;
 float random(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
+float soft(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(random(i),random(i+vec2(1,0)),f.x),mix(random(i+vec2(0,1)),random(i+1.),f.x),f.y);}
+/** The sky behind a disaster. */
+vec3 beyond(vec3 sky,vec2 at){
+  vec2 p=(at-.5)*vec2(aspect,1.);float t=omen.w;
+  if(omen.x==2.){
+    // The space between the pieces: pearly clouds, and the bent lines of a lattice that holds it.
+    float a=soft(p*3.+t*.03),b=soft(p*7.-t*.05+a*3.),c=soft(p*15.+b*2.);
+    sky=mix(sky,mix(vec3(.09,.04,.2),mix(vec3(.62,.24,.55),vec3(.45,.4,.86),a),b*b),omen.y*.85)+vec3(1.,.7,.92)*smoothstep(.66,.95,b*.7+c*.35)*.3*omen.y;
+    vec2 q=p*9.+vec2(sin(p.y*7.+t*.21),cos(p.x*6.-t*.17))*.75;vec2 g=abs(fract(q)-.5);
+    sky+=vec3(.95,.66,.95)*(smoothstep(.47,.5,g.x)+smoothstep(.47,.5,g.y))*.13*omen.y*(.4+a);
+  }else if(omen.x==3.){
+    // Slow folds of shadow, and a cold light where the worlds touch.
+    float a=soft(p*2.2+vec2(t*.05,-t*.03)),b=soft(p*5.+a*3.-t*.06),c=soft(p*11.+b*2.5);
+    sky=mix(sky,mix(vec3(.035,.022,.07),vec3(.3,.18,.42),b*b*1.2),omen.y*.88)+vec3(.62,.3,.6)*smoothstep(.62,.9,b*.62+c*.4)*.3*omen.y;
+  }else if(omen.x==7.){
+    vec2 q=(at-vec2(.5,1.15))*vec2(aspect,1.);float w=atan(q.x,-q.y),ray=soft(vec2(w*9.+t*.06,t*.12))*.6+soft(vec2(w*24.-t*.09,3.))*.4;
+    sky+=vec3(1.,.86,.52)*smoothstep(.42,.85,ray)*.34*lord.w*(1.-smoothstep(.1,1.5,length(q)));
+  }
+  return sky;
+}
 /** Curtains of light that hang from the sky, fold slowly, and stand in fine rays. */
 vec3 curtains(vec2 at){
   float x=at.x*min(aspect,1.8);vec3 sum=vec3(0.);
@@ -255,6 +287,14 @@ vec3 curtains(vec2 at){
     sum+=tone*smoothstep(-.012,.03,h)*exp(-max(h,0.)*(6.5-f))*ray*fold*(.86-.14*f);
   }
   return sum;
+}
+/** Where time has stopped, colour goes, and the edge of the silence bends the light. The one who holds time keeps its colours. */
+vec3 stilled(vec3 c,vec2 uv){
+  if(omen.x!=1.||omen.z<=0.)return c;
+  float r=length((uv-lord.xy)*vec2(aspect,1.)),in_=smoothstep(omen.z,omen.z-.16,r)*omen.y*smoothstep(lord.z*.75,lord.z*1.5,r),l=dot(c,vec3(.3,.55,.15));
+  vec3 cold=mix(vec3(.02,.045,.12),vec3(.6,.74,.95),smoothstep(0.,1.05,l));
+  cold+=vec3(.34,.46,.5)*smoothstep(.72,1.05,l);c=mix(c,mix(cold,c,.14),in_*.92);
+  return c+vec3(.5,.85,1.)*exp(-pow((r-omen.z+.04)*22.,2.))*.55*step(omen.z,1.88);
 }
 void main(){
   vec2 uv=screenUV;
@@ -303,11 +343,12 @@ void main(){
       vec3 bow=clamp(abs(mod((1.-h)*4.6+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);
       sky=mix(sky,bow*.55+.45,.5*rainbow*smoothstep(0.,.22,h)*smoothstep(1.,.78,h));
     }
+    if(omen.x>1.5)sky=beyond(sky,uv);
     if(aurora>0.)sky+=curtains(lens?vec2(abs(round_)/min(aspect,1.8),at.y):uv)*aurora;
-    if(lens){vec2 q=vec2(round_,rise)*40.;float star=random(floor(q)+7.);if(star>1.-.05*stars&&at.y>.36&&length(fract(q)-.5)<.075)sky+=.3+.24*sin(time*1.5+star*4000.);result=vec4(sky*(1.-veil)+c,1.);return;}
+    if(lens){vec2 q=vec2(round_,rise)*40.;float star=random(floor(q)+7.);if(star>1.-.05*stars&&at.y>.36&&length(fract(q)-.5)<.075)sky+=.3+.24*sin(time*1.5+star*4000.);result=vec4(stilled(sky*(1.-veil)+c,uv),1.);return;}
     vec2 cell=floor(uv/texel/5.);float star=random(cell);
     if(star>1.-.0055*stars&&uv.y>.3&&mod(floor(uv.x/texel.x),5.)==2.&&mod(floor(uv.y/texel.y),5.)==2.)sky+=.32+.22*sin(time*1.5+star*4000.);
-    result=vec4(sky*(1.-veil)+c,1.);return;
+    result=vec4(stilled(sky*(1.-veil)+c,uv),1.);return;
   }
   float drop=0.;
   for(int i=0;i<4;i++){vec2 o=vec2(i<2?i*2-1:0,i<2?0:i*2-5)*texel;drop=max(drop,min(texture(depths,uv+o).r,1.)-d);}
@@ -326,6 +367,7 @@ void main(){
     float bright=dot(c,vec3(.3,.55,.15)),sway=.5+.5*sin(uv.x*aspect*4.+uv.y*7.+time*.13+2.*sin(uv.y*5.-time*.07));
     c+=(curtains(uv)*.62+mix(vec3(.05,.3,.18),vec3(.16,.12,.34),sway)*bright*.5*sway)*aurora;
   }
+  c=stilled(c,uv);
   vec2 v=uv-.5;result=vec4(c*(1.-dot(v,v)*.28*drawn.a),1.);
 }`
 
@@ -422,6 +464,7 @@ export class Scene {
   disposeModels(){
     this.syncTower()
     this.syncShrine()
+    this.giant.dispose();this.doom.dispose()
     for(const model of this.imported.values())model.dispose()
     this.imported.clear()
   }
@@ -431,6 +474,9 @@ export class Scene {
   private little:Shader
   private littleShadow:Shader
   private monument:Shader
+  private giant:ColossusPainter
+  private cutShadow:Shader
+  private doom:CataclysmPainter
   private monumentShadow:Shader
   private petShadow:Shader
   private water:Shader
@@ -484,6 +530,7 @@ export class Scene {
     this.little=new Shader(gl,smallVertex,solidFragment,names);this.littleShadow=new Shader(gl,smallVertex,shadowFragment,names)
     this.solidShadow=new Shader(gl,solidVertex,shadowFragment,names)
     this.monument=new Shader(gl,monumentVertex,dissolving(solidFragment),names);this.monumentShadow=new Shader(gl,monumentVertex,shadowFragment,names)
+    this.giant=new ColossusPainter(gl,lighting);this.cutShadow=new Shader(gl,solidVertex,cutFragment,names);this.doom=new CataclysmPainter(gl,lighting,scarred)
     this.petShadow=new Shader(gl,petVertex,shadowFragment,names)
     this.water=new Shader(gl,solidVertex,waterFragment,names)
     this.spark=new Shader(gl,sparkVertex,sparkFragment,['corner','spot','glow'])
@@ -527,7 +574,7 @@ export class Scene {
     place.solids=new Solids(tops.data as Float32Array,slopes.data as Int8Array,slots.data as Uint8Array,place)
     {const [p,n,,s]=land.attributes().attributes;place.earth=new Solids(p.data as Float32Array,n.data as Int8Array,s.data as Uint8Array)}
     this.island=mesh(land);this.props=mesh(props)
-    this.pond=mesh(place.buildLiquid())
+    this.pond=mesh(place.buildLiquid());this.doom.land=[this.island,this.props,this.pond]
     this.lights.fill(0);this.lightColors.fill(0)
     place.lamps.slice(0,LIGHTS-1).forEach(({at,color,radius},i)=>{this.lights.set([...at,radius],i*4);this.lightColors.set(color,i*3)})
   }
@@ -561,10 +608,22 @@ export class Scene {
   private goal=20
   private aspect=1
 
+  /** What belongs into the picture: the map, and an Ancient that stands behind it. */
+  private framing(world:World,pitch:number,aspect:number){
+    const map=world.place.framing(pitch,aspect),giant=world.colossus,k=giant?.away??0,{cataclysm}=world
+    if(cataclysm?.away){
+      // Room for the Valley in the sky, or for the storm around the island.
+      const {max,min}=Math,q=cataclysm.away,high=map.top-map.bottom,top=cataclysm.kind==='mirror'?map.top+5+high*.62:map.top+high*.3,fit=max(map.fit,min((top-map.bottom)*.5*aspect,world.place.radius*1.95))
+      return {top:map.top+(top-map.top)*q,bottom:map.bottom,fit:map.fit+(fit-map.fit)*q,all:map.all+(max(map.all,fit*1.1)-map.all)*q}
+    }
+    if(!giant||!k)return map
+    const {max}=Math,top=giant.top(pitch,this.yaw-giant.yaw),r=world.place.radius,turn=this.yaw-giant.yaw,fit=max((top-map.bottom)*.5*aspect,r*1.27,Math.min(r*1.65,giant.pose.back*Math.abs(Math.sin(turn))+r*.5))
+    return {top:map.top+(top-map.top)*k,bottom:map.bottom,fit:map.fit+(max(fit,map.fit)-map.fit)*k,all:map.all+(max(map.all,fit*1.1)-map.all)*k}
+  }
   /** What the camera shows from its place over the map. */
   private stand(world:World){
     const {yaw,pitch,aspect}=this,{sin,cos,max,min}=Math
-    const up:Vec3=[-sin(yaw)*sin(pitch),cos(pitch),-cos(yaw)*sin(pitch)],{top,bottom,all,fit}=world.place.framing(pitch,aspect)
+    const up:Vec3=[-sin(yaw)*sin(pitch),cos(pitch),-cos(yaw)*sin(pitch)],{top,bottom,all,fit}=this.framing(world,pitch,aspect)
     this.wide=fit/all;this.near=max(1,fit/3.2);this.zoom=min(this.near,max(this.wide,this.zoom))
     const half=this.goal=fit/this.zoom,rise=(top+bottom)/2*min(1,half/fit),[x,z]=this.spot
     return {half,rise,fit,goal:[x+up[0]*rise,up[1]*rise,z+up[2]*rise] as Vec3}
@@ -572,7 +631,7 @@ export class Scene {
   /** The picture on screen now, as the start of a film. */
   get shot():Shot{return {at:[...this.target],half:this.half,yaw:this.yaw,pitch:this.pitch}}
   /** The width of a picture, kept within the limits of the zoom. */
-  within(half:number){const {fit}=this.world!.place.framing(this.pitch,this.aspect);return Math.max(fit/this.near,Math.min(fit/this.wide,half))}
+  within(half:number){const {fit}=this.framing(this.world!,this.pitch,this.aspect);return Math.max(fit/this.near,Math.min(fit/this.wide,half))}
   /** The picture of a view of the map. */
   shotOf(view:{zoom:number;yaw:number;pitch:number;spot:[number,number]}):Shot|undefined{
     if(!this.world)return
@@ -619,13 +678,13 @@ export class Scene {
       if(this.film){this.half=this.film.half;this.target=[...this.film.at]}
       else{
         if(this.world!==world){this.half=half;this.target=goal}
-        const dt=this.seen<0?9:min(.1,max(0,world.time-this.seen)),ease=1-exp(-dt*(this.soft>0?3.5:16))
+        const dt=this.seen<0?9:min(.1,max(0,world.clock-this.seen)),ease=1-exp(-dt*(this.soft>0?3.5:16))
         this.soft-=dt
         this.half+=(half-this.half)*ease
         this.target=this.target.map((c,i)=>c+(goal[i]-c)*ease) as Vec3
       }
       this.world=world
-      this.seen=world.time
+      this.seen=world.clock
     }
     const {half,target}=this,pixel=half*2/width,step=max(.44,2.4*pixel/Math.tan(max(.2,pitch)))/(RANGE*2)
     this.edge=[step,step*1.6]
@@ -652,13 +711,25 @@ export class Scene {
   /** Position on the canvas, 0..1 from the top left, and the size of one world unit. */
   waterAt(world:World,u:number,v:number){return waterHit(world,this.view.matrix,u,v)}
   locate(p:Vec3){
+    if(this.carrier)p=this.carrier(p)
     const [x,y]=project(this.view.matrix,p)
     return {x:x/2+.5,y:.5-y/2,unit:Math.hypot(this.view.matrix[0],this.view.matrix[4],this.view.matrix[8])/2/Math.max(.3,ahead(this.view.matrix,p))}
   }
 
+  /** Where the land and all that stands on it are now, if not where the simulation says. */
+  private carrier?:(p:Vec3)=>Vec3
+  private seenFrom?:Float32Array
+  private litFrom?:Float32Array
+  /** Draw something as if it stood elsewhere: `to` is a matrix in front of the world. */
+  private moved(to:Float32Array|undefined,draw:()=>void,lit=true){
+    if(to){this.seenFrom=product(this.view.matrix,to);if(lit)this.litFrom=product(this.sun.matrix,to)}
+    draw();this.seenFrom=this.litFrom=undefined
+  }
+  /** The matrix that takes a body along with the land below it. */
+  private along(p:Vec3){if(!this.carrier)return;const q=this.carrier(p);return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,q[0]-p[0],q[1]-p[1],q[2]-p[2],1])}
   private lightUp(shader:Shader,time:number){
     const {shade,air,sun}=this.sky
-    return shader.use().mat4('view',this.view.matrix).mat4('sunView',this.sun.matrix).float('time',time)
+    return shader.use().mat4('view',this.seenFrom??this.view.matrix).mat4('sunView',this.litFrom??this.sun.matrix).float('time',time)
       .vec3('shade',shade).vec3('air',air).vec3('sunlight',sun)
       .int('shadows',0).vec4('lights',this.lights).vec3('lightColors',this.lightColors)
   }
@@ -683,9 +754,15 @@ export class Scene {
   }
   /** The season for one shader. Animals and tools keep their own colours, so they get none. */
   glitter=true
+  /** The disaster that is drawn now, which piece of the land, and whether it is the Valley in the mirror. */
+  private omen?:World['cataclysm']
+  private shard=-1
+  private part(i:number){this.shard=i;for(const m of this.doom.land)m.only=i}
+  private mirrored=false
+  private kept?:Track[]
   private weathered(shader:Shader,crowns:number,plain=false){
     const {now,snow,ice,ground,bloom}=this.year!,ready=!plain&&!!ground?.known
-    return shader.vec4('season',plain?[0,0,0,0]:[now.spring+bloom*now.spring,now.summer,now.autumn,now.winter]).vec4('frost',ready?[snow,ice,.5/ground!.reach,this.glitter?1:0]:[0,0,0,0]).float('crowns',crowns).int('ground',3).vec4('rift',plain?[0,0,0,0]:this.rift.place).vec3('riftTones',this.rift.colors)
+    return this.doom.tell(shader,plain?undefined:this.omen,this.eye,this.shard,this.mirrored).float('grown',crowns).vec4('season',plain?[0,0,0,0]:[now.spring+bloom*now.spring,now.summer,now.autumn,now.winter]).vec4('frost',ready?[snow,ice,.5/ground!.reach,this.glitter?1:0]:[0,0,0,0]).float('crowns',crowns).int('ground',3).vec4('rift',plain?[0,0,0,0]:this.rift.place).vec3('riftTones',this.rift.colors)
   }
   /** What only the map needs: its small lamps, its mist and its water wheel. */
   private lightMap(shader:Shader,time:number){
@@ -705,12 +782,41 @@ export class Scene {
     let parts=this.uploads.get(data)
     if(!parts)this.uploads.set(data,parts=[new Float32Array(data.length/2),new Float32Array(data.length/2)])
     for(let i=0;i<count;i++)for(let k=0;k<4;k++){parts[0][i*4+k]=data[i*8+k];parts[1][i*4+k]=data[i*8+4+k]}
+    if(this.carrier)for(let i=0;i<count;i++)parts[0].set(this.carrier([data[i*8],data[i*8+1],data[i*8+2]]),i*4)
     mesh.update(mesh===this.sparks?1:2,parts[0],count*4)
     mesh.update(mesh===this.sparks?2:3,parts[1],count*4)
   }
 
+  /** Everything that a stopped time holds, in one order. The one who holds it is not among them. */
+  private tracks(world:World):Track[]{
+    const {effects}=world,lists=[world.divine.vfx,this.giant.ban,world.magic.vfx,world.relics.vfx,world.wilds.halo,world.wilds.vfx,world.auras.vfx,world.presence.vfx,world.terastal.vfx,world.feasts.vfx,world.haunts.vfx,world.bell.vfx,world.rift.vfx,effects.vfx]
+    return [...lists.map(shapesTrack),...this.fauna.tracks(),
+      {read:()=>{const n=effects.sparkCount*8,out=new Float32Array(n+1);out[0]=effects.sparkCount;out.set(effects.sparkData.subarray(0,n),1);return out},write:(a,b,share)=>{const from=share<.5?a:b;effects.sparkCount=from[0];effects.sparkData.set(from.subarray(1))}},
+      ...world.creatures.filter(c=>c.id!==world.cataclysm?.lord).map((c):Track=>{
+        const mixed=new Float32Array(0);let out=mixed
+        return {read:()=>{const model=this.imported.get(c.model);return model?model.keep?.():Float32Array.from(c.rig.bones)},write:(a,b,share)=>{
+          if(out.length!==a.length)out=new Float32Array(a.length)
+          blend(a,b.length===a.length?b:a,share,out);const model=this.imported.get(c.model);if(model)model.wear?.(out,world.time);else c.rig.bones.set(out)}}
+      })]
+  }
+  /** The disaster of this frame, once everything that it needs is ready. */
+  private brew(world:World){
+    const c=world.cataclysm,{doom}=this
+    if(c!==this.omen||!c){this.omen=undefined;this.kept=undefined}
+    if(!c){if(this.stirred){this.stirred=false;doom.rest()}return}
+    this.stirred=true
+    if(this.omen!==c&&doom.prepare(world,c))this.omen=c
+    // A machine that cannot draw it keeps its island as it is.
+    if(doom.lame){c.finish(world);world.cataclysm=undefined}
+    this.carrier=c.moves&&this.omen?p=>c.shift(p):undefined
+  }
+  private stirred=false
   draw(world:World,width:number,height:number){
     const {gl}=this,{effects,time}=world
+    this.carrier=undefined;this.brew(world)
+    const {omen}=this,replay=omen?.replay
+    if(replay!==undefined){this.kept??=this.tracks(world);this.doom.tape.play(time,this.kept)}
+    this.vfx.move=this.fauna.move=this.carrier;this.fauna.fade=omen?.kind==='genesis'&&this.carrier?p=>smooth(.25,.9,omen.shaped(p[0],p[2])):undefined
     this.syncTower(world.tower)
     this.syncShrine(world.sanctuary)
     const raised=world.sanctuary?.progress(time,world.skies.still)??0
@@ -722,7 +828,7 @@ export class Scene {
     if(shadowDue){this.lastShadow=time;this.shadowFocus=this.focus;this.shadowPlace=world.place}
     this.aim(world,width,height,shadowDue)
     this.dress(world.seasons)
-    const {sea,whirl,ripples=0}=world.place.region,{skies}=world,sky=this.sky=world.rift.over(world.feasts.over(world.seasons.tone(skies.over(world.place.sky(time))),time)),dusk=this.dusk=skies.dim(world.place.dusk(time))
+    const {sea,whirl,ripples=0}=world.place.region,{skies}=world,weather=world.rift.over(world.feasts.over(world.seasons.tone(skies.over(world.place.sky(time))),time)),{colossus}=world,sky=this.sky=colossus?.tint(weather)??world.cataclysm?.tint(weather)??weather,dusk=this.dusk=Math.max(skies.dim(world.place.dusk(time)),.8*(colossus?.shade??0),world.cataclysm?.shade??0)
     if(world.place.region.cycle){
       // Lamps are pale by day.
       const k=.3+.7*dusk
@@ -749,29 +855,36 @@ export class Scene {
     if(shadowDue){this.shadows.bind();gl.clear(gl.DEPTH_BUFFER_BIT)}
     if(island){
       this.fauna.hollow=this.hollow
-      this.fauna.gather(world)
+      if(replay===undefined)this.fauna.gather(world)
       if(shadowDue){
-        this.turn(this.solidShadow.use().mat4('view',this.sun.matrix).float('time',time),time)
-        this.island.draw();this.props.draw();this.drawShrine(this.solidShadow,raised);if(this.tower)this.drawTower(this.monumentShadow.use().mat4('view',this.sun.matrix));this.fauna.draw(this.littleShadow.use().mat4('view',this.sun.matrix))
+        const cast=(shader:Shader)=>{
+          this.turn(this.doom.tell(shader.use(),omen,this.eye,this.shard).mat4('view',this.litFrom??this.sun.matrix).float('time',time),time)
+          shader.float('grown',0);this.island.draw();shader.float('grown',1);this.props.draw()
+        }
+        if(omen?.pieces)omen.pieces.forEach((m,i)=>this.moved(m,()=>{this.part(i);cast(this.cutShadow)}))
+        else cast(this.solidShadow)
+        this.part(-1)
+        this.drawShrine(this.solidShadow,raised);if(this.tower)this.drawTower(this.monumentShadow.use().mat4('view',this.sun.matrix));this.fauna.draw(this.littleShadow.use().mat4('view',this.sun.matrix))
       }
     }
     world.creatures.forEach(c=>{
       if(!seen(c))return
       const model=this.imported.get(c.model)
+      const along=this.along(c.origin),cast=along?product(this.sun.matrix,along):this.sun.matrix,held=replay!==undefined&&c.id!==omen!.lord
       if(model){
-        model.update(c,time,world.overdrive.power(c.id))
+        if(!held)model.update(c,time+c.ahead,world.overdrive.power(c.id))
         // The rider sits on the back as it moves now, softly, so a stride does not shake the view.
-        const back=c.rein&&model.back?.()
+        const back=c.rein&&!held&&model.back?.()
         if(back){
           const u=back[0]-c.origin[0],w=back[2]-c.origin[2],s=Math.sin(c.yaw),o=Math.cos(c.yaw),seat:Vec3=[u*o-w*s,back[1]-c.origin[1],u*s+w*o]
           c.seat=c.seat?c.seat.map((v,i)=>v+(seat[i]-v)*.4) as Vec3:seat
         }
         if(!shadowDue)return
-        model.depth.use().mat4('view',this.sun.matrix)
+        model.depth.use().mat4('view',cast)
         model.draw(true)
       }else{
         if(!shadowDue)return
-        this.petShadow.use().mat4('view',this.sun.matrix).mat4('bones',c.rig.bones)
+        this.petShadow.use().mat4('view',cast).mat4('bones',c.rig.bones)
         this.bodies.get(c.species.name)?.draw()
       }
     })
@@ -779,27 +892,41 @@ export class Scene {
     this.frame.bind();gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     gl.bindTexture(gl.TEXTURE_2D,this.shadows.depth)
     if(island){
-      this.weathered(this.lightMap(this.solid,time),0);this.island.draw()
+      const soil=()=>{this.weathered(this.lightMap(this.solid,time),0);this.island.draw()}
+      const scenery=()=>{this.weathered(this.lightMap(this.land,time),1).vec3('eye',this.eye).vec4('pets',this.pets).floats('feet',this.feet);this.props.draw()}
+      const water=()=>{this.weathered(this.lightMap(this.water,time),0).vec3('reflectedSky',sky.high).vec3('look',this.eye).float('ripples',ripples).vec3('deep',sea.deep).vec3('shallow',sea.shallow).vec3('foam',sea.foam).vec3('whirl',whirl??[0,0,0]);this.pond.draw()}
+      if(omen?.pieces)omen.pieces.forEach((m,i)=>this.moved(m,()=>{
+        this.part(i);soil();this.shard=-2;this.weathered(this.lightMap(this.solid,time),0);this.doom.walls[i]?.draw();this.shard=i;scenery();water();this.part(-1)
+      }))
+      else soil()
       if(this.tower)this.drawTower(this.weathered(this.lightMap(this.monument,time),0,true))
+      this.giant.draw(world,world.place.region.gen===VALLEY,sky,height,this.film?undefined:this.yaw,time,shader=>this.lightMap(shader,time),omen?.lone??0)
       if(this.shrine){this.drawShrine(this.weathered(this.solid.use(),0,true),raised)}
       this.fauna.draw(this.weathered(this.lightMap(this.little,time),0,true))
-      this.weathered(this.lightMap(this.land,time),1).vec3('eye',this.eye).vec4('pets',this.pets).floats('feet',this.feet)
-      this.props.draw()
-      this.weathered(this.lightMap(this.water,time),0).vec3('reflectedSky',sky.high).vec3('look',this.eye).float('ripples',ripples).vec3('deep',sea.deep).vec3('shallow',sea.shallow).vec3('foam',sea.foam).vec3('whirl',whirl??[0,0,0])
-      this.pond.draw()
+      if(!omen?.pieces){scenery();water()}
+      if(omen&&omen.mirrored>.01){
+        // The other Valley is this one in a mirror that hangs in the sky, high above when it opens and close when it has come.
+        const {up}=this.view,lens=!!this.view.deep,far=lens?26+30*(1-omen.near):world.place.framing(this.pitch,this.aspect).top+2.5+46*(1-omen.near)
+        omen.brink=far;this.mirrored=true
+        this.moved(mirrorAt(lens?[0,1,0]:up,far),()=>{soil();scenery();water()},false)
+        this.mirrored=false
+      }
     }
     world.creatures.forEach(c=>{
       if(!seen(c))return
-      const model=this.imported.get(c.model)
+      const model=this.imported.get(c.model),along=this.along(c.origin)
+      if(along){this.seenFrom=product(this.view.matrix,along);this.litFrom=product(this.sun.matrix,along)}
       if(model){
         this.lightUp(model.lit,time).vec4('aura',world.auras.rim(c.id,c.species.name)).vec3('eye',this.eye).float('pulse',c.rig.pulse).float('flash',Math.min(1,c.flash)*.46).vec4('tera',world.terastal.skin(c.id)).vec4('glow',shine(c))
-        model.draw(false)
+        model.draw(false);this.seenFrom=this.litFrom=undefined
         return
       }
       this.lightUp(this.pet,time).vec4('aura',world.auras.rim(c.id,c.species.name)).vec4('glow',shine(c)).float('aquatic',c.species.id==='groudon'?0:c.species.id==='kyogre'?1:-1).vec3('eye',this.eye).mat4('bones',c.rig.bones).float('pulse',c.rig.pulse).float('flash',Math.min(1,c.flash)*.46)
-      this.bodies.get(c.species.name)?.draw()
+      this.bodies.get(c.species.name)?.draw();this.seenFrom=this.litFrom=undefined
     })
-    if(island){this.fauna.drawGhosts(this.view.matrix,this.eye.map(v=>v/Math.hypot(...this.eye)) as Vec3,time,dusk,world.seasons.snow);this.vfx.draw(world.divine.vfx,this.view.matrix);for(const site of [world.tower,world.afterglow])if(site){this.vfx.draw(site.back,this.view.matrix);this.vfx.draw(site.vfx,this.view.matrix)}this.vfx.draw(world.magic.vfx,this.view.matrix);this.vfx.draw(world.relics.vfx,this.view.matrix);if(!this.eco){this.vfx.draw(world.wilds.halo,this.view.matrix);this.vfx.draw(world.wilds.vfx,this.view.matrix);this.vfx.draw(world.auras.vfx,this.view.matrix);this.vfx.draw(world.presence.vfx,this.view.matrix)}this.vfx.draw(world.terastal.vfx,this.view.matrix);this.vfx.draw(world.feasts.vfx,this.view.matrix);this.vfx.draw(world.haunts.vfx,this.view.matrix);this.vfx.draw(world.bell.vfx,this.view.matrix);this.vfx.draw(world.rift.vfx,this.view.matrix)}
+    if(island&&omen){this.doom.flood(omen,world,shader=>this.lightUp(shader,time),this.eye,sky.low,sky.high);this.doom.clouds(omen,this.view.matrix,this.eye,sky.low,sky.high,sky.sun)}
+    if(island){this.fauna.drawGhosts(this.view.matrix,this.eye.map(v=>v/Math.hypot(...this.eye)) as Vec3,time,dusk,world.seasons.snow);this.vfx.draw(world.divine.vfx,this.view.matrix);this.vfx.draw(this.giant.ban,this.view.matrix);for(const site of [world.colossus,world.tower,world.afterglow])if(site){this.vfx.draw(site.back,this.view.matrix);this.vfx.draw(site.vfx,this.view.matrix)}this.vfx.draw(world.magic.vfx,this.view.matrix);this.vfx.draw(world.relics.vfx,this.view.matrix);if(!this.eco){this.vfx.draw(world.wilds.halo,this.view.matrix);this.vfx.draw(world.wilds.vfx,this.view.matrix);this.vfx.draw(world.auras.vfx,this.view.matrix);this.vfx.draw(world.presence.vfx,this.view.matrix)}this.vfx.draw(world.terastal.vfx,this.view.matrix);this.vfx.draw(world.feasts.vfx,this.view.matrix);this.vfx.draw(world.haunts.vfx,this.view.matrix);this.vfx.draw(world.bell.vfx,this.view.matrix);this.vfx.draw(world.rift.vfx,this.view.matrix)
+      if(omen){const {move}=this.vfx;this.vfx.move=undefined;this.vfx.draw(omen.hours,this.view.matrix);this.vfx.draw(omen.vfx,this.view.matrix);this.vfx.move=move}}
     if(show)this.vfx.draw(effects.vfx,this.view.matrix)
     if(show&&effects.sparkCount){
       const count=this.eco?Math.min(this.background?48:128,effects.sparkCount):effects.sparkCount
@@ -836,10 +963,17 @@ export class Scene {
       .vec3('high',halo?mix(sky.high,dawn?[.46,.16,.32]:[.028,.038,.16],halo):sky.high)
       .vec3('cloudy',halo?mix(sky.cloud,dawn?[1,.82,.59]:[.36,.24,.65],halo):sky.cloud)
       .float('stars',Math.max(sky.stars,halo*(dawn?.4:2.8)))
-      .vec3('storm',sky.swirl??sky.high).float('swirl',sky.swirl?1:storm).float('rainbow',Math.max(skies.now.rainbow,rebirth,song==='tempest'?blessing-storm:0,skies.overcast?0:world.wayside.clearing.rainbow*(1-dusk))).float('aurora',Math.max(world.feasts.aurora,world.skies.still?0:blessing*(song==='lanterns'?1:.36)))
+      .vec3('storm',sky.swirl??sky.high).float('swirl',sky.swirl?1:storm).float('rainbow',Math.max(skies.now.rainbow,rebirth,song==='tempest'?blessing-storm:0,skies.overcast?0:world.wayside.clearing.rainbow*(1-dusk))*(1-(colossus?.shade??0))).float('aurora',Math.max(world.feasts.aurora,world.skies.still?0:blessing*(song==='lanterns'?1:.36)))
       .vec4('weather',[world.feasts.eclipse,world.feasts.blood,Math.max(skies.now.gloom,storm),Math.max(this.wind.mist*.54,world.feasts.clouds)])
+    const lord=omen&&world.find(omen.lord),face=lord&&this.locate(lord.center)
+    this.screen.vec4('omen',omen?omen.omen:[0,0,0,0]).vec4('lord',omen?.kind==='genesis'?[0,0,0,omen.light]:face?[face.x,1-face.y,face.unit*Math.max(lord!.height,lord!.length*.8)*width/height*.6,0]:[.5,.5,0,0])
     this.quad.draw()
     // The same textures are render targets next frame.
     gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null)
+    if(omen?.kind==='time'){
+      this.kept??=this.tracks(world)
+      if(omen.recording)this.doom.tape.keep(time,this.kept,KEPT)
+      else if(omen.frozen&&omen.replay===0&&!omen.sealed){omen.sealed=true;this.doom.tape.seal(time,this.kept)}
+    }
   }
 }

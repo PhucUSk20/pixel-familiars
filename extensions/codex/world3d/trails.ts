@@ -33,7 +33,7 @@ export class Trails{
   }
   /** Whether a jump lands within reach and passes no tree or wall. */
   private jumps(x:number,z:number,u:number,v:number){
-    if(abs(this.place.surface(u,v)-this.place.surface(x,z))>this.climb)return false
+    if(abs(this.place.bed(u,v)-this.place.bed(x,z))>this.climb)return false
     return this.place.free(x,z,u,v,this.radius*.35)
   }
   private from(n:number){
@@ -53,7 +53,7 @@ export class Trails{
         if(far<0)break
         const [p,q]=this.at(far)
         if(!this.stands(p,q))continue
-        const rise=abs(this.place.surface(p,q)-this.place.surface(x,z))
+        const rise=abs(this.place.bed(p,q)-this.place.bed(x,z))
         // Jumps are for ledges. Around a tree on level ground a pet walks.
         if(rise>.35&&this.jumps(x,z,p,q))list.push({to:far,cost:l*s*1.3+rise*1.4+3.5,leap:true})
         break

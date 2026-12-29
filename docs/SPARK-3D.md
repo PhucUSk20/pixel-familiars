@@ -278,6 +278,8 @@ Spark samples the 12 most recently modified Claude Code and Codex logs discovere
 
 After building, run `node tools/codex/spark3d-sessions.mjs` to check the real webview with **Demo** data.
 
+In a side bar or a low panel (up to 430 px wide or 330 px high) the buttons, the boxes and the letters over the island are smaller, and the closed panel shows only the star and the numbers: **✦ 3 ◆ 1**. Its tooltip says the rest. `node tools/codex/spark3d-compact.mjs` measures 18 sizes and reports every button that is cut off, leaves the island or lies over another one.
+
 Select **Set name** or click an existing nickname to edit it. Enter saves, Escape cancels, and clearing the name restores the default. Select the star to pin a row above other recent sessions. The last 100 nickname and pin preferences stay in this webview’s local storage. They are associated with the session, even when its display number changes. A pin does not keep an inactive session alive.
 
 Working and testing clocks show time since the start of the current turn. Approval and idle clocks show time in that state. A completion or failure freezes the turn duration. The model and reasoning effort come from structured session events. Missing details stay blank or show a dash, including when the turn started outside the recent log window (up to 4 MiB on opening). Spark does not generate task names from chat text.
@@ -504,6 +506,46 @@ Tap the bell when it flashes gold. Each successful beat lights one seal. Misses 
 Only pets available in the current 3D collection can take part. Stormbreak and Rebirth require imported models. Reduced motion skips the time slowdown and screen distortion.
 
 Turn off **Snow & ice sparkles** (`pixelPet.spark3dGlitter`) to hide the flickering white points on snowy surfaces and ice. This preserves snow cover, snowfall and the seasonal activities.
+
+### Ancients
+
+Behind Lantern Valley lies a range of mountains with an old temple, gates, waterfalls and a glowing seal. It is a god that was bound there. From time to time the seal breaks and the mountains stand up: the first time after about four minutes, then about every 25 minutes. The first and so far only one is the **Stone Ancient**, with a white mask, a sun for an eye, a broken halo, and a lost city on its back. The whole story takes about 117 seconds and needs no input. A line below the picture says what happens:
+
+1. The seal on the mountains cracks. Light breaks out of the ground, animals flee, and spirits gather.
+2. Two hands of stone rise out of the mist and take hold of the edge, one finger after the other.
+3. The mountains stand up in three heaves. The highest peak turns out to be a head. A great circle is written behind it, the ten pieces of its halo form on it in pairs from below upwards, and the eye opens.
+4. It digs out rocks, winds up with them in its palm and throws them. Then it looks at the Valley with the heat of a sun. The pets break the rocks and hold one shield of all their emblems.
+5. **The strike.** The hand that throws no rocks closes beside the head. The shoulder rises over the Valley and the fist falls like a meteor, with shoulder, arm and fist in one straight line. The other hand holds on to the edge. The pets hold five barriers in its way, bowls of light that are real shapes in space. Each is larger than the one before and built differently: a honeycomb, turning squares, a flower of circles, a broken lock, and the great one with bands of runes. Four of them break. Each costs the fist speed, so it needs longer to the next one, which also holds longer. The last one cracks; the pets gather their power, set it right, and throw the fist back.
+6. **The sealing.** The emblem of each pet flies out and nails a chain of light into the stone. The Ancient fights the chains while a great seal opens in the sky and falls around it. When it lands, the eye goes dark, the ban is stamped on the mask, and the giant is forced back into the mountains. The seal stays on them until the next time.
+
+- **The camera** keeps its angle, but steps back while the Ancient stands there. *Wake the Stone Ancient now* also turns the camera to the mountains and brings it back afterwards; whoever moves the camera meanwhile keeps their own view. The slow rotation (R) pauses. By itself the Ancient only wakes while the camera looks towards the mountains.
+- **Sound.** Enable sound (M) and choose **Living World**. The Combat slider controls the Ancient, independently of the weather and temple bell. The eye opens with a distant call and a close roar. The brook and wind drop under heavy blows and return as the echo fades. The eight local mono clips in `audio/ancient-*.wav` were edited from six original Sound effects (call, roar, stone, beam, iron and glass). The halo combines ringing links with glass fragments and the mountain grinds with overlapping shards of rock. The still portrait is silent.
+- **From the other side** the range would stand in front of the island, so there the haze hides it while it sleeps. The giant itself is closed on every side, and the seal belongs to it, not to the camera.
+- **Settings:** *Let an Ancient wake by itself* (`pixelPet.spark3dAncients`, on by default) and *Wake the Stone Ancient now* in **Spark · World**. Switching it off during a visit sends the Ancient back.
+- **Reduced motion:** it never wakes by itself. Called by hand, it stands still for a while and is a range of mountains again.
+- **Code:** `colossus-body.ts` (the body, its shader), `colossus-pose.ts` (its joints, and `Weight`, which moves them like heavy stone), `colossus.ts` (the story), `colossus-view.ts` (WebGL, and the sleeping range), `ancient.ts` (when it wakes). About 113,000 triangles in one mesh, made in slices after the Valley has loaded and removed with it. `spark3d-ancient.mjs` plays the whole visit.
+
+### Disasters of the legends
+
+Seven legends can change the whole of Lantern Valley for less than a minute. Everything returns to how it was afterwards. A line below the picture says what happens.
+
+| Legend | What happens | Seconds |
+| --- | --- | --- |
+| **Dialga** | A great dial of light appears over the Valley and time stops: pets, water, rain and leaves stand still, colours fade, and only Dialga keeps its own. Then the last eight seconds run backwards, and forwards again until the present is reached. | 30 |
+| **Palkia** | Lines of light cut the island into seven pieces with open sides of earth and stone. They drift apart in a violet space, with whatever stands on them, and find their places again. | 37 |
+| **Giratina** | The Distortion World opens and a second Valley hangs upside down in the sky. It mirrors the real one, without its warmth. Stones and water rise and fall between the two. | 41 |
+| **Groudon** | The ground splits open from where it stands. Lava looks for the lowest way down to the lake, runs over the terraces and boils the water. It cools into black stone, and grass closes over it. | 46 |
+| **Kyogre** | The sea rises over the village, the bridges and the lower courts and falls over the edge of the island. Only the high courts stand above it. | 45 |
+| **Rayquaza** | A storm closes around the island and the Valley lies in its eye, with lightning, rain and wind that bends the trees. Rayquaza opens it again. | 41 |
+| **Arceus** | Heavenly light comes down. The land goes back into light and is shaped again from the middle outwards, greener and full of flowers, until the season takes over again. | 43 |
+
+- **When:** the first after about nine minutes, then about every half hour, if one of the seven is there and nothing else is going on. Fights, the Ancient, the Seal Tower and the shrine wait for each other.
+- **By hand:** choose one under *Disasters of the legends* in **Spark · World** and click *Call it now*, or run **Pixel Familiars: Call a Disaster of the Legends (Spark 3D)**. A legend that is not in the Valley is called by the altar first.
+- **Settings:** *Let a legend change the Valley by itself* (`pixelPet.spark3dDisasters`, on by default). Switching it off while a disaster is under way lets the Valley heal at once.
+- **The camera** keeps its angle and its zoom. For Giratina and Rayquaza it steps back, so the sky fits into the picture, and comes back by itself.
+- **Nothing is changed for good.** The simulation keeps the real map all the time; the shaders move and colour what is drawn. Only the flood tells the pets how high the water is, and only the stopped time stops them.
+- **Reduced motion:** the disasters rest, by hand as well.
+- **Code:** `cataclysm.ts` (the stories), `cataclysm-view.ts` (chart of the land, shaders, sea, clouds, cut walls, and the tape for time, at most 72 MB and only while time stands still), `disasters.ts` (when they come). What they need on the graphics card is made in slices during the omen and removed afterwards. `spark3d-disasters.mjs` plays all seven.
 
 ### Seal Tower
 

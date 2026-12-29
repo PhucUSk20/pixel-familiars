@@ -517,6 +517,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('pixelPet.importSparkModel', () => spark.chooseModel()),
     vscode.commands.registerCommand('pixelPet.importSparkCry', () => spark.chooseCry()),
     vscode.commands.registerCommand('pixelPet.previewSparkFeast', () => spark.previewFeast()),
+    vscode.commands.registerCommand('pixelPet.callSparkDisaster', () => spark.callDisaster()),
     vscode.commands.registerCommand('pixelPet.resetSparkModel', () => spark.chooseModel(true)),
     vscode.commands.registerCommand('pixelPet.openArena', () => spark.open()),
     vscode.commands.registerCommand('pixelPet.openGroudon', () => vscode.commands.executeCommand('pixelPet.groudon.focus')),

@@ -1,3 +1,4 @@
+import type {AncientSound} from './ancient-sound'
 import {environment,type Surroundings} from './acoustics'
 import type {Call} from './bell'
 import type {Vec3} from './gl'
@@ -12,7 +13,7 @@ import {BREAK} from './terastal'
 /** The voice of a pet: a beast growls, a mind sings, a machine hums. */
 export type Voice='beast'|'mind'|'machine'
 export type Cue={pan:number;loud:number;call?:Call;combat?:boolean}&(
-  {kind:'roar';form?:Slot;voice:Voice;size:number;seed:number}|{kind:'cast'|'hit';of:Kind;size:number}|{kind:'step';wet:boolean;size:number}|
+  {kind:'ancient';effect:AncientSound;variant:number}|{kind:'roar';form?:Slot;voice:Voice;size:number;seed:number}|{kind:'cast'|'hit';of:Kind;size:number}|{kind:'step';wet:boolean;size:number}|
   {kind:'change';seconds:number}|{kind:'tera';seconds:number}|{kind:'gate'|'thunder'|'duel'|'blast'|'passed'|'failed'|'bell'|'crystal'})
 /** What sounds all the time, each 0..1. */
 export type Air=Partial<Surroundings>&{wind:number;rain:number;water:number;beam:number;storm:number}
@@ -87,6 +88,12 @@ export class Listener {
     if(fresh(world.clash))cues.push({kind:'duel',...place(world.find(world.clash!.sides[0][0].id)?.center??[0,0,0])})
     const {end}=world.clash??{}
     if(end?.landed&&fresh(end))cues.push({kind:'blast',...place(world.clash!.at)})
+    // An Ancient is heard from behind the island.
+    for(const {effect,at,loud,variant} of world.colossus?.sounds.splice(0)??[]){
+      const position=place(at,loud)
+      cues.push({kind:'ancient',effect,variant,pan:position.pan,loud:Math.max(loud*.76,position.loud)})
+    }
+    for(const {kind,at,loud,seconds} of world.cataclysm?.sounds.splice(0)??[])cues.push({...(kind==='change'?{kind,seconds:seconds??5}:{kind}),...place(at,loud)})
     // The bell is heard everywhere on the island.
     if(world.bell.strokes>this.strokes&&world.place.temple){const {pan}=place(world.place.temple.bell);cues.push({kind:'bell',call:world.bell.lastCall,pan:pan*.5,loud:world.bell.lastCall==='asked'?.5:1})}
     this.strokes=world.bell.strokes
@@ -101,6 +108,8 @@ export class Listener {
       Object.assign(this.air,environment(world,ear,walking))
     }
     Object.assign(this.air,{wind:.35+.4*now.gloom+.35*now.snow,rain:now.rain,storm:now.storm,beam:world.clash?.firing?world.clash.heat:0})
+    // While time stands still there is hardly a sound.
+    const {cataclysm}=world;if(cataclysm){const hush=1-.93*(cataclysm.frozen?cataclysm.grey:0);for(const k of Object.keys(this.air) as (keyof Air)[])if(typeof this.air[k]==='number')(this.air as Record<string,number>)[k]*=hush;if(cataclysm.kind==='storm'){this.air.wind=max(this.air.wind,1.1*cataclysm.might);this.air.storm=max(this.air.storm,.8*cataclysm.might)}if(cataclysm.kind==='flood')this.air.water=max(this.air.water,.8*min(1,max(0,cataclysm.level)))}
     return quiet?[]:cues
   }
 }

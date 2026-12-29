@@ -1,4 +1,9 @@
 import {restoreMarks,towerPanel} from './tower-panel'
+import {ancients} from './ancient'
+import {disasters} from './disasters'
+import {DISASTERS,DISASTER_NAMES,type Disaster} from './choices'
+import {ACT} from './colossus'
+import {OPENING} from './place'
 import {keystone} from './seal-stone'
 import {DOING} from './haunts'
 import {Activity,FrameBudget,graphics} from './graphics'
@@ -71,6 +76,12 @@ export type World3D={focus(on:boolean):void;graphics(value:string):void;roster(n
   look(season:string,style:string):void;
   /** Festivals and rare nights on or off. */
   festivals(on:boolean):void;
+  /** Whether an Ancient may wake by itself, and a call to wake it now. */
+  ancients(on:boolean):void;
+  wakeAncient():void;
+  /** Whether a legend may change the whole Valley by itself, and a call to do it now, by the name of the disaster. */
+  disasters(on:boolean):void;
+  callDisaster(kind:string):void;
   glitter(on:boolean):void;
   previewTemple(gen:number):void;
   /** Show one of them now, for a while. */
@@ -211,6 +222,10 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   seeker.onclick=()=>{const {hero}=world,[x,,z]=scene.shot.at;options.say?.(world.relics.hint(stroll?[hero.x,hero.z]:[x,z]));canvas.focus()}
   const seal=icon('<path d="M12 2 4 10l8 12 8-12zM4 10h16M12 2 9 10l3 12 3-12z"/>','Seal Tower · All pets · Right-click for star charts','spark-seal',extras)
   const tower=towerPanel(seal,()=>world)
+  /** Asked to show an Ancient, the camera goes to the mountains by itself, until the viewer takes it. */
+  let escort:{home:View;to:View}|undefined
+  const giants=ancients(()=>world,()=>({yaw:scene.yaw,wide:scene.focus<0&&scene.zoom<1.3}),text=>options.say?.(text))
+  const dooms=disasters(()=>world,text=>options.say?.(text))
   const rover=icon('<path d="M12 9V3m0 0L9.6 5.4M12 3l2.4 2.4M12 15v6m0 0-2.4-2.4M12 21l2.4-2.4M9 12H3m0 0 2.4-2.4M3 12l2.4 2.4M15 12h6m0 0-2.4-2.4M21 12l-2.4 2.4"/>','','spark-roam',extras)
   const showRoam=()=>{rover.setAttribute('aria-pressed',String(wild));rover.title=wild?'The pets roam the whole map \u00b7 call them back into the picture (F)':'The pets keep to the picture \u00b7 let them roam the whole map (F)';rover.setAttribute('aria-label',rover.title)}
   const roam=(on:boolean)=>{wild=on;world.roam(on||!!stroll);showRoam()}
@@ -404,6 +419,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   walker.onclick=()=>{if(stroll)stopWalk();else walk_();canvas.focus()}
   /** The viewer takes the camera: it stays right where the film left it. */
   const mine=()=>{
+    escort=undefined
     leave(true)
     if(!director)return
     scene.takeOver();endTour()
@@ -512,7 +528,13 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       }
     }
     tower.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0)
-    trio.update(world,!tower.panel.hidden||!!stroll||!!watch||!!director||scene.focus>=0)
+    giants.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0||!!site||!!world.cataclysm||!!dooms.waiting)
+    dooms.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0||!!site||!!world.colossus)
+    const doom=world.cataclysm?world.cataclysm.kind+' '+world.cataclysm.act:''
+    if(canvas.dataset.disaster!==doom)canvas.dataset.disaster=doom
+    const act=world.colossus?.act??''
+    if(canvas.dataset.ancient!==act)canvas.dataset.ancient=act
+    trio.update(world,!!world.colossus||!!world.cataclysm||!tower.panel.hidden||!!stroll||!!watch||!!director||scene.focus>=0)
     paint()
     speaker.play(listener.hear(world,stroll?ear:at=>scene.locate(at),!!stroll),listener.air)
     if(world.gathering){
@@ -586,7 +608,14 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       keep()
     }
     // A hand on the camera has priority.
-    whirl+=((spinning&&!drag&&!pinch&&!director&&!stroll?SPIN:0)-whirl)*(1-Math.exp(-dt*2.5))
+    if(escort){
+      // To the mountains, and when they lie down again, back to where the viewer was.
+      const back=(world.colossus?.t??ACT.end)>ACT.sink+5,to=back?escort.home:escort.to,k=1-Math.exp(-dt*1.7),turn=Math.atan2(Math.sin(to.yaw-scene.yaw),Math.cos(to.yaw-scene.yaw))
+      scene.yaw+=turn*k;scene.pitch+=(to.pitch-scene.pitch)*k;scene.zoom+=(to.zoom-scene.zoom)*k;scene.spot=[0,1].map(i=>scene.spot[i]+(to.spot[i]-scene.spot[i])*k) as [number,number]
+      if(back&&!world.colossus&&Math.abs(turn)+Math.abs(to.zoom-scene.zoom)+Math.hypot(to.spot[0]-scene.spot[0],to.spot[1]-scene.spot[1])*.05<.004){Object.assign(scene,{...to,spot:[...to.spot]});escort=undefined}
+    }
+    // While an Ancient stands there, the camera does not turn by itself.
+    whirl+=((spinning&&!world.colossus?.active&&!escort&&!drag&&!pinch&&!director&&!stroll?SPIN:0)-whirl)*(1-Math.exp(-dt*2.5))
     if(whirl>1e-4&&!stroll)(watch??scene).yaw+=whirl*dt
   }
   for(const [button,way] of [[ahead,1],[back,-1]] as const){
@@ -1010,6 +1039,8 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   let quietUntil=0
   try{quietUntil=Number(localStorage.getItem(quietKey))||0}catch{/* Storage may be restricted. */}
   const raise=(aspect:Aspect)=>{
+    // Its stones would rise in the middle of a fight. A visit that is due comes as soon as the Ancient sleeps.
+    if(world.colossus||world.cataclysm){if(preview)options.say?.(world.colossus?'The shrine waits until the Ancient sleeps':'The shrine waits until the Valley has healed');preview=undefined;return}
     world.sanctuary=new Sanctuary(aspect,world.time)
     delete canvas.dataset.resonance
     canvas.dataset.seals='0'
@@ -1036,6 +1067,28 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     const aspect=preview?.aspect??scheduled,site=world.sanctuary
     if(!aspect){site?.dismiss(world.time);return}
     if(site?.aspect!==aspect||site.fading)raise(aspect)
+  }
+  const wakeAncient=()=>{
+    if(page!==HOME||!settled||idle||cover?.open||world.place.region.gen!==VALLEY){options.say?.('The Ancients sleep below Lantern Valley');return}
+    if(world.colossus)return
+    // It is seen from the still camera, with the whole Valley in the picture.
+    if(stroll||watch||director||scene.focus>=0){options.say?.('Return to the view of the Valley first');return}
+    const home=viewNow()
+    // Whoever can see the mountains already, keeps the view as it is.
+    const faces=Math.cos(home.yaw-OPENING)>.9,wide=home.zoom<1.3
+    if(giants.call())escort={home,to:{zoom:wide?home.zoom:1,yaw:faces?home.yaw:OPENING,pitch:Math.min(.75,Math.max(.36,home.pitch)),spot:wide?home.spot:[0,0]}}
+    else options.say?.('The Ancient waits until the altar is quiet')
+  }
+  const callDisaster=(name:string)=>{
+    if(!DISASTERS.includes(name as Disaster))return
+    const kind=name as Disaster,{legend}=DISASTER_NAMES[kind]
+    if(page!==HOME||!settled||idle||cover?.open||world.place.region.gen!==VALLEY){options.say?.('The disasters of the legends happen in Lantern Valley');return}
+    if(stroll||watch||director||scene.focus>=0){options.say?.('Return to the view of the Valley first');return}
+    const answer=dooms.call(kind)
+    if(answer==='coming')options.say?.(world.find(DISASTER_NAMES[kind].id)?legend+' begins as soon as the Valley is quiet':'The altar calls '+legend+' first')
+    else if(answer==='absent')options.say?.(legend+' is not in your collection, or switched off under Pets')
+    else if(answer==='busy')options.say?.('Something great is going on already')
+    else if(answer==='still')options.say?.('Disasters are all movement, so they rest while reduced motion is on')
   }
   const previewTemple=(gen:number)=>{
     if(gen!==DAWN&&gen!==MOON)return
@@ -1157,5 +1210,5 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     }
     if(!stopped)speaker.voices(known)
   }
-  return {focus,previewTemple,glitter(on){scene.glitter=on;canvas.dataset.glitter=String(on)},graphics(value){budget=new FrameBudget(graphics(value))},festivals(on){festive=on;world.feasts.on=on},celebrate(what){if(world.feasts.show(what)&&!world.place.region.cycle)options.say?.('Nights fall in the Valley and the Arena. Go there to see it')},model,roster,cries,work,hide,settle,sound(on,levels){speaker.loud(levels);if(on!==speaker.on){speaker.switch(on);showSound()}},seeThrough(on){scene.through=on},roam,spirits(crowd,scale){folk=[crowd,scale];world.wilds.populate(...folk)},look(when,look){season=when;style=look;world.seasons.choose(when);world.wilds.dress(look)},aura(power){if(Number.isFinite(power))world.auras.power=halo=Math.max(0,Math.min(1.5,power))},setSize(percent){world.size=Math.max(.5,Math.min(1.8,percent/100))},dispose}
+  return {focus,previewTemple,glitter(on){scene.glitter=on;canvas.dataset.glitter=String(on)},graphics(value){budget=new FrameBudget(graphics(value))},festivals(on){festive=on;world.feasts.on=on},ancients(on){giants.allow(on)},wakeAncient,disasters(on){dooms.allow(on)},callDisaster,celebrate(what){if(world.feasts.show(what)&&!world.place.region.cycle)options.say?.('Nights fall in the Valley and the Arena. Go there to see it')},model,roster,cries,work,hide,settle,sound(on,levels){speaker.loud(levels);if(on!==speaker.on){speaker.switch(on);showSound()}},seeThrough(on){scene.through=on},roam,spirits(crowd,scale){folk=[crowd,scale];world.wilds.populate(...folk)},look(when,look){season=when;style=look;world.seasons.choose(when);world.wilds.dress(look)},aura(power){if(Number.isFinite(power))world.auras.power=halo=Math.max(0,Math.min(1.5,power))},setSize(percent){world.size=Math.max(.5,Math.min(1.8,percent/100))},dispose}
 }

@@ -2,6 +2,7 @@ import {setupSettings} from './settings-tabs'
 import {readJournal,cacheJournal,journal,type Journal} from './spark-journal'
 import {channelKeys,isBell,isMode,type Levels,type Mode,type Settings as SoundSettings} from './spark-mix'
 import {usageBar} from './usage-bar'
+import {readDock,readPlace,readSize,usageDock,type DockChoice} from './usage-dock'
 import {Activity,graphics} from './world3d/graphics'
 import {usageDetail,share,memory as sizeOf,type Machine,type Provider} from './usage-detail'
 import type {World3D,start as startWorld3D,curtain as openCurtain} from './world3d'
@@ -119,7 +120,8 @@ function resourcePlot(id:string,color:string){
   const history:number[]=[],mine:number[]=[]
   const draw=()=>{
     // As many pixels as the screen shows, so the line stays sharp in a tall bar.
-    const w=Math.max(1,Math.round(plot.clientWidth*devicePixelRatio)),h=Math.max(1,Math.round(plot.clientHeight*devicePixelRatio)),line=1.5*devicePixelRatio
+    const ratio=devicePixelRatio*((plot as {currentCSSZoom?:number}).currentCSSZoom??1)
+    const w=Math.max(1,Math.round(plot.clientWidth*ratio)),h=Math.max(1,Math.round(plot.clientHeight*ratio)),line=1.5*ratio
     if(plot.width!==w||plot.height!==h){plot.width=w;plot.height=h}else chart.clearRect(0,0,w,h)
     if(!history.length)return
     chart.beginPath()
@@ -331,11 +333,31 @@ function applyRows(hidden:unknown){
   const providers=Array.from(document.querySelectorAll<HTMLElement>('#arena-hud .quota-provider'))
   for(const row of providers)row.hidden=excluded.includes(row.dataset.provider!)
   document.getElementById('arena-hud')!.dataset.rows=String(providers.filter(row=>!row.hidden).length)
-  bar?.fit();explain(true)
+  bar?.fit();side?.fit();explain(true)
 }
-let bar:ReturnType<typeof usageBar>|undefined
+let bar:ReturnType<typeof usageBar>|undefined,side:ReturnType<typeof usageDock>|undefined
 applyRows(initial?.hiddenRows)
 if(!settings)bar=usageBar(meter,document.getElementById('arena-hud')!,drawer.box,()=>explain(true))
+const dockOption=document.querySelector<HTMLSelectElement>('#spark-dock-option')!
+const placeOption=document.querySelector<HTMLSelectElement>('#spark-place-option')!
+const saveDock=(choice:DockChoice)=>{if(choice.place)placeOption.value=choice.place;if(choice.dock)dockOption.value=choice.dock;api?.postMessage({type:'spark-dock-set',...choice})}
+if(!settings)side=usageDock(meter,document.getElementById('arena-hud')!,drawer,context=>{bar?.size(context);explain(true)},saveDock)
+const [usageSize,contextSize]=['usage','context'].map(k=>document.querySelector<HTMLInputElement>('#spark-'+k+'-size-option')!)
+function showSizes(){
+  for(const input of [usageSize,contextSize])input.nextElementSibling!.textContent=input.value+'%'
+  side?.size(Number(usageSize.value),Number(contextSize.value))
+}
+function showDock(value:{dock?:unknown;place?:unknown;usage?:unknown;context?:unknown}){
+  if('usage' in value){usageSize.value=String(readSize(value.usage));contextSize.value=String(readSize(value.context));showSizes()}
+  if('place' in value){placeOption.value=readPlace(value.place);side?.put(readPlace(value.place))}
+  const dock=readDock(value.dock);dockOption.value=dock;side?.show(dock)
+}
+{const d=document.body.dataset;showDock({dock:d.sparkDock,place:d.sparkContextPlace,usage:Number(d.sparkUsageSize??100),context:Number(d.sparkContextSize??100)})}
+dockOption.onchange=()=>{const dock=readDock(dockOption.value);showDock({dock});saveDock({dock})}
+placeOption.onchange=()=>{const place=readPlace(placeOption.value);side?.put(place);saveDock({place})}
+usageSize.oninput=contextSize.oninput=showSizes
+usageSize.onchange=()=>api?.postMessage({type:'spark-dock-set',usage:Number(usageSize.value)})
+contextSize.onchange=()=>api?.postMessage({type:'spark-dock-set',context:Number(contextSize.value)})
 for(const input of rowToggles)input.onchange=()=>{applyRows(hiddenRows());publish()}
 function preferences(){return {zoom:petZoom,skills:readSkills(),hiddenRows:hiddenRows()}}
 function publish(){api?.postMessage({type:'preferences',...preferences()})}
@@ -387,6 +409,14 @@ glitterOption.onchange=()=>{world3D?.glitter(glitterOption.checked);api?.postMes
 for(const [id,gen] of [['sunwake',11],['moonwell',12]] as const){
   document.querySelector<HTMLButtonElement>('#spark-'+id)!.onclick=()=>api?.postMessage({type:'spark-temple-preview',gen})
 }
+document.querySelector<HTMLButtonElement>('#spark-wake-ancient')!.onclick=()=>api?.postMessage({type:'spark-ancient-wake'})
+const ancientsOption=document.querySelector<HTMLInputElement>('#spark-ancients-option')!
+ancientsOption.checked=document.body.dataset.sparkAncients!=='false'
+ancientsOption.onchange=()=>{world3D?.ancients(ancientsOption.checked);api?.postMessage({type:'spark-spirits-set',ancients:ancientsOption.checked})}
+document.querySelector<HTMLButtonElement>('#spark-call-disaster')!.onclick=()=>api?.postMessage({type:'spark-disaster-call',kind:document.querySelector<HTMLSelectElement>('#spark-disaster-kind')!.value})
+const disastersOption=document.querySelector<HTMLInputElement>('#spark-disasters-option')!
+disastersOption.checked=document.body.dataset.sparkDisasters!=='false'
+disastersOption.onchange=()=>{world3D?.disasters(disastersOption.checked);api?.postMessage({type:'spark-spirits-set',disasters:disastersOption.checked})}
 const festivalsOption=document.querySelector<HTMLInputElement>('#spark-festivals-option')!
 festivalsOption.checked=document.body.dataset.sparkFestivals!=='false'
 festivalsOption.onchange=()=>{world3D?.festivals(festivalsOption.checked);api?.postMessage({type:'spark-spirits-set',festivals:festivalsOption.checked})}
@@ -446,6 +476,10 @@ for(const {key,input} of sliders){
 window.addEventListener('message',({data})=>{
   if(data?.type==='spark-sound'){showSound(data);world3D?.sound(soundOption.checked,levels())}
   if(data?.type==='spark-temple-preview')world3D?.previewTemple(Number(data.gen))
+  if(data?.type==='spark-ancient-wake')world3D?.wakeAncient()
+  if(data?.type==='spark-disaster')world3D?.callDisaster(String(data.kind))
+  if(data?.type==='spark-spirits'&&typeof data.disasters==='boolean'){disastersOption.checked=data.disasters;world3D?.disasters(data.disasters)}
+  if(data?.type==='spark-spirits'&&typeof data.ancients==='boolean'){ancientsOption.checked=data.ancients;world3D?.ancients(data.ancients)}
   if(data?.type==='spark-spirits'&&typeof data.glitter==='boolean'){glitterOption.checked=data.glitter;world3D?.glitter(data.glitter)}
   if(data?.type==='spark-spirits'){spiritsOption.value=String(Number(data.count));spiritSizeOption.value=String(Number(data.size));auraOption.value=String(Number(data.aura));showSpirits();if(data.season)seasonOption.value=String(data.season);if(data.style)styleOption.value=String(data.style);if(typeof data.festivals==='boolean'){festivalsOption.checked=data.festivals;world3D?.festivals(data.festivals)}showLook()}
   if(data?.type==='spark-feast')world3D?.celebrate(String(data.feast))
@@ -458,6 +492,7 @@ window.addEventListener('message',({data})=>{
   }
   if(data?.type==='spark-focus'){hostFocus=data.on===true;world3D?.focus(hostFocus)}
   if(data?.type==='spark-graphics')showGraphics(data.mode)
+  if(data?.type==='spark-dock')showDock(data)
   if(data?.type==='spark-roam'){roamOption.checked=data.on===true;world3D?.roam(roamOption.checked)}
   if(data?.type==='spark-through'){throughOption.checked=data.on===true;world3D?.seeThrough(throughOption.checked)}
 })
@@ -741,7 +776,7 @@ async function load3D(source:string):Promise<boolean>{
       },
       lost:()=>{leave3D(surface);void load().catch(loadFailed)},
     })
-    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked);showSpirits();showLook();world3D.glitter(glitterOption.checked);world3D.festivals(festivalsOption.checked)
+    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked);showSpirits();showLook();world3D.glitter(glitterOption.checked);world3D.festivals(festivalsOption.checked);world3D.disasters(disastersOption.checked);world3D.ancients(ancientsOption.checked)
     if(api)api.postMessage({type:'spark-models-ready'})
     else world3D.roster([])
     return true

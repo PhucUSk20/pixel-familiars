@@ -136,15 +136,19 @@ export class Place {
     return list
   }
   /** What a pet stands on: the ground, or the surface of the water. */
-  surface(x:number,z:number){const isle=this.isles.length?this.isleAt(x,z):undefined;return isle?isle.y+isle.chart.surface(x-isle.x,z-isle.z):this.region.chart?.surface(x,z)??max(LEVEL,this.height(x,z))}
-  wet(x:number,z:number){const isle=this.isles.length?this.isleAt(x,z):undefined;return isle?isle.chart.zoneAt(x-isle.x,z-isle.z)?.ground==='water':this.region.chart?this.region.chart.zoneAt(x,z)?.ground==='water':this.water(x,z)<0}
+  surface(x:number,z:number){const y=this.bed(x,z);return this.flood!==undefined&&y<this.flood?this.flood:y}
+  /** The same without a flood. The ways over the land are made for this one. */
+  bed(x:number,z:number){const isle=this.isles.length?this.isleAt(x,z):undefined;return isle?isle.y+isle.chart.surface(x-isle.x,z-isle.z):this.region.chart?.surface(x,z)??max(LEVEL,this.height(x,z))}
+  /** How high the sea stands over the land, while it does. */
+  flood?:number
+  wet(x:number,z:number){if(this.flood!==undefined&&this.flood>this.height(x,z)+.1&&!(this.isles.length&&this.isleAt(x,z)))return true;const isle=this.isles.length?this.isleAt(x,z):undefined;return isle?isle.chart.zoneAt(x-isle.x,z-isle.z)?.ground==='water':this.region.chart?this.region.chart.zoneAt(x,z)?.ground==='water':this.water(x,z)<0}
   /** Where a walker can stand. These pets walk on water too, but not on lava, over a ledge or through scenery. */
   footing(x:number,z:number,radius=.8){
     const {chart}=this.region
     if(!(chart?this.within(x,z)>radius*.7+.5:hypot(x,z)<this.radius*.9-radius)||this.lava(x,z)<radius*.55+.15)return false
     // Stairs are steep by nature, and narrower than a large body.
     const stairs=chart?.zoneAt(x,z)?.ground==='stairs'&&!(this.isles.length&&this.isleAt(x,z)),r=stairs?.3:max(.6,radius*.5)
-    if(hypot(this.surface(x+r,z)-this.surface(x-r,z),this.surface(x,z+r)-this.surface(x,z-r))/(2*r)>(stairs?1:.62))return false
+    if(hypot(this.bed(x+r,z)-this.bed(x-r,z),this.bed(x,z+r)-this.bed(x,z-r))/(2*r)>(stairs?1:.62))return false
     return !this.blocked(x,z,radius*.55)
   }
   /** Whether a jump from one point to the other stays over the map and clear of anything tall. */

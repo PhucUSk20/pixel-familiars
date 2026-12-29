@@ -227,7 +227,7 @@ export class Fauna {
     for(const b of this.birds)this.flit(world,b,dt,landed)
   }
   private scared(world:World,x:number,y:number,z:number,landed:readonly {at:Vec3;foe:number}[],near:number){
-    return landed.some(l=>hypot(l.at[0]-x,l.at[2]-z)<5+2*l.foe)||world.creatures.some(c=>hypot(c.center[0]-x,c.center[2]-z)<c.radius+near&&abs(c.center[1]-y)<c.height*.5+near+.5)
+    return !!world.colossus?.dread||!!world.cataclysm?.dread||landed.some(l=>hypot(l.at[0]-x,l.at[2]-z)<5+2*l.foe)||world.creatures.some(c=>hypot(c.center[0]-x,c.center[2]-z)<c.radius+near&&abs(c.center[1]-y)<c.height*.5+near+.5)
   }
   private swim(world:World,f:Fish,dt:number,landed:readonly {at:Vec3;foe:number}[]){
     const {random}=this,{time}=world
@@ -382,6 +382,10 @@ export class FaunaPainter {
     }
     this.into=this.solid
   }
+  set move(to:((p:Vec3)=>Vec3)|undefined){this.solid.move=this.ghosts.move=to}
+  set fade(of:((p:Vec3)=>number)|undefined){this.solid.fade=this.ghosts.fade=of}
+  /** What stands where, to be kept and shown again. */
+  tracks(){return [this.solid,this.ghosts].map(h=>({read:()=>h.keep(),write:(a:Float32Array,b:Float32Array,share:number)=>{h.show(a,b,share);h.send()}}))}
   /** Say for this frame who stands where. */
   gather(world:World){
     const {fauna,place,time,effects,skies,wilds}=world

@@ -80,6 +80,8 @@ export class Creature {
   since=0
   /** Standing still for a transformation. */
   hold=false
+  /** So many seconds it has lived while time stood still for everybody else. */
+  ahead=0
   /** Scale on top of `size` while it changes or is absorbed. */
   swell=1
   /** 0 visible, 1 gone into a portal. */
@@ -682,6 +684,10 @@ export type Morph={pet:Creature;change:Change;to:Slot;t:number;back:boolean;swap
 /** The simulation behind Spark 3D. It draws nothing, so it also runs in tests. */
 export class World {
   tower?:SealTower
+  /** An Ancient that has woken below the map. */
+  colossus?:import('./colossus').Colossus
+  /** A disaster of a legend that changes the whole map for a while. */
+  cataclysm?:import('./cataclysm').Cataclysm
   /** What an altar leaves behind when it has gone. */
   afterglow?:import('./afterglow').Afterglow
   readonly sealMarks=new Map<string,number>()
@@ -727,6 +733,8 @@ export class World {
   readonly place:Place
   size=1
   time=0
+  /** Runs on while time itself stands still, for the camera and whoever is not held. */
+  clock=0
   /** Whether pets change form by themselves. */
   evolves=false
   /** Whether a form can be drawn yet. The page answers no while its model is loading. */
@@ -1362,7 +1370,14 @@ export class World {
   }
   advance(ms:number){
     const elapsed=min(100,max(0,ms))
-    const step=this.sanctuary&&!this.skies.still&&!this.gaze?this.sanctuary.step(elapsed,this.time):elapsed,dt=step/1000
+    this.clock+=elapsed/1000
+    const {cataclysm}=this
+    if(cataclysm){
+      cataclysm.update(this,elapsed/1000)
+      if(cataclysm.over)this.cataclysm=undefined
+      if(cataclysm.frozen){this.suspend(cataclysm,elapsed/1000);return}
+    }
+    const step=(this.sanctuary&&!this.skies.still&&!this.gaze?this.sanctuary.step(elapsed,this.time):elapsed)*(this.cataclysm?.pace??1),dt=step/1000
     this.time+=dt;this.beat=dt
     this.sync()
     this.takeAim(step)
@@ -1371,7 +1386,7 @@ export class World {
       // Moves here are staged one by one, so nobody prepares a clash in mid-air.
       for(const a of this.social.actors.values()){
         a.dueling=false
-        if(this.tower&&!this.tower.end)a.next=max(a.next,this.social.clock+300)
+        if(this.tower&&!this.tower.end||this.colossus?.active||this.cataclysm?.active)a.next=max(a.next,this.social.clock+300)
       }
       this.social.advance(min(50,left))
     }
@@ -1385,11 +1400,13 @@ export class World {
       else if(this.fought.delete(a.id))a.next=max(a.next,this.social.clock+3000+this.random()*5500)
     }
     // Let current actions finish, without starting a new fight or rotating the roster.
-    const gathering=!!this.tower&&!this.tower.end
+    const gathering=!!this.tower&&!this.tower.end||!!this.colossus?.active||!!this.cataclysm?.active
     const rest=gathering||!!this.afterglow?.quiet(this)
     if(!rest||this.morph)this.rites(dt)
     if(!rest||this.clash)this.fights(dt)
     this.tower?.update(this)
+    this.colossus?.update(this,dt)
+    if(this.colossus?.over)this.colossus=undefined
     if(!gathering)this.gathering?.update()
     for(const c of [...this.creatures])if(c.passage)this.travel(c,dt)
     for(const c of this.creatures){
@@ -1397,14 +1414,14 @@ export class World {
       if(!actor)continue
       if(c.aura&&(c.aura.t+=dt)>AURA)c.aura=undefined
       const spell=this.social.spells.find(s=>s.owner===c.id),shot=spell&&this.shots.get(spell.id)
-      const foe:Mark|undefined=shot?.ghost??this.find(spell?.aim??(actor.state==='charge'?actor.target:undefined))
+      const foe:Mark|undefined=shot?.ghost??this.colossus?.foe(c.id)??this.find(spell?.aim??(actor.state==='charge'?actor.target:undefined))
       // Whoever is aimed at looks back at the one who aims.
       const hunter=[...this.shots.values()].find(s=>s.foe===c.id)?.user??[...this.aims.keys()].find(id=>this.social.actors.get(id)?.target===c.id)
       c.focus=c.hold?undefined:foe?.center??this.find(hunter)?.center
       c.pressed=this.effects.pressed.has(c.id)
       const move=MOVES[spell?moveOf(spell)??'':actor.state==='charge'?c.species.moves[this.plan(c)]:'']
       if(foe&&move&&!move.self&&!c.hold&&!c.handed&&(spell||!move.touch))c.lungeAt(move.touch??'back',spell?min(1,spell.age/spell.duration):0,foe,dt)
-      c.update(dt,this.time,actor,this.find(actor.target),this.size,this.creatures)
+      c.update(dt,this.time+c.ahead,actor,this.find(actor.target),this.size,this.creatures)
       if(actor.state==='charge'&&move&&!c.firing){
         this.effects.gather(c.muzzle,TINT[move.kind],.8,scaleOf(c))
       }
@@ -1416,9 +1433,11 @@ export class World {
     this.effects.update(dt,this.time,this.social.spells,this.social.bursts,id=>id?.startsWith('species:')?this.creatures.find(c=>c.species.name===id.slice(8)):this.find(id))
     this.ceremony()
     this.tower?.draw(this)
+    this.colossus?.draw(this)
+    this.cataclysm?.draw(this)
     this.afterglow?.update(this);this.afterglow?.draw(this)
     if(this.sealMarks.size&&this.auras.power)drawMarks(this)
-    this.feasts.update(this,dt);this.skies.update(this,dt);this.vigil.update(this,dt);this.seasons.update(this,dt)
+    this.feasts.update(this,dt);this.skies.update(this,dt);this.cataclysm?.weather(this);this.vigil.update(this,dt);this.seasons.update(this,dt)
     this.magic.update(this,dt);this.bell.update(this,dt);this.divine.update(this,dt);this.relics.update(this,dt);this.rift.update(this,dt)
     this.effects.weathered=this.skies
     this.presence.update(this,dt);this.auras.update(this,dt);this.terastal.update(this,dt);this.overdrive.update(this,dt)
@@ -1432,6 +1451,12 @@ export class World {
     this.fauna.update(this,dt,this.effects.landed)
     // Moves and rites have brighter lights, so they go first.
     this.effects.light??=this.presence.light
+  }
+  /** Time stands still. Nothing lives on but the one who holds it. */
+  private suspend(c:NonNullable<World['cataclysm']>,dt:number){
+    const pet=this.find(c.lord),actor=pet&&this.social.actors.get(pet.id)
+    if(pet&&actor){pet.ahead+=dt-(this.time-c.before);pet.update(dt,this.time+pet.ahead,actor,undefined,this.size,this.creatures)}
+    c.draw(this)
   }
   /** A roar from someone who has nothing else to do. */
   hail(id:string){const pet=this.find(id),free=!!pet&&this.idle(pet)&&!pet.passage;if(free)this.greet(id);return free||!pet}

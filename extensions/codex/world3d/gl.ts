@@ -31,6 +31,7 @@ export class Shader {
   vec2(name:string,x:number,y:number){this.gl.uniform2f(this.at(name),x,y);return this}
   vec3(name:string,value:ArrayLike<number>){this.gl.uniform3fv(this.at(name),value as Float32Array);return this}
   vec3s(name:string,value:Float32Array){this.gl.uniform3fv(this.at(name),value);return this}
+  /** One vec4 or a whole array of them. */
   vec4(name:string,value:ArrayLike<number>){this.gl.uniform4fv(this.at(name),value as Float32Array);return this}
   mat4(name:string,value:Float32Array){this.gl.uniformMatrix4fv(this.at(name),false,value);return this}
 }
@@ -61,17 +62,38 @@ export class Mesh {
     }
     gl.bindVertexArray(null)
   }
+  private cut?:{buffer:WebGLBuffer;from:number[];count:number[]}
+  /** Which of its parts is drawn, after `divide`. Without parts, or with -1, it is drawn whole. */
+  only=-1
+  /** Sort the triangles into parts, so a part can be drawn alone. `into` names all parts that a triangle at x, z of this size may touch. */
+  divide(parts:number,into:(x:number,z:number,size:number,put:(part:number)=>void)=>void){
+    const {gl,count}=this;this.whole();if(this.indices||!count)return
+    const at=new Float32Array(count*3),lists=Array.from({length:parts},()=>({n:0,at:new Uint32Array(1<<14)}));let i=0
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.buffers[0]);gl.getBufferSubData(gl.ARRAY_BUFFER,0,at);gl.bindBuffer(gl.ARRAY_BUFFER,null)
+    const put=(part:number)=>{const l=lists[part];if(l.n+3>l.at.length){const more=new Uint32Array(l.at.length*2);more.set(l.at);l.at=more}l.at[l.n++]=i;l.at[l.n++]=i+1;l.at[l.n++]=i+2}
+    for(;i<count;i+=3){
+      const o=i*3,x=at[o],z=at[o+2],u=Math.hypot(at[o+3]-x,at[o+5]-z),v=Math.hypot(at[o+6]-x,at[o+8]-z)
+      into(x,z,u>v?u:v,put)
+    }
+    const buffer=gl.createBuffer()!,from:number[]=[];let sum=0
+    gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,lists.reduce((n,l)=>n+l.n,0)*4,gl.STATIC_DRAW)
+    for(const l of lists){from.push(sum*4);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,sum*4,l.at,0,l.n);sum+=l.n}
+    gl.bindVertexArray(null);this.cut={buffer,from,count:lists.map(l=>l.n)}
+  }
+  /** Forget the parts. */
+  whole(){this.only=-1;if(this.cut)this.gl.deleteBuffer(this.cut.buffer);this.cut=undefined}
   /** Draw only the first vertices, for a mesh that is filled anew. */
   limit(count:number){this.count=count}
   update(index:number,data:Float32Array|Int8Array|Uint8Array,length:number){
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER,this.buffers[index])
     this.gl.bufferSubData(this.gl.ARRAY_BUFFER,0,data,0,length)
   }
-  dispose(){for(const b of this.buffers)this.gl.deleteBuffer(b);this.gl.deleteVertexArray(this.vao)}
+  dispose(){this.whole();for(const b of this.buffers)this.gl.deleteBuffer(b);this.gl.deleteVertexArray(this.vao)}
   draw(instances?:number){
     if(instances===0)return
     this.gl.bindVertexArray(this.vao)
-    if(this.indices)this.gl.drawElements(this.gl.TRIANGLES,this.count,this.gl.UNSIGNED_INT,0)
+    if(this.cut&&this.only>=0)this.gl.drawElements(this.gl.TRIANGLES,this.cut.count[this.only],this.gl.UNSIGNED_INT,this.cut.from[this.only])
+    else if(this.indices)this.gl.drawElements(this.gl.TRIANGLES,this.count,this.gl.UNSIGNED_INT,0)
     else if(instances===undefined)this.gl.drawArrays(this.gl.TRIANGLES,0,this.count)
     else this.gl.drawArraysInstanced(this.gl.TRIANGLES,0,this.count,instances)
   }
@@ -141,4 +163,14 @@ export function project(m:Float32Array,p:Vec3):[number,number]{
   const w=ahead(m,p),x=m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],y=m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13]
   // Behind the camera nothing is in the picture.
   return w>.01?[x/w,y/w]:[x<0?-9:9,9]
+}
+/** One matrix after the other: what `b` does, seen through `a`. */
+export function product(a:Float32Array,b:Float32Array){
+  const out=new Float32Array(16)
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){let sum=0;for(let k=0;k<4;k++)sum+=a[k*4+j]*b[i*4+k];out[i*4+j]=sum}
+  return out
+}
+/** The mirror image of everything at the plane `p.n = far`. */
+export function mirrorAt([x,y,z]:Vec3,far:number){
+  return new Float32Array([1-2*x*x,-2*x*y,-2*x*z,0,-2*x*y,1-2*y*y,-2*y*z,0,-2*x*z,-2*y*z,1-2*z*z,0,2*far*x,2*far*y,2*far*z,1])
 }

@@ -165,6 +165,10 @@ export class Shapes {
 /** One group of small bodies that are drawn together. */
 export class Herd {
   count=0
+  /** While the land is somewhere else than the simulation says, small bodies go with it. */
+  move?:(p:Vec3)=>Vec3
+  /** Where the land goes back into light, small things go with it: 0 gone, 1 whole. */
+  fade?:(p:Vec3)=>number
   private raw=new Float32Array(512*FLOATS)
   private kinds=new Uint16Array(512)
   private sorted=new Float32Array(PER*FLOATS)
@@ -179,12 +183,24 @@ export class Herd {
   private bind(){const {gl}=this;gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,this.table)}
   private free(){this.gl.activeTexture(this.gl.TEXTURE0)}
   clear(){this.count=0}
+  /** All of them as one list of numbers, to be shown again later. */
+  keep(){const n=this.count,out=new Float32Array(1+n*(FLOATS+1));out[0]=n;out.set(this.kinds.subarray(0,n),1);out.set(this.raw.subarray(0,n*FLOATS),1+n);return out}
+  /** Somewhere between two such lists. Whoever is in only one of them stands where that one says. */
+  show(a:Float32Array,b:Float32Array,share:number){
+    const from=share<.5?a:b,other=share<.5?b:a,n=this.count=from[0],same=other[0]===n,q=share<.5?share:1-share
+    while(n*FLOATS>this.raw.length){this.raw=new Float32Array(this.raw.length*2);this.kinds=new Uint16Array(this.kinds.length*2)}
+    this.kinds.set(from.subarray(1,1+n));this.raw.set(from.subarray(1+n,1+n+n*FLOATS))
+    if(same)for(let i=0;i<n;i++)if(from[1+i]===other[1+i]){
+      const o=i*FLOATS,k=1+n+o,far=abs(from[k]-other[k])+abs(from[k+1]-other[k+1])+abs(from[k+2]-other[k+2]);if(far<1.2)for(let j=0;j<3;j++)this.raw[o+j]+=(other[k+j]-from[k+j])*q
+    }
+  }
   /** `wash`: how far the colour turns into `tone`. `shine`: how much it glows at least. */
   add(body:Body,at:Vec3,yaw:number,size:number,pose:Pose=PLAIN,wash=0,tone:ArrayLike<number>=NONE,shine=0){
+    if(this.fade)size*=this.fade(at)
     if(size<.01||this.count>=MOST)return
     const i=this.count++,o=i*FLOATS
     if(o>=this.raw.length){const raw=new Float32Array(this.raw.length*2),kinds=new Uint16Array(this.kinds.length*2);raw.set(this.raw);kinds.set(this.kinds);this.raw=raw;this.kinds=kinds}
-    const {raw}=this
+    const {raw}=this;if(this.move)at=this.move(at)
     this.kinds[i]=this.shapes.of(body)
     raw[o]=at[0];raw[o+1]=at[1];raw[o+2]=at[2];raw[o+3]=yaw;raw[o+4]=size;raw[o+5]=pose[0];raw[o+6]=shine;raw[o+7]=wash
     for(let k=0;k<PARAMS;k++)raw[o+8+k]=pose[k+1]??0

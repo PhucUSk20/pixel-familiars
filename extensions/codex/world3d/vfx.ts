@@ -14,8 +14,8 @@ export const BALL={orb:0,shell:1,cells:2,dark:3,dome:4,prism:5}
 export const PIPE={beam:0,coil:1,flame:2,water:3,column:4,dark:5,funnel:6,prism:7,fire:8,streak:9,/** A column without hard sides: light from the sky. */shaft:4.1}
 /** Added to a pipe style: thin at the start and full at the end, like the tail of a comet. */
 export const TAPER=.5
-export const CARD={ring:0,portal:1,seal:2,blade:3,crack:4,glow:5,clock:6,flake:8,star:9,claw:10,mega:11,alpha:12,omega:13,delta:14,shield:15,patch:16,mist:17,blossom:18,fern:19,feather:20,plate:21,hex:22,veil:23,/** A wound in space, `t` how far it is open. */rent:24,/** Space that breaks like glass, up to the radius `t`. */shatter:25,/** A hole broken into space like into a pane of glass, with another sky behind it. */hole:26,/** A circle of magic: rings, runes, a star and small circles at its points. `seed` picks its design, `t` how much of it is drawn. */circle:27,/** The emblem of a legend (`seed`, see `sigils.ts`), `t` how much of it is drawn. */sigil:29,/** A round opening on a night sky with a cloud of the given colour, `t` how deep the dark is. */night:30}
-const SHAPES=['ball','pipe','card','gem'] as const
+export const CARD={ring:0,portal:1,seal:2,blade:3,crack:4,glow:5,clock:6,flake:8,star:9,claw:10,mega:11,alpha:12,omega:13,delta:14,shield:15,patch:16,mist:17,blossom:18,fern:19,feather:20,plate:21,hex:22,veil:23,/** A wound in space, `t` how far it is open. */rent:24,/** Space that breaks like glass, up to the radius `t`. */shatter:25,/** A hole broken into space like into a pane of glass, with another sky behind it. */hole:26,/** A circle of magic: rings, runes, a star and small circles at its points. `seed` picks its design, `t` how much of it is drawn. */circle:27,/** The emblem of a legend (`seed`, see `sigils.ts`), `t` how much of it is drawn. */sigil:29,/** A round opening on a night sky with a cloud of the given colour, `t` how deep the dark is. */night:30,/** A barrier of thin light, `seed` 0..4 picks how it is built, with .5 more it is made of dark glass, `t` how much of it is drawn. */ward:31,/** The front of a shock wave: a hair of light with a breath behind it. */wave:32,/** A glare: a point that is too bright to look at. */flare:33}
+const SHAPES=['ball','pipe','card','gem','dome'] as const
 type Shape=typeof SHAPES[number]
 /** So many shapes of one kind are drawn at a time. There may be thirty legends on a map, each with a sky of its own. */
 export const VFX_LIMIT=1200
@@ -27,7 +27,7 @@ const STRIDE=20
  */
 export class Vfx {
   readonly data=Object.fromEntries(SHAPES.map(s=>[s,new Float32Array(VFX_LIMIT*STRIDE)])) as Record<Shape,Float32Array>
-  readonly count:Record<Shape,number>={ball:0,pipe:0,card:0,gem:0}
+  readonly count:Record<Shape,number>={ball:0,pipe:0,card:0,gem:0,dome:0}
   time=0
   /** The camera of the last frame, for shapes that face it. */
   right:Vec3=[1,0,0]
@@ -64,6 +64,12 @@ export class Vfx {
     const c=cos(o.spin??0),s=sin(o.spin??0),wide=o.wide??1
     const x=add([u[0]*c*r,u[1]*c*r,u[2]*c*r],v,s*r),y=add([v[0]*c*r,v[1]*c*r,v[2]*c*r],u,-s*r)
     this.put('card',[x[0]*wide,x[1]*wide,x[2]*wide],y,o.floor?[...o.floor,0]:[0,0,0],at,color,alpha,style,o.t??0,o.seed??0,wide)
+  }
+  /** A picture on a curved skin: a bowl over the circle of radius `r` around `at`, `high` along `normal`. It stands in space like a thing, so it looks different from each side. */
+  dome(at:Vec3,normal:Vec3,r:number,high:number,color:Vec3,alpha=1,style=CARD.ward,o:{spin?:number;t?:number;seed?:number}={}){
+    if(r<.01)return
+    const n=unit(normal),[u,v]=around(n),c=cos(o.spin??0)*r,s=sin(o.spin??0)*r
+    this.put('dome',[u[0]*c+v[0]*s,u[1]*c+v[1]*s,u[2]*c+v[2]*s],[v[0]*c-u[0]*s,v[1]*c-u[1]*s,v[2]*c-u[2]*s],[n[0]*high,n[1]*high,n[2]*high],at,color,alpha,style,o.t??0,o.seed??0,1)
   }
   /** A solid crystal, spike or stone from `at` along `dir`. `glow` 1 shines by itself. */
   gem(at:Vec3,dir:Vec3,length:number,width:number,color:Vec3,glow=.3,alpha=1,thin=1){
@@ -124,7 +130,7 @@ void main(){
   vec3 w=m*p+vec3(r0.w,r1.w,r2.w);
   // The third column of a flat picture is free: it holds the height of the ground.
   over=shape==2&&r1.z>0.?(w.y-r0.z)/r1.z:1.;
-  facing=shape==3?w:m*n;dye=tint;what=info;
+  facing=shape==3?w:shape==4?m[0]*(2.*p.x/dot(m[0],m[0]))+m[1]*(2.*p.y/dot(m[1],m[1]))+m[2]/dot(m[2],m[2]):m*n;dye=tint;what=info;
   gl_Position=view*vec4(w,1.);
   // The still camera looks at everything from one side. The traveller stands in the middle of it, and light right before the eyes fades.
   seen=stand.w>0.?normalize(stand.xyz-w):eye;soft=stand.w>0.?smoothstep(.5,3.,gl_Position.w):1.;
@@ -136,6 +142,20 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 vec3 rainbow(float h){return .5+.5*cos(6.2832*(h+vec3(0.,.33,.67)));}
 float line(float d,float w){return smoothstep(w,w*.35,abs(d));}
+/** A line that is sharp at every distance: never thinner than a pixel, never softer than one. */
+float fine(float d,float w,float px){return 1.-smoothstep(max(w,px*.55)-px*.5,max(w,px*.55)+px*.5,abs(d));}
+/** Signed distance to a polygon with n sides around the middle. */
+float sides(vec2 p,float n,float r,float lean){float w=atan(p.y,p.x)-lean,s=6.2832/n;return cos(floor(.5+w/s)*s-w)*length(p)-r;}
+/** A band of runes, each made of a few strokes. y runs from -1 to 1 across the band. */
+float runes(float turn,float y,float count,float key,float px){
+  if(abs(y)>1.)return 0.;
+  float g=turn*count,id=floor(g)+key*37.;vec2 u=vec2((fract(g)-.5)*2.5,y);float h=hash(vec2(id,3.)),j=hash(vec2(id,9.)),l=hash(vec2(id,15.)),e=.13;
+  float q=fine(u.x-(h-.5)*.8,e,px)*step(abs(u.y),.74);
+  if(j>.35)q=max(q,fine(u.y-u.x*(l>.5?.9:-.9),e,px)*step(abs(u.x),.62));
+  if(l>.45)q=max(q,fine(u.y-(j-.5),e,px)*step(abs(u.x),.56));
+  if(j<.4)q=max(q,fine(length(u-vec2(0.,(l-.5)*.5))-.4,e,px));
+  return q;
+}
 /** Lines of a honeycomb. */
 float comb(vec2 p){
   vec2 s=vec2(1.,1.732),a=mod(p,s)-s*.5,b=mod(p-s*.5,s)-s*.5,g=dot(a,a)<dot(b,b)?a:b;g=abs(g);
@@ -187,7 +207,7 @@ void main(){
       a*=(.2+.55*smoothstep(-.1,.8,s)+.3*q)*smoothstep(0.,.08,y)*smoothstep(1.,.72,y);c=mix(c,vec3(1.),.45*smoothstep(.5,1.,s));cover=.7;
     }else{c=mix(rainbow(run*.05-time*.8+seed),vec3(1.),1.-smoothstep(.05,.62,f));a*=edge;}
     if(fract(what.x)>.2)a*=smoothstep(0.,.6,y);
-  }else if(shape==2){
+  }else if(shape==2||shape==4){
     vec2 p=local.xy;float r=length(p),w=atan(p.y,p.x),k=0.;
     vec2 leaf=vec2(p.x,-p.y)*.5+.5,cells=vec2(${GRID.map(v=>v+'.').join(',')}),leafX=dFdx(leaf)/cells,leafY=dFdy(leaf)/cells;
     if(r>1.&&style!=10.&&style!=23.&&style!=19.&&style!=29.)discard;
@@ -339,6 +359,51 @@ void main(){
       for(int i=0;i<2;i++){vec2 g=q*(7.+7.*float(i))+seed*3.,n=fract(g)-.5;float h=hash(floor(g)+seed);c+=step(.8,h)*smoothstep(.26,.02,length(n))*(.5+.5*sin(time*1.6+h*60.));}
       k=smoothstep(1.,.9,r)*t;cover=1.;
     }
+    else if(style==31.){
+      // Five ways to build a barrier. All of them are thin light on a skin that can hardly be seen.
+      float px=max(length(vec2(dFdx(r),dFdy(r)))*1.15,.0012),v=floor(seed),turn=fract(w/6.2832+.75),pen=smoothstep(turn-.05,turn+.001,t*1.06),hair=0.,film=0.;
+      if(v==0.){
+        // A hexagon filled with cells.
+        float e=sides(p,6.,.83,.5236),i=sides(p,6.,.69,.5236);k=fine(e,.007,px)+fine(e+.035,.002,px);hair=fine(i,.004,px);
+        if(e<0.){vec2 q=p*7.4,s=vec2(1.,1.732),a1=mod(q,s)-s*.5,b1=mod(q-s*.5,s)-s*.5,g=abs(dot(a1,a1)<dot(b1,b1)?a1:b1);float d=.5-max(dot(g,s*.5),g.x),lit=hash(floor((q-(dot(a1,a1)<dot(b1,b1)?a1:b1))*3.)+.5);
+          float beat=.5+.5*sin(length(q)*1.5-time*3.+lit*4.);hair+=fine(d,.012,px*7.4)*step(i,0.)*(.35+.65*beat);film=.12*step(i,0.)*step(.62,lit)*beat;}
+        else if(e>px)discard;
+        float c6=mod(w,1.0472)-.5236;k+=fine(length(r*vec2(cos(c6),sin(c6))-vec2(.9,0.))-.035,.004,px);
+      }else if(v==1.){
+        // Two squares that turn against each other in a ring.
+        float a1=sides(p,4.,.62,time*.22),a2=sides(p,4.,.62,.7854-time*.16),b1=sides(p,4.,.4,-time*.3);
+        k=fine(r-.965,.006,px)+fine(r-.93,.002,px)+fine(a1,.006,px)+fine(a2,.006,px);hair=fine(a1+.03,.002,px)+fine(a2+.03,.002,px)+fine(b1,.004,px)+fine(r-.4,.003,px)+fine(r-.27,.004,px);
+        hair+=fine(mod(w,.3927)-.19635,.004/max(r,.1),px/max(r,.1))*step(.88,r)*step(r,.93);film=.05*step(max(a1,a2),0.);
+      }else if(v==2.){
+        // A flower: twelve circles that all go through the middle.
+        k=fine(r-.965,.006,px)+fine(r-.88,.003,px);
+        for(int i=0;i<12;i++){float an=float(i)*.5236+time*.07;hair+=.7*fine(length(p-.42*vec2(cos(an),sin(an)))-.42,.003,px);}
+        k+=fine(r-.42,.004,px)*.8;hair+=fine(fract(turn*96.)-.5,.12,px*15.)*step(.895,r)*step(r,.95);film=.07*pow(.5+.5*cos(w*6.-time*.42),3.)*step(r,.84);
+      }else if(v==3.){
+        // Broken rings, like the works of a lock.
+        for(int i=0;i<4;i++){float o=.95-.15*float(i),z=time*(.18+.11*float(i))*(i%2==0?1.:-1.),cut=fract((w+z)/6.2832*(3.+float(i))),on=step(.12,cut);
+          k+=(fine(r-o,.006,px)+fine(r-o+.055,.003,px))*on;hair+=fine(fract(cut*8.)-.5,.06,px*float(24+8*i)/(6.2832*max(r,.1)))*on*step(o-.05,r)*step(r,o-.018);k+=fine(cut-.12,.0,px*float(3+i)/(6.2832*max(r,.1)))*step(o-.055,r)*step(r,o);}
+        hair+=fine(sides(p,3.,.17,time*.3),.004,px)+fine(sides(p,3.,.17,1.0472+time*.3),.004,px);film=.05*step(r,.95);
+      }else{
+        // The great one: two bands of runes, a star with twelve points, seats for the emblems, and a sun.
+        k=fine(r-.985,.006,px)+fine(r-.965,.002,px)+fine(r-.868,.004,px)+fine(r-.66,.005,px)+fine(r-.575,.003,px)+fine(r-.2,.005,px);
+        k+=runes(turn+time*.006,(r-.9165)/.038,64.,4.,px*26.)+.85*runes(1.-turn+time*.009,(r-.6175)/.032,44.,7.,px*31.);
+        float near=9.,o=time*.05;for(int i=0;i<12;i++){float an=float(i)*.5236+o;near=min(near,abs(dot(p,vec2(cos(an),sin(an)))-.149));}
+        hair=fine(near,.003,px)*step(r,.575)*step(.2,r);
+        float an=mod(w-o*.5+.3927,.7854)-.3927,sat=length(r*vec2(cos(an),sin(an))-vec2(.764,0.));hair+=fine(sat-.088,.004,px)+fine(sat-.062,.002,px);k+=1.-smoothstep(.018,.018+px,sat);hair+=fine(an*r,.002,px)*(step(.66,r)*step(r,.676)+step(.852,r)*step(r,.868));
+        float ray=abs(fract(turn*24.+time*.05)-.5);hair+=step(ray,.5*(1.-(r-.09)/.09))*step(.09,r)*step(r,.18)*.8;k+=fine(r-.075,.004,px);film=.045+.05*smoothstep(.2,.0,r);
+      }
+      // A light runs along the lines, and the edge of the skin catches it.
+      float run=pow(.5+.5*cos(w*3.-time*1.7+r*6.),10.),ink=clamp(k+hair*.62,0.,1.),haze_=.05*exp(-abs(r-.96)*18.);
+      float glass=step(.25,fract(seed))*smoothstep(1.,.95,r)*pen;
+      c=mix(mix(c*.16,c,clamp(ink+film*2.+haze_*6.+1.-glass,0.,1.)),vec3(1.),clamp(ink*(.16+.6*run),0.,.85));k=max(ink*(.9+.1*run)*pen,max((film+haze_)*pen,.34*glass));cover=mix(mix(.12,.95,glass),.95,ink);
+    }else if(style==32.){
+      float px=max(fwidth(r),.0015);k=fine(r-.985,.006,px)+.32*pow(smoothstep(.62,.985,r),5.)*step(r,.985);c=mix(c,vec3(1.),.7*smoothstep(.96,.985,r));cover=.3;
+    }else if(style==33.){
+      vec2 q=abs(p);float x=pow(max(0.,1.-q.x),2.2)*exp(-q.y*46.),y=pow(max(0.,1.-q.y),3.)*exp(-q.x*60.),o=exp(-r*13.);k=(x+.55*y+o*1.3+.22*pow(1.-r,3.))*(1.-smoothstep(.9,1.,r));c=mix(c,vec3(1.),clamp(x+y+o*1.6,0.,1.));cover=.15;
+    }
+    // A curved skin catches light where it is seen from the side.
+    if(shape==4&&style==31.){float e=pow(1.-abs(dot(normalize(facing),eye)),2.5);k=max(k,.5*e*smoothstep(1.,.97,r)*smoothstep(.5,1.,t));c=mix(c,vec3(1.),.25*e);}
     a*=clamp(k,0.,1.);
   }else{
     vec3 n=normalize(cross(dFdx(facing),dFdy(facing)));if(dot(n,eye)<0.)n=-n;
@@ -363,7 +428,9 @@ function points():Record<Shape,number[]>{
     quad(gem,rim(i,.24,1),rim(i+1,.24,1),rim(i+1,.7,.62),rim(i,.7,.62))
     gem.push(...rim(i,.7,.62),...rim(i+1,.7,.62),0,1,0)
   }
-  return {ball,pipe,gem,card:[-1,-1,0,1,-1,0,1,1,0,-1,-1,0,1,1,0,-1,1,0]}
+  const dome:number[]=[],skin=(i:number,j:number)=>{const a=i/56*PI*2,o=j/9;return [cos(a)*o,sin(a)*o,1-o*o]}
+  for(let j=0;j<9;j++)for(let i=0;i<56;i++)quad(dome,skin(i,j),skin(i+1,j),skin(i+1,j+1),skin(i,j+1))
+  return {ball,pipe,gem,dome,card:[-1,-1,0,1,-1,0,1,1,0,-1,-1,0,1,1,0,-1,1,0]}
 }
 
 export class VfxPainter {
@@ -373,6 +440,8 @@ export class VfxPainter {
   private parts=Array.from({length:5},()=>new Float32Array(VFX_LIMIT*4))
   /** Where the eyes of the traveller are. Not set for the camera over the map. */
   stand?:Vec3
+  /** While the land is somewhere else than the simulation says, the shapes go with it. */
+  move?:(p:Vec3)=>Vec3
   constructor(private gl:GL){
     this.shader=new Shader(gl,vertex,fragment,['position','r0','r1','r2','tint','info'])
     this.sigils=sigilTexture(gl)
@@ -387,11 +456,12 @@ export class VfxPainter {
     gl.activeTexture(gl.TEXTURE0+UNIT);gl.bindTexture(gl.TEXTURE_2D,this.sigils);gl.activeTexture(gl.TEXTURE0)
     shader.use().int('sigils',UNIT).mat4('view',view).float('time',vfx.time).vec3('eye',vfx.eye).vec4('stand',this.stand?[...this.stand,1]:[0,0,0,0])
     // Crystals are solid. The rest glows over them, back faces first for dark balls and portals.
-    for(const shape of ['gem','ball','pipe','card'] as const){
+    for(const shape of ['gem','ball','dome','pipe','card'] as const){
       const n=vfx.count[shape],data=vfx.data[shape]
       if(!n)continue
       gl.depthMask(shape==='gem')
       for(let i=0;i<n;i++)for(let k=0;k<5;k++)for(let j=0;j<4;j++)parts[k][i*4+j]=data[i*STRIDE+k*4+j]
+      if(this.move)for(let i=0;i<n;i++){const at=this.move([parts[0][i*4+3],parts[1][i*4+3],parts[2][i*4+3]]);for(let k=0;k<3;k++)parts[k][i*4+3]=at[k]}
       parts.forEach((p,k)=>this.meshes[shape].update(k+1,p,n*4))
       // Each round shape shows its near half only, so its pattern stays readable.
       if(shape==='ball'){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK)}else gl.disable(gl.CULL_FACE)

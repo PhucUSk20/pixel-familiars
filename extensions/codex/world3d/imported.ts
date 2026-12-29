@@ -171,8 +171,12 @@ function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture,role?:Role,box?:readon
   for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,param,gl.NEAREST)
   gl.activeTexture(gl.TEXTURE0)
   const factor=[...m.color.clone().convertLinearToSRGB().toArray(),m.opacity]
-  let posed=NaN
-  return {triangles:count/3,dispose(){if(!painted)gl.deleteTexture(tex);gl.deleteTexture(bones);mesh.dispose()},
+  let posed=NaN,worn=false
+  return {/** The pose as numbers: where the part is, and its joints. */
+    long:32+(skin?rows*16:0),
+    keep(out:Float32Array,o:number){out.set(node.matrixWorld.elements,o);if(skin){out.set(skin.bindMatrixInverse.elements,o+16);out.set(skin.skeleton.boneMatrices!,o+32)}},
+    wear(from:Float32Array,o:number){for(let i=0;i<16;i++)node.matrixWorld.elements[i]=from[o+i];if(skin){for(let i=0;i<16;i++)skin.bindMatrixInverse.elements[i]=from[o+16+i];skin.skeleton.boneMatrices!.set(from.subarray(o+32,o+32+rows*16));posed=NaN;worn=true}},
+    triangles:count/3,dispose(){if(!painted)gl.deleteTexture(tex);gl.deleteTexture(bones);mesh.dispose()},
     draw(shader:Shader,shadow:boolean,{power,time}:State){
       if(!shows(role,power,time))return
       // Without the list a corner would read 0,0,0,1 here.
@@ -183,7 +187,8 @@ function part(gl:GL,node:ObjectMesh,painted?:WebGLTexture,role?:Role,box?:readon
         // Whichever pass comes first in a frame brings the new pose. Not every frame has a shadow pass.
         if(posed!==time){
           posed=time
-          skin.skeleton.update()
+          // A pose that is shown again comes with its joints.
+          if(worn)worn=false;else skin.skeleton.update()
           gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,4,rows,gl.RGBA,gl.FLOAT,skin.skeleton.boneMatrices)
         }
         shader.mat4('bind',mat(skin.bindMatrix)).mat4('unbind',mat(skin.bindMatrixInverse))
@@ -493,6 +498,8 @@ export async function load(gl:GL,slot:Slot,bytes:Uint8Array,lighting:string):Pro
       }
       group.updateMatrixWorld(true)
     },
+    keep(){let n=0;for(const p of parts)n+=p.long;const out=new Float32Array(n);let o=0;for(const p of parts){p.keep(out,o);o+=p.long}return out},
+    wear(pose:Float32Array,time:number){state.time=time;let o=0;for(const p of parts){p.wear(pose,o);o+=p.long}},
     back(){
       if(!saddle)return
       const {x,y,z}=saddle.node.getVertexPosition(saddle.i,point).applyMatrix4(saddle.node.matrixWorld)

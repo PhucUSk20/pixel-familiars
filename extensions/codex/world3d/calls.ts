@@ -28,7 +28,7 @@ export class CallBank {
   constructor(private readonly ctx:BaseAudioContext){}
   // Our own fixed-format clips are bundled offline and read at once, so that the first
   // stroke after a click also works in an OfflineAudioContext.
-  private read(bytes:Uint8Array){
+  read(bytes:Uint8Array){
     const ready=this.buffers.get(bytes)
     if(ready)return ready
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)

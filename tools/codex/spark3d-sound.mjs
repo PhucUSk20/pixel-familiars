@@ -10,7 +10,7 @@ import {chromium} from 'playwright'
 const folder=process.argv[2],{slots}=await import('data:text/javascript;base64,'+Buffer.from((await build({entryPoints:['extensions/codex/spark-glb.ts'],bundle:true,write:false,format:'esm'})).outputFiles[0].text).toString('base64'))
 const cries={}
 if(folder)for(const [i,slot] of slots.entries()){const file=folder+'/'+i+'.sound';if(existsSync(file))cries[slot]=(await readFile(file)).toString('base64')}
-const code=(await build({entryPoints:['extensions/codex/world3d/sound.ts'], loader:{'.wav':'binary'},bundle:true,write:false,format:'iife',globalName:'Sound',target:'es2022'})).outputFiles[0].text
+const code=(await build({stdin:{contents:"export * from './sound';export {ancientEffects} from './ancient-sound'",resolveDir:'extensions/codex/world3d',loader:'ts'}, loader:{'.wav':'binary'},bundle:true,write:false,format:'iife',globalName:'Sound',target:'es2022'})).outputFiles[0].text
 const executablePath=process.env.PIXEL_PET_BROWSER||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync)
 const browser=await chromium.launch({executablePath})
 try{
@@ -38,10 +38,16 @@ try{
       for(let i=1;i<data.length;i++){const v=Math.abs(data[i]);peak=Math.max(peak,v);step=Math.max(step,Math.abs(data[i]-data[i-1]));if(v>.004)last=i}
       const from=Math.floor(rate*.05),to=Math.max(from+1,last)
       for(let i=from;i<to;i++){sum+=data[i]**2;if(data[i]>0!==data[i-1]>0)cross++}
-      return {name:[cue.kind,cue.form??cue.of??'',cue.size??''].join(' ').trim(),peak,rms:Math.sqrt(sum/(to-from)),step,seconds:last/rate,hz:cross*rate/2/(to-from),bad:data.some(v=>!Number.isFinite(v))}
+      return {name:[cue.kind,cue.form??cue.of??cue.effect??'',cue.size??''].join(' ').trim(),peak,rms:Math.sqrt(sum/(to-from)),step,seconds:last/rate,hz:cross*rate/2/(to-from),bad:data.some(v=>!Number.isFinite(v))}
     }
     const out=[]
     for(const cue of cues)out.push(await measure(cue))
+    const giant=effect=>({...at,kind:'ancient',effect,variant:0})
+    for(const effect of window.Sound.ancientEffects)out.push(await measure(giant(effect)))
+    for(const mode of ['zen','focus','rainy','night']){
+      const o=new Orchestra(new OfflineAudioContext(2,rate,rate),1,1,1,{mode})
+      if(o.play(giant('awaken')))throw Error('The Ancient disturbed '+mode)
+    }
     // Everything at once: a duel in a storm.
     const ctx=new OfflineAudioContext(2,rate*8,rate),o=new Orchestra(ctx,1);await teach(o)
     // Keep the weather clock running so rain reaches the mix during the duel.
@@ -50,6 +56,8 @@ try{
     // All channels follow the master. Combat and pet calls are independent.
     const only=async(levels,cue)=>{const c=new OfflineAudioContext(2,rate*4,rate),b=new Orchestra(c,levels.all,levels.pets,levels.bell);b.levels=levels;b.play(cue,.4);let top=0;for(const v of (await c.startRendering()).getChannelData(0))top=Math.max(top,Math.abs(v));return top}
     const bell={kind:'bell',...at},cast={kind:'cast',of:'fire',size:4,...at},apart=[await only({all:0,pets:0,bell:.5},bell),await only({all:.5,pets:1,bell:.5},bell),await only({all:.5,pets:1,bell:1},bell),await only({all:.5,pets:1,bell:3},bell),await only({all:1,pets:1,battle:0,bell:.5},cast),await only({all:1,pets:0,bell:.5},cast),await only({all:1,pets:0,bell:.5},{kind:'passed',...at})]
+    if(await only({all:1,battle:0},giant('palm'))!==0||await only({all:0},giant('seal'))!==0)throw Error('Muted Ancient leaked')
+    if(await only({all:1,rain:0,pets:0},giant('palm'))<.03)throw Error('Hand impact depends on rain or pets')
     let played=0
     const crowd=[cues[0],...cues.filter(c=>c.kind!=='roar'&&c.kind!=='bell')]
     for(let i=0;i<40;i++)if(o.play(crowd[i%crowd.length],.2+i*.1))played++

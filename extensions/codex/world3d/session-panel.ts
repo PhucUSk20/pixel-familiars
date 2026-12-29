@@ -126,10 +126,14 @@ export function sessionPanel(){
     last=signature;rows=next
     panel.hidden=!rows.length
     if(!rows.length)panel.open=false
-    else if(!used)panel.open=rows.length>1&&innerWidth>=480&&innerHeight>=380
+    else if(!used)panel.open=rows.length>1&&(panel.parentElement?.clientWidth??0)>=480&&innerHeight>=380
     const requests=rows.filter(r=>r.state==='approval').length
-    title.textContent='✦  '+rows.length+' AI Session'+(rows.length===1?'':'s')
-    title.title='Recent workspace activity · Select a name to edit it, or a star to pin it'
+    // A small view shows only the star and the number.
+    const words=document.createElement('span'),many=rows.length+' AI Session'+(rows.length===1?'':'s')
+    words.className='words';words.textContent=' AI Session'+(rows.length===1?'':'s')
+    title.replaceChildren('✦  '+rows.length,words)
+    title.setAttribute('aria-label',many+(requests?', '+requests+(requests===1?' needs':' need')+' approval':''))
+    title.title=many+' · Recent workspace activity · Select a name to edit it, or a star to pin it'
     if(requests){
       const badge=document.createElement('b')
       badge.textContent='◆ '+requests;badge.title='Needs approval';title.append(badge)

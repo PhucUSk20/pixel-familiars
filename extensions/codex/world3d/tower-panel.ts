@@ -69,12 +69,14 @@ export function towerPanel(toggle:HTMLButtonElement,current:()=>World){
   toggle.onclick=()=>{
     closed=false
     const w=current()
+    // Two wonders at once would be too much.
+    if((w.colossus||w.cataclysm)&&!w.tower)return
     if(!w.tower&&!open)w.tower=new SealTower(w.time)
     else {open=!open;refresh()}
   }
   function update(w:World,hidden:boolean){
     if(owner!==w){owner=w;next=180;open=false;refresh()}
-    if(!hidden&&enabled&&!open&&!w.tower&&!w.sanctuary&&w.creatures.length&&w.time>=next)w.tower=new SealTower(w.time)
+    if(!hidden&&enabled&&!open&&!w.tower&&!w.sanctuary&&!w.colossus&&!w.cataclysm&&w.creatures.length&&w.time>=next)w.tower=new SealTower(w.time)
     const t=w.tower
     if(site!==t){
       site=t;stamp='';closed=false

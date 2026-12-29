@@ -19,3 +19,16 @@ export const SOUL_NAMES:Record<SoulStyle,string>={mixed:'Mixed',flame:'Flame wis
 export const FEASTS=['newyear','tet','moon','eclipse','bloodmoon','clouds','meteors','aurora'] as const
 export type Feast=typeof FEASTS[number]
 export const FEAST_NAMES:Record<Feast,string>={newyear:"New Year's Eve",tet:'Lunar New Year',moon:'Mid-Autumn night',eclipse:'Solar eclipse',bloodmoon:'Blood moon',clouds:'Sea of clouds',meteors:'Meteor shower',aurora:'Winter aurora'}
+
+/** The disasters of the legends that change the whole Valley: who brings each one, and what it is called. */
+export const DISASTERS=['time','space','mirror','magma','flood','storm','genesis'] as const
+export type Disaster=typeof DISASTERS[number]
+export const DISASTER_NAMES:Record<Disaster,{id:string;legend:string;title:string}>={
+  time:{id:'dialga',legend:'Dialga',title:'Time stands still and runs backwards'},
+  space:{id:'palkia',legend:'Palkia',title:'Space is cut into floating pieces'},
+  mirror:{id:'giratina',legend:'Giratina',title:'An inverted Valley opens in the sky'},
+  magma:{id:'groudon',legend:'Groudon',title:'The land splits and lava runs to the lake'},
+  flood:{id:'kyogre',legend:'Kyogre',title:'The sea rises over the Valley'},
+  storm:{id:'rayquaza',legend:'Rayquaza',title:'A great storm closes around the Valley'},
+  genesis:{id:'arceus',legend:'Arceus',title:'Sacred light makes the land anew'},
+}

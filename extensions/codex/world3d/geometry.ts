@@ -76,6 +76,12 @@ export class Builder {
     this.colors.set(other.colors.subarray(0,other.size*4),this.size*4);this.slots.set(other.slots.subarray(0,other.size),this.size)
     this.size+=other.size
   }
+  /** The same, as one part of a larger body: everything in it gets the slot `slot`. */
+  stamp(other:Builder,slot:number){const from=this.size;this.append(other);this.slots.fill(slot,from,this.size)}
+  /** How many corners are drawn. */
+  get corners(){return this.size}
+  /** Sets the alpha of all corners drawn since `from`, by where they are. */
+  veil(from:number,of:(x:number,y:number,z:number)=>number){for(let i=from;i<this.size;i++)this.colors[i*4+3]=Math.round(255*of(this.positions[i*3],this.positions[i*3+1],this.positions[i*3+2]))}
   /** Rounded foliage: every leaf takes a colour from dark to bright by how much it looks up. `high` is its place in the crown, -1..1. */
   leaves(center:Vec3,radius:Vec3,colors:Color[],high:number,random:()=>number,detail=1){
     const at=(p:Vec3)=>{

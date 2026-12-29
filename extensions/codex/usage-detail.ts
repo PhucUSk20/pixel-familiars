@@ -62,13 +62,21 @@ export function usageDetail(){
   const box=document.createElement('div');box.id='spark-detail';box.hidden=true;box.tabIndex=0
   box.setAttribute('role','region');box.setAttribute('aria-label','Details of the usage')
   let last=''
-  return {box,
+  // In a panel of its own each assistant has a box that stays, so it can be scrolled while the figures change. The rest goes under the usage.
+  const cards=(label:string)=>{const e=make('div','spark-cards');e.setAttribute('role','region');e.setAttribute('aria-label',label);return e}
+  const panes={claude:cards('Context of Claude'),codex:cards('Context of Codex')},rest=cards('Details of the usage')
+  panes.claude.tabIndex=panes.codex.tabIndex=0
+  const view={box,panes,rest,apart:false,
     show(providers:readonly Provider[],load:Machine|undefined,again=false){
-      if(box.hidden)return
-      const key=JSON.stringify([providers,load]);if(key===last&&!again)return
+      if(box.hidden&&!view.apart)return
+      const key=JSON.stringify([providers,load,view.apart]);if(key===last&&!again)return
       last=key;const at=box.scrollTop,inner=make('div','cards')
-      for(const p of providers)provider(inner,p,document.querySelector(`.quota-provider[data-provider=${p.id}] .quota-provider-icon`))
+      const icon=(p:Provider)=>document.querySelector(`.quota-provider[data-provider=${p.id}] .quota-provider-icon`)
+      if(view.apart)for(const p of providers)if(p.id!=='google'){const own=make('div','cards');provider(own,p,icon(p));panes[p.id].replaceChildren(own)}
+      for(const p of providers)if(!view.apart||p.id==='google'&&(p.context||p.left!==undefined))provider(inner,p,icon(p))
       if(load)machine(inner,load)
+      if(view.apart){rest.replaceChildren(inner);return}
       box.replaceChildren(inner);box.scrollTop=at
     }}
+  return view
 }

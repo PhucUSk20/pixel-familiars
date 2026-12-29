@@ -1,3 +1,4 @@
+import {ancientSound} from './ancient-sound'
 import {AmbientDirector,crowdGain} from './ambient'
 import {balance,defaults,type Levels} from '../spark-mix'
 import {Nature} from './nature'
@@ -12,9 +13,9 @@ const {min,max,pow,exp,random}=Math
 /** At most this many sounds at once, and a pause between two of a kind, so a brawl does not turn into noise. */
 const CROWD=14,PAUSE:Partial<Record<Cue['kind'],number>>={blast:1.6,thunder:4,cast:.25,hit:.22,step:.18,gate:.4,change:.5,crystal:.3}
 
-type Noise={from:number;to:number;q:number;type:BiquadFilterType;gain:number;time:number}
-type Tone={wave:OscillatorType;from:number;to:number;gain:number;time:number;wobble?:[rate:number,depth:number]}
-const combat=new Set<Cue['kind']>(['cast','hit','duel','blast','crystal'])
+export type Noise={from:number;to:number;q:number;type:BiquadFilterType;gain:number;time:number}
+export type Tone={wave:OscillatorType;from:number;to:number;gain:number;time:number;wobble?:[rate:number,depth:number]}
+const combat=new Set<Cue['kind']>(['ancient','cast','hit','duel','blast','crystal'])
 const pets=new Set<Cue['kind']>(['roar','step','change','gate','tera'])
 /** How each kind of move sounds when it begins. */
 const CAST:Record<Kind,{noise?:Noise;tone?:Tone;grit?:number}>={
@@ -37,7 +38,7 @@ const CAST:Record<Kind,{noise?:Noise;tone?:Tone;grit?:number}>={
 }
 // Soften foreground transients without burying the quieter calls and weather.
 const MIX:Record<Cue['kind'],number>={
-  roar:.72,cast:.84,hit:.39,step:.57,change:.76,gate:.83,duel:.65,
+  ancient:1.04,roar:.72,cast:.84,hit:.39,step:.57,change:.76,gate:.83,duel:.65,
   blast:.18,thunder:.32,passed:.56,failed:.62,bell:.39,tera:.8,crystal:.62,
 }
 
@@ -152,9 +153,10 @@ export class Orchestra {
       if(m.mode!=='living'&&(bus===this.scene||cue.kind==='gate'||cue.kind==='change'||cue.kind==='tera'))return false
       if(cue.kind==='roar'&&(!this.bank.knows(cue.form)||at<this.quietUntil))return false
     }
-    const before=this.last.get(cue.kind)??-Infinity
+    const key=cue.kind==='ancient'?'ancient:'+cue.effect:cue.kind
+    const before=this.last.get(key)??-Infinity
     if(at-before<(cue.kind==='roar'?m.gap:PAUSE[cue.kind]??0))return false
-    this.last.set(cue.kind,at)
+    this.last.set(key,at)
     const {ctx}=this,lane=ctx.createGain(),side=ctx.createStereoPanner()
     const distant=cue.kind==='thunder'&&m.mode!=='living'?.23:1
     // Reserve headroom for a notification even while several attacks land.
@@ -184,6 +186,17 @@ export class Orchestra {
   }
   private compose(cue:Cue,at:number,to:AudioNode):number{
     switch(cue.kind){
+      case 'ancient':{
+        const end=ancientSound(cue.effect,cue.variant,at,this.bank,to)
+        // Let the valley recede for a major blow. Keep notifications and the Combat slider independent.
+        if(['palm','awaken','gaze','ward','repel','strain','seal'].includes(cue.effect)){
+          const bed=this.ambience.gain
+          bed.cancelScheduledValues(at)
+          bed.setTargetAtTime(1-.83*Math.min(1,this.mix.battle*1.5),at,.06)
+          bed.setTargetAtTime(1,Math.max(at+.7,end-1.2),.65)
+        }
+        return end
+      }
       case 'roar':return this.bank.play(cue.form!,at,to)
       case 'cast':{
         const {noise,tone,grit}=CAST[cue.of],deep=pow(max(.7,cue.size)/3,-.18),long=max(noise?.time??0,tone?.time??0)
