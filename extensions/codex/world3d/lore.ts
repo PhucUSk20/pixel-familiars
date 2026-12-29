@@ -106,7 +106,20 @@ const FORM:Partial<Record<Slot,string>>={
 /** Real sizes that differ from the drawn one. Nothing else is drawn smaller than it is. */
 const REAL:Partial<Record<Slot,number>>={'Eternamax Eternatus':100}
 
-export type Card={name:string;form?:string;gen:number;types:readonly Type[];size:string;home:string;story:string;moves:string[];power?:string;sky?:string;others:Slot[]}
+/** What the scales go by: the sum of the base stats of each form in the games. */
+export const WEIGHTS:Record<Slot,number>={
+  'Dialga':680,'Dialga Origin':680,'Palkia':680,'Palkia Origin':680,'Giratina':680,'Giratina Origin':680,'Arceus':720,'Regigigas':670,'Heatran':600,
+  'Mewtwo':680,'Mega Mewtwo X':780,'Mega Mewtwo Y':780,'Lugia':680,'Ho-Oh':680,'Groudon':670,'Primal Groudon':770,'Kyogre':670,'Primal Kyogre':770,'Rayquaza':680,'Mega Rayquaza':780,
+  'Mega Latias':700,'Mega Latios':700,'Deoxys Normal':600,'Deoxys Attack':600,'Deoxys Defense':600,'Deoxys Speed':600,
+  'Reshiram':680,'Zekrom':680,'Kyurem':660,'White Kyurem':700,'Black Kyurem':700,'Xerneas':680,'Yveltal':680,'Zygarde Complete':708,'Mega Zygarde':778,'Hoopa':680,
+  'Solgaleo':680,'Lunala':680,'Necrozma':600,'Necrozma Dusk Mane':680,'Necrozma Dawn Wings':680,'Ultra Necrozma':754,'Zacian':700,'Zamazenta':700,'Eternatus':690,'Eternamax Eternatus':1125,
+  'Calyrex Ice Rider':680,'Calyrex Shadow Rider':680,'Koraidon':670,'Miraidon':670,'Koraidon Apex Build':670,'Miraidon Ultimate Mode':670,'Terapagos':450,'Terapagos Terastal':600,'Terapagos Stellar':700,
+}
+export const weightOf=(pet:{species:{name:string}})=>WEIGHTS[pet.species.name as Slot]??600
+
+export type Card={name:string;form?:string;gen:number;types:readonly Type[];size:string;home:string;story:string;moves:string[];power?:string;sky?:string;others:Slot[];
+  /** What it remembers: whom it stands by, against whom, and who has beaten it last. */
+  near?:string;against?:string;avenge?:string}
 const HOME={land:'Walks on land and water',air:'Flies',hover:'Floats above the ground',sea:'Swims',both:'Walks and flies',sky:'Stays high in the sky'}
 /** What the card says about a pet as it is now. */
 export function cardOf(pet:{id:string;name:string;forms:readonly Slot[];species:{name:string}}):Card{

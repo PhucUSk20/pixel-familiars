@@ -108,7 +108,7 @@ export class Feasts {
     this.clouds+=((this.holds('clouds')?1:0)-this.clouds)*ease
     this.aurora+=((this.holds('aurora')&&night>.45?clear:0)-this.aurora)*ease;if(this.aurora<.004&&!this.holds('aurora'))this.aurora=0
     this.shower+=((this.holds('meteors')&&night>.45?clear:0)-this.shower)*ease;if(this.shower<.01&&!this.holds('meteors'))this.shower=0
-    for(const f of FEASTS)if(this.holds(f)&&!this.told.has(f)&&(f==='tet'||daylight||night>.5)){
+    for(const f of FEASTS)if(this.holds(f)&&!this.told.has(f)&&!world.sign&&(f==='tet'||daylight||night>.5)){
       this.told.add(f);world.skies.news={newyear:'New Year\u2019s Eve \u00b7 lanterns rise all over the island',tet:'Lunar New Year \u00b7 the peach trees are in bloom',moon:'Mid-Autumn night \u00b7 lanterns for the full moon',clouds:'A sea of clouds rolls in',bloodmoon:'A copper moon rises',eclipse:'A solar eclipse crosses the island',meteors:'A shower of meteors \u00b7 make a wish',aurora:'Northern lights over the island'}[f]
     }else if(!this.holds(f)&&this.told.has(f))this.told.delete(f)
     if(lanterns&&night>.5&&(this.wave-=dt)<0){this.wave=15+random()*9;this.waves++;world.wilds.festoon(world,MANY)}

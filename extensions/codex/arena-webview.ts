@@ -1,5 +1,7 @@
 import {setupSettings} from './settings-tabs'
 import {readJournal,cacheJournal,journal,type Journal} from './spark-journal'
+import {FRIEND,FOE,noBonds} from './world3d/bond-book'
+import {SIGNS,SIGN_NAMES,type SignKind} from './world3d/choices'
 import {channelKeys,isBell,isMode,type Levels,type Mode,type Settings as SoundSettings} from './spark-mix'
 import {usageBar} from './usage-bar'
 import {readDock,readPlace,readSize,usageDock,type DockChoice} from './usage-dock'
@@ -233,6 +235,15 @@ function showHistory(){
     history.append(li)
   }
   if(!history.childElementCount)history.textContent='Wake a relic to save your first memory.'
+  const row=(list:HTMLElement,text:string)=>{const li=document.createElement('li');li.textContent=text;list.append(li)}
+  const almanac=document.getElementById('spark-almanac')!;almanac.replaceChildren()
+  for(const kind of SIGNS){const s=book.signs[kind],{name,rarity}=SIGN_NAMES[kind];row(almanac,s?name+' · '+rarity+' · first seen '+new Date(s.first).toLocaleDateString()+(s.times>1?' · '+s.times+' times':''):'Not seen yet · '+rarity)}
+  // The strongest feelings that have grown on this island.
+  const bonds=document.getElementById('spark-bonds')!,title=(id:string)=>({'mewtwo-m':'Mewtwo ♂','mewtwo-f':'Mewtwo ♀','ho-oh':'Ho-Oh'} as Record<string,string>)[id]??id.split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');bonds.replaceChildren()
+  for(const [key,b] of Object.entries(book.bonds.pairs).sort(([,a],[,b])=>b.wins[0]+b.wins[1]+b.aid-a.wins[0]-a.wins[1]-a.aid).slice(0,16)){
+    const [one,two]=key.split('+').map(title);row(bonds,one+' and '+two+' · '+[b.heart>=FRIEND?'friends':b.heart<=FOE?'enemies':'',b.wins[0]+b.wins[1]?'fights '+b.wins[0]+'–'+b.wins[1]:'',b.aid?'helped '+b.aid+(b.aid>1?' times':' time'):''].filter(Boolean).join(' · '))
+  }
+  if(!bonds.childElementCount)bonds.textContent='Nothing has happened between them yet.'
 }
 if(settings)showHistory()
 window.addEventListener('message',({data})=>{
@@ -417,6 +428,20 @@ document.querySelector<HTMLButtonElement>('#spark-call-disaster')!.onclick=()=>a
 const disastersOption=document.querySelector<HTMLInputElement>('#spark-disasters-option')!
 disastersOption.checked=document.body.dataset.sparkDisasters!=='false'
 disastersOption.onchange=()=>{world3D?.disasters(disastersOption.checked);api?.postMessage({type:'spark-spirits-set',disasters:disastersOption.checked})}
+document.querySelector<HTMLButtonElement>('#spark-raise-ruin')!.onclick=()=>api?.postMessage({type:'spark-ruin-call',kind:document.querySelector<HTMLSelectElement>('#spark-ruin-kind')!.value})
+const ruinsOption=document.querySelector<HTMLInputElement>('#spark-ruins-option')!
+ruinsOption.checked=document.body.dataset.sparkRuins!=='false'
+ruinsOption.onchange=()=>{world3D?.ruins(ruinsOption.checked);api?.postMessage({type:'spark-spirits-set',ruins:ruinsOption.checked})}
+const signKind=document.querySelector<HTMLSelectElement>('#spark-sign-kind')!,signNote=()=>{const s=SIGN_NAMES[signKind.value as SignKind];document.getElementById('spark-sign-note')!.textContent=s.title+'. '+s.leads+'.'}
+signKind.onchange=signNote;signNote()
+document.querySelector<HTMLButtonElement>('#spark-call-sign')!.onclick=()=>api?.postMessage({type:'spark-sign-call',kind:signKind.value})
+const signsOption=document.querySelector<HTMLInputElement>('#spark-signs-option')!
+signsOption.checked=document.body.dataset.sparkSigns!=='false'
+signsOption.onchange=()=>{world3D?.signs(signsOption.checked);api?.postMessage({type:'spark-spirits-set',signs:signsOption.checked})}
+const willsOption=document.querySelector<HTMLInputElement>('#spark-wills-option')!
+willsOption.checked=document.body.dataset.sparkWills!=='false'
+willsOption.onchange=()=>{world3D?.wills(willsOption.checked);api?.postMessage({type:'spark-spirits-set',wills:willsOption.checked})}
+document.querySelector<HTMLButtonElement>('#spark-bonds-forget')!.onclick=()=>api?.postMessage({type:'spark-bonds-forget'})
 const festivalsOption=document.querySelector<HTMLInputElement>('#spark-festivals-option')!
 festivalsOption.checked=document.body.dataset.sparkFestivals!=='false'
 festivalsOption.onchange=()=>{world3D?.festivals(festivalsOption.checked);api?.postMessage({type:'spark-spirits-set',festivals:festivalsOption.checked})}
@@ -478,6 +503,12 @@ window.addEventListener('message',({data})=>{
   if(data?.type==='spark-temple-preview')world3D?.previewTemple(Number(data.gen))
   if(data?.type==='spark-ancient-wake')world3D?.wakeAncient()
   if(data?.type==='spark-disaster')world3D?.callDisaster(String(data.kind))
+  if(data?.type==='spark-ruin')world3D?.raiseRuin(String(data.kind))
+  if(data?.type==='spark-sign')world3D?.callSign(String(data.kind))
+  if(data?.type==='spark-bonds-forget'){book={...book,bonds:noBonds()};cacheJournal(book);world3D?.forgetBonds()}
+  if(data?.type==='spark-spirits'&&typeof data.signs==='boolean'){signsOption.checked=data.signs;world3D?.signs(data.signs)}
+  if(data?.type==='spark-spirits'&&typeof data.wills==='boolean'){willsOption.checked=data.wills;world3D?.wills(data.wills)}
+  if(data?.type==='spark-spirits'&&typeof data.ruins==='boolean'){ruinsOption.checked=data.ruins;world3D?.ruins(data.ruins)}
   if(data?.type==='spark-spirits'&&typeof data.disasters==='boolean'){disastersOption.checked=data.disasters;world3D?.disasters(data.disasters)}
   if(data?.type==='spark-spirits'&&typeof data.ancients==='boolean'){ancientsOption.checked=data.ancients;world3D?.ancients(data.ancients)}
   if(data?.type==='spark-spirits'&&typeof data.glitter==='boolean'){glitterOption.checked=data.glitter;world3D?.glitter(data.glitter)}
@@ -768,6 +799,8 @@ async function load3D(source:string):Promise<boolean>{
       },
       residents:{read:()=>residents,write:settleHere},
       card:{read:()=>book.card,write:card=>record({card})},
+      bonds:{read:()=>book.bonds,write:bonds=>record({bonds})},
+      seen:sign=>{const old=book.signs[sign];record({signs:{...book.signs,[sign]:{times:(old?.times??0)+1,first:old?.first??Date.now()}}})},
       painted:headline=>{
         frameRate(Number(surface.dataset.targetFps))
         renderUsage()
@@ -776,7 +809,7 @@ async function load3D(source:string):Promise<boolean>{
       },
       lost:()=>{leave3D(surface);void load().catch(loadFailed)},
     })
-    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked);showSpirits();showLook();world3D.glitter(glitterOption.checked);world3D.festivals(festivalsOption.checked);world3D.disasters(disastersOption.checked);world3D.ancients(ancientsOption.checked)
+    world3D.hide(hiddenPets);world3D.setSize(petZoom);world3D.seeThrough(throughOption.checked);showSpirits();showLook();world3D.glitter(glitterOption.checked);world3D.festivals(festivalsOption.checked);world3D.disasters(disastersOption.checked);world3D.ruins(ruinsOption.checked);world3D.signs(signsOption.checked);world3D.wills(willsOption.checked);world3D.ancients(ancientsOption.checked)
     if(api)api.postMessage({type:'spark-models-ready'})
     else world3D.roster([])
     return true

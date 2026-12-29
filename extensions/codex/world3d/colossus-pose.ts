@@ -77,6 +77,8 @@ export class Weight {
   }
 }
 
+/** Where the chains are nailed to the isles beside the Valley, right, up, towards the viewer, from its own place: the high and the low one of each side. */
+export const MOORS:readonly Vec3[]=[-1,1].flatMap(s=>[[s*114,30,10],[s*101,-3,34]] as Vec3[])
 export type Placed={
   /** Three rows of each matrix. */
   parts:Float32Array;ends:Float32Array;eye:Vec3;heart:Vec3;palms:[Vec3,Vec3];/** The joints of its shoulders. */sockets:[Vec3,Vec3];fetters:[Vec3,Vec3];crown:Vec3;pieces:Vec3[]
@@ -119,7 +121,7 @@ export function assemble(p:Pose,out:Placed){
     const arm=put(PART.arm+o,limb(from,elbow,front,k));put(PART.upper+i,limb(elbow,to,front,k))
     out.fetters[i]=apply(arm,[s*3,15.7,10.5])
     for(const [c,h] of [2.8,-2.8].entries()){
-      const k=(i*2+c)*6;out.ends.set(apply(arm,[s*11.6,15.7+h,0]),k);out.ends.set(apply(map,[s*(c?112:118),c?-6:26,-p.back+14+c*22]),k+3)
+      const k=(i*2+c)*6;out.ends.set(apply(arm,[s*11.6,15.7+h,0]),k);out.ends.set(apply(map,plus(MOORS[i*2+c],[0,0,-p.back])),k+3)
     }
     for(const [k,at] of KNUCKLES.entries()){
       const thumb=k===4,curl=g.fold[k],fan=thumb?-s*(1+.25*g.spread):((k-1.5)*.13+.04)*g.spread,bend=thumb?[.15+.35*curl,.2+.6*curl,.15+.6*curl]:[-.12+(.75+.05*k)*curl,.1+1.15*curl,.08+.85*curl]

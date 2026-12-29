@@ -20,9 +20,11 @@ test('legends bring the weather of their stories, and the newest one decides',()
   assert.ok(w.skies.now.rain>.2&&w.skies.now.rain<.4&&w.skies.now.gloom>.18);assert.ok(step<.01,'the weather turns softly')
   assert.ok(sky(w).sun[0]<w.place.region.sky.sun[0]*.9,'clouds dim the sun')
   // Groudon comes later and drives the rain away.
-  w.summon({id:'g',name:'Groudon',forms:['Groudon']} as never);run(w,34)
+  w.summon({id:'g',name:'Groudon',forms:['Groudon']} as never);run(w,30)
+  // A signature move dims the light for a moment, so the brightest of the last seconds counts.
+  let brightest=0;run(w,4,()=>{brightest=Math.max(brightest,sky(w).sun[0])})
   assert.ok(w.skies.now.sun>.35&&w.skies.now.rain<.02,JSON.stringify(w.skies.now))
-  assert.ok(sky(w).sun[0]>w.place.region.sky.sun[0])
+  assert.ok(brightest>w.place.region.sky.sun[0])
   // In the third generation Rayquaza has the last word.
   const hoenn=new World(seeded(2),false,LINEUPS.find(l=>l.gen===3)!.members,3);run(hoenn,8)
   assert.deepEqual([hoenn.skies.now.rain,hoenn.skies.now.sun],[0,0])

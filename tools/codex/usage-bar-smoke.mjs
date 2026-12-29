@@ -108,8 +108,10 @@ try{
       await page.reload();await start();await page.evaluate(()=>window.postMessage({type:'spark-dock',dock:'right',place:'beside'},'*'));await page.waitForTimeout(100);const again=await look();assert.ok(Math.abs(again.own-kept.own)<1&&Math.abs(again.dash-kept.dash)<1,'both widths are kept')
       // New figures do not move what is being read.
       const scroll=await page.evaluate(async()=>{const l=document.querySelector('#spark-context .spark-cards');l.scrollTop=40;const at=l.scrollTop;for(let i=40;i<44;i++)window.postMessage({type:'system',time:i,cpu:50+i,used:12*2**30,total:16*2**30},'*');await new Promise(r=>setTimeout(r,120));return [at,l.scrollTop]});assert.equal(scroll[0],scroll[1])
-      await page.setViewportSize({width:530,height});await page.waitForTimeout(250);const one=await look();assert.equal(one.own,0);assert.equal(one.dock,'right');assert.deepEqual(one.out,[]);assert.ok(Math.abs(one.island+one.dash-530)<1&&one.island>=299.5,'one column again')
-      await page.setViewportSize({width,height});await page.waitForTimeout(250);assert.equal((await look()).own,again.own)
+      // A busy computer needs a moment for a new size.
+      const settle=async own=>{for(let i=0;i<40&&(await look()).own!==own;i++)await page.waitForTimeout(100);await page.waitForTimeout(150);return look()}
+      await page.setViewportSize({width:530,height});const one=await settle(0);assert.equal(one.own,0);assert.equal(one.dock,'right');assert.deepEqual(one.out,[]);assert.ok(Math.abs(one.island+one.dash-530)<1&&one.island>=299.5,'one column again')
+      await page.setViewportSize({width,height});assert.equal((await settle(again.own)).own,again.own)
       await part.click();await page.waitForTimeout(80);const single=await look();assert.equal(single.own,0);sound(single,width+' one');two=' two '+[open.dash,open.own].map(Math.round)+' to '+[large.dash,large.own].map(Math.round)
       await page.locator('#spark-edge').press('End');await page.waitForTimeout(60);assert.equal((await look()).dash,most.dash)
       // Straight from two panels to the place below.

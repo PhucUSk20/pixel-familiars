@@ -1,6 +1,8 @@
 import {dissolving,monumentVertex,stones} from './seal-stone'
 import {altar,crown,type Sanctuary} from './mystery'
 import {ColossusPainter} from './colossus-view'
+import {FAR,IslesPainter} from './moorings-view'
+import {distance} from './colossus'
 import {COSMIC,ORIGIN,SPECIES} from './creatures'
 import {views} from './models'
 import {markings} from './markings'
@@ -23,6 +25,8 @@ import {Solids} from './solids'
 import {SCARS,scarred} from './scars'
 import {RINGS,tolling} from './bell'
 import {tearing} from './rift'
+import {RuinPainter} from './ruin-view'
+import {signSky} from './sign-sky'
 import {CataclysmPainter,blend,omened,omens,shaping,shapesTrack,type Track} from './cataclysm-view'
 import {DriftPainter,seasonal,type Ground,type Seasons} from './seasons'
 
@@ -258,6 +262,7 @@ in vec2 screenUV;uniform vec3 resonance;uniform sampler2D colors;uniform sampler
 uniform vec3 low,high,cloudy,storm;out vec4 result;
 float random(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 float soft(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(random(i),random(i+vec2(1,0)),f.x),mix(random(i+vec2(0,1)),random(i+1.),f.x),f.y);}
+${signSky}
 /** The sky behind a disaster. */
 vec3 beyond(vec3 sky,vec2 at){
   vec2 p=(at-.5)*vec2(aspect,1.);float t=omen.w;
@@ -333,6 +338,7 @@ void main(){
       sky=mix(sky,vec3(.96,.34,.18)+.04*cloud,weather.y*(1.-smoothstep(.047,.05,disk)));
     }
     sky=mix(sky,cloudy,weather.z*.46*smoothstep(.18,.68,at.y+.065*cloud));
+    if(fate.x>.5)sky=signed_(sky,at);
     if(swirl>0.){
       vec2 v=(at-vec2(.5,.9))*vec2(aspect,1.8);float l=length(v),arm=sin(atan(v.y,v.x)*3.-9.*log(l+.05)-time*.5);
       sky=mix(sky,storm,swirl*smoothstep(.75,.05,l)*(.25+.6*smoothstep(-.1,.7,arm)));
@@ -380,6 +386,8 @@ export class Scene {
   zoom=1
   /** The spot of the map that the camera looks at. It moves only by hand. */
   spot:[number,number]=[0,0]
+  /** How far the camera has gone on past the rim: to the right, and up to what stands or floats around the island. */
+  beyond:[number,number]=[0,0]
   /** Whether scenery in front of a pet dissolves around it. */
   through=false
   /** How far the close-up steps back, so a transformation fits. */
@@ -440,7 +448,7 @@ export class Scene {
     this.focus=index
     if(index>=0){this.home??={zoom:this.zoom,yaw:this.yaw,pitch:this.pitch};this.zoom=1}
     else if(this.home){Object.assign(this,this.home);this.home=undefined;return}
-    else{this.zoom=1;this.spot=[0,0]}
+    else{this.zoom=1;this.spot=[0,0];this.beyond=[0,0]}
     const {view}=region??{}
     this.yaw=views[index]?.yaw??view?.yaw??OPENING
     this.pitch=views[index]?.pitch??view?.pitch??.54
@@ -464,7 +472,7 @@ export class Scene {
   disposeModels(){
     this.syncTower()
     this.syncShrine()
-    this.giant.dispose();this.doom.dispose()
+    this.giant.dispose();this.isles.dispose();this.doom.dispose();this.ruin.dispose()
     for(const model of this.imported.values())model.dispose()
     this.imported.clear()
   }
@@ -475,8 +483,10 @@ export class Scene {
   private littleShadow:Shader
   private monument:Shader
   private giant:ColossusPainter
+  private isles:IslesPainter
   private cutShadow:Shader
   private doom:CataclysmPainter
+  private ruin:RuinPainter
   private monumentShadow:Shader
   private petShadow:Shader
   private water:Shader
@@ -530,7 +540,7 @@ export class Scene {
     this.little=new Shader(gl,smallVertex,solidFragment,names);this.littleShadow=new Shader(gl,smallVertex,shadowFragment,names)
     this.solidShadow=new Shader(gl,solidVertex,shadowFragment,names)
     this.monument=new Shader(gl,monumentVertex,dissolving(solidFragment),names);this.monumentShadow=new Shader(gl,monumentVertex,shadowFragment,names)
-    this.giant=new ColossusPainter(gl,lighting);this.cutShadow=new Shader(gl,solidVertex,cutFragment,names);this.doom=new CataclysmPainter(gl,lighting,scarred)
+    this.giant=new ColossusPainter(gl,lighting);this.isles=new IslesPainter(gl,lighting);this.cutShadow=new Shader(gl,solidVertex,cutFragment,names);this.doom=new CataclysmPainter(gl,lighting,scarred);this.ruin=new RuinPainter(gl,solidFragment,shadowFragment)
     this.petShadow=new Shader(gl,petVertex,shadowFragment,names)
     this.water=new Shader(gl,solidVertex,waterFragment,names)
     this.spark=new Shader(gl,sparkVertex,sparkFragment,['corner','spot','glow'])
@@ -588,9 +598,17 @@ export class Scene {
   /** Move the camera over the map by a part of the picture: 1 is its whole width or height. */
   panBy(x:number,y:number){
     if(this.focus>=0||!this.world)return
-    const {sin,cos,max,hypot}=Math,u=x*this.goal*2,v=y*this.goal*2/this.aspect/max(.35,sin(this.pitch))
-    const px=this.spot[0]+cos(this.yaw)*u+sin(this.yaw)*v,pz=this.spot[1]-sin(this.yaw)*u+cos(this.yaw)*v,k=Math.min(1,this.world.place.radius/(hypot(px,pz)||1))
-    this.spot=[px*k,pz*k]
+    this.stray(x*this.goal*2,y*this.goal*2/this.aspect/Math.max(.35,Math.sin(this.pitch)))
+  }
+  /** Moves the spot to the right and towards the viewer. Where the map ends the way goes on: aside to the far isles, and up to whatever stands behind it. */
+  private stray(u:number,v:number){
+    const {sin,cos,max,min,hypot}=Math,{beyond}=this,s=sin(this.yaw),c=cos(this.yaw),steep=max(.35,sin(this.pitch))
+    // The way back leads over the same places.
+    if(u*beyond[0]<0){const k=min(Math.abs(u),Math.abs(beyond[0]))*Math.sign(u);beyond[0]+=k;u-=k}
+    if(v>0&&beyond[1]>0){const k=min(v*steep,beyond[1]);beyond[1]-=k;v-=k/steep}
+    const px=this.spot[0]+c*u+s*v,pz=this.spot[1]-s*u+c*v,k=min(1,this.world!.place.radius/(hypot(px,pz)||1)),lx=px*(1-k),lz=pz*(1-k)
+    this.spot=[px*k,pz*k];beyond[0]+=lx*c-lz*s;beyond[1]+=max(0,-(lx*s+lz*c))*steep
+    this.stand(this.world!)
   }
   /** Go into the picture, or back out of it with a negative step. From afar the middle of the picture comes closer;
       near the ground the camera travels on over the map, the way it looks. The angles stay. */
@@ -598,9 +616,7 @@ export class Scene {
     if(this.focus>=0||!this.world)return this.zoomBy(Math.exp(step))
     const t=Math.min(1,Math.max(0,Math.log(this.zoom)/Math.log(Math.max(1.01,this.near)))),low=t*t*(3-2*t)
     this.zoomBy(Math.exp(step>0?step*(1-low):step))
-    const far=step*low*this.goal*1.1,x=this.spot[0]-Math.sin(this.yaw)*far,z=this.spot[1]-Math.cos(this.yaw)*far
-    const k=Math.min(1,this.world.place.radius/(Math.hypot(x,z)||1))
-    this.spot=[x*k,z*k]
+    this.stray(0,-step*low*this.goal*1.1)
   }
   /** Limits of the zoom, the width it is heading for, and the shape of the picture. */
   private near=12
@@ -616,29 +632,47 @@ export class Scene {
       const {max,min}=Math,q=cataclysm.away,high=map.top-map.bottom,top=cataclysm.kind==='mirror'?map.top+5+high*.62:map.top+high*.3,fit=max(map.fit,min((top-map.bottom)*.5*aspect,world.place.radius*1.95))
       return {top:map.top+(top-map.top)*q,bottom:map.bottom,fit:map.fit+(fit-map.fit)*q,all:map.all+(max(map.all,fit*1.1)-map.all)*q}
     }
+    const {ruin,sign}=world
+    if(sign?.away){
+      // Half as much sky again above the map.
+      const {max}=Math,q=sign.away,top=map.top+(map.top-map.bottom)*.46,fit=max(map.fit,(top-map.bottom)*.5*aspect)
+      return {top:map.top+(top-map.top)*q,bottom:map.bottom,fit:map.fit+(fit-map.fit)*q,all:map.all+(max(map.all,fit*1.1)-map.all)*q}
+    }
+    if(ruin?.away){
+      const {max}=Math,s=Math.sin(this.yaw)*Math.sin(pitch),c=Math.cos(this.yaw)*Math.sin(pitch),up=Math.cos(pitch)
+      // The highest stones have to fit into the picture as well.
+      const top=max(map.top,...ruin.tops.map(([x,y,z])=>y*up-x*s-z*c+1)),q=ruin.away,fit=max(map.fit,(top-map.bottom)*.5*aspect)
+      return {top:map.top+(top-map.top)*q,bottom:map.bottom,fit:map.fit+(fit-map.fit)*q,all:map.all+(max(map.all,fit*1.1)-map.all)*q}
+    }
     if(!giant||!k)return map
     const {max}=Math,top=giant.top(pitch,this.yaw-giant.yaw),r=world.place.radius,turn=this.yaw-giant.yaw,fit=max((top-map.bottom)*.5*aspect,r*1.27,Math.min(r*1.65,giant.pose.back*Math.abs(Math.sin(turn))+r*.5))
     return {top:map.top+(top-map.top)*k,bottom:map.bottom,fit:map.fit+(max(fit,map.fit)-map.fit)*k,all:map.all+(max(map.all,fit*1.1)-map.all)*k}
   }
+  /** How high in the picture the sleeping mountains reach, on the side on which they lie. */
+  private skyline(world:World,pitch:number){return world.place.region.gen===VALLEY?28*Math.cos(pitch)+distance(world.place.radius)*Math.sin(pitch)*Math.max(0,Math.cos(this.yaw-OPENING)):0}
   /** What the camera shows from its place over the map. */
   private stand(world:World){
     const {yaw,pitch,aspect}=this,{sin,cos,max,min}=Math
     const up:Vec3=[-sin(yaw)*sin(pitch),cos(pitch),-cos(yaw)*sin(pitch)],{top,bottom,all,fit}=this.framing(world,pitch,aspect)
     this.wide=fit/all;this.near=max(1,fit/3.2);this.zoom=min(this.near,max(this.wide,this.zoom))
-    const half=this.goal=fit/this.zoom,rise=(top+bottom)/2*min(1,half/fit),[x,z]=this.spot
-    return {half,rise,fit,goal:[x+up[0]*rise,up[1]*rise,z+up[2]*rise] as Vec3}
+    const half=this.goal=fit/this.zoom,rise=(top+bottom)/2*min(1,half/fit),[x,z]=this.spot,{beyond}=this
+    // Past the rim it reaches the head of whoever stands there, and the isles on both sides.
+    const high=max(0,max(top,this.skyline(world,pitch))-half/aspect*.55-rise+(x*sin(yaw)+z*cos(yaw))*sin(pitch)),wide=max(0,(world.place.region.gen===VALLEY?FAR:0)-half*.6)
+    beyond[0]=min(wide,max(-wide,beyond[0]));beyond[1]=min(high,max(0,beyond[1]))
+    const far=rise+beyond[1],[side]=beyond
+    return {half,rise,fit,goal:[x+up[0]*far+cos(yaw)*side,up[1]*far,z+up[2]*far-sin(yaw)*side] as Vec3}
   }
   /** The picture on screen now, as the start of a film. */
   get shot():Shot{return {at:[...this.target],half:this.half,yaw:this.yaw,pitch:this.pitch}}
   /** The width of a picture, kept within the limits of the zoom. */
   within(half:number){const {fit}=this.framing(this.world!,this.pitch,this.aspect);return Math.max(fit/this.near,Math.min(fit/this.wide,half))}
   /** The picture of a view of the map. */
-  shotOf(view:{zoom:number;yaw:number;pitch:number;spot:[number,number]}):Shot|undefined{
+  shotOf(view:{zoom:number;yaw:number;pitch:number;spot:[number,number];beyond?:[number,number]}):Shot|undefined{
     if(!this.world)return
-    const {zoom,yaw,pitch,spot}=this
-    Object.assign(this,view)
+    const {zoom,yaw,pitch,spot,beyond}=this
+    Object.assign(this,view,{beyond:[...view.beyond??[0,0]]})
     const {half,goal}=this.stand(this.world)
-    Object.assign(this,{zoom,yaw,pitch,spot})
+    Object.assign(this,{zoom,yaw,pitch,spot,beyond})
     return {at:goal,half,yaw:view.yaw,pitch:view.pitch}
   }
   /** The film ends and the viewer has the camera, right where it is. */
@@ -647,7 +681,7 @@ export class Scene {
     if(!film||!world)return
     this.film=undefined
     const {sin,cos,hypot,min}=Math,{yaw,pitch}=this,[x,y,z]=film.at
-    this.spot=[0,0];this.zoom=1
+    this.spot=[0,0];this.beyond=[0,0];this.zoom=1
     this.zoom=this.stand(world).fit/film.half
     // Go along the line of sight to the height that belongs to a view of the map. The picture stays the same.
     const {goal}=this.stand(world),far=(y-goal[1])/sin(pitch),u=x-sin(yaw)*cos(pitch)*far-goal[0],v=z-cos(yaw)*cos(pitch)*far-goal[2],k=min(1,world.place.radius/(hypot(u,v)||1))
@@ -789,7 +823,7 @@ export class Scene {
 
   /** Everything that a stopped time holds, in one order. The one who holds it is not among them. */
   private tracks(world:World):Track[]{
-    const {effects}=world,lists=[world.divine.vfx,this.giant.ban,world.magic.vfx,world.relics.vfx,world.wilds.halo,world.wilds.vfx,world.auras.vfx,world.presence.vfx,world.terastal.vfx,world.feasts.vfx,world.haunts.vfx,world.bell.vfx,world.rift.vfx,effects.vfx]
+    const {effects}=world,lists=[world.divine.vfx,this.giant.ban,this.isles.ban,world.magic.vfx,world.relics.vfx,world.wilds.halo,world.wilds.vfx,world.auras.vfx,world.presence.vfx,world.terastal.vfx,world.feasts.vfx,world.haunts.vfx,world.bell.vfx,world.rift.vfx,effects.vfx]
     return [...lists.map(shapesTrack),...this.fauna.tracks(),
       {read:()=>{const n=effects.sparkCount*8,out=new Float32Array(n+1);out[0]=effects.sparkCount;out.set(effects.sparkData.subarray(0,n),1);return out},write:(a,b,share)=>{const from=share<.5?a:b;effects.sparkCount=from[0];effects.sparkData.set(from.subarray(1))}},
       ...world.creatures.filter(c=>c.id!==world.cataclysm?.lord).map((c):Track=>{
@@ -818,6 +852,7 @@ export class Scene {
     if(replay!==undefined){this.kept??=this.tracks(world);this.doom.tape.play(time,this.kept)}
     this.vfx.move=this.fauna.move=this.carrier;this.fauna.fade=omen?.kind==='genesis'&&this.carrier?p=>smooth(.25,.9,omen.shaped(p[0],p[2])):undefined
     this.syncTower(world.tower)
+    if(this.ruin.sync(world.ruin))this.lastShadow=-Infinity
     this.syncShrine(world.sanctuary)
     const raised=world.sanctuary?.progress(time,world.skies.still)??0
     this.wind=world.skies.wind
@@ -828,7 +863,7 @@ export class Scene {
     if(shadowDue){this.lastShadow=time;this.shadowFocus=this.focus;this.shadowPlace=world.place}
     this.aim(world,width,height,shadowDue)
     this.dress(world.seasons)
-    const {sea,whirl,ripples=0}=world.place.region,{skies}=world,weather=world.rift.over(world.feasts.over(world.seasons.tone(skies.over(world.place.sky(time))),time)),{colossus}=world,sky=this.sky=colossus?.tint(weather)??world.cataclysm?.tint(weather)??weather,dusk=this.dusk=Math.max(skies.dim(world.place.dusk(time)),.8*(colossus?.shade??0),world.cataclysm?.shade??0)
+    const {sea,whirl,ripples=0}=world.place.region,{skies}=world,weather=world.rift.over(world.feasts.over(world.seasons.tone(skies.over(world.place.sky(time))),time)),{colossus}=world,sky=this.sky=colossus?.tint(weather)??world.cataclysm?.tint(weather)??world.ruin?.tint(weather)??world.sign?.tint(weather)??weather,dusk=this.dusk=Math.max(skies.dim(world.place.dusk(time)),.8*(colossus?.shade??0),world.cataclysm?.shade??0,world.ruin?.shade??0,world.sign?.shade??0)
     if(world.place.region.cycle){
       // Lamps are pale by day.
       const k=.3+.7*dusk
@@ -864,7 +899,7 @@ export class Scene {
         if(omen?.pieces)omen.pieces.forEach((m,i)=>this.moved(m,()=>{this.part(i);cast(this.cutShadow)}))
         else cast(this.solidShadow)
         this.part(-1)
-        this.drawShrine(this.solidShadow,raised);if(this.tower)this.drawTower(this.monumentShadow.use().mat4('view',this.sun.matrix));this.fauna.draw(this.littleShadow.use().mat4('view',this.sun.matrix))
+        this.drawShrine(this.solidShadow,raised);if(this.tower)this.drawTower(this.monumentShadow.use().mat4('view',this.sun.matrix));this.ruin.draw(shader=>shader.use().mat4('view',this.sun.matrix).float('time',time),true);this.fauna.draw(this.littleShadow.use().mat4('view',this.sun.matrix))
       }
     }
     world.creatures.forEach(c=>{
@@ -900,7 +935,9 @@ export class Scene {
       }))
       else soil()
       if(this.tower)this.drawTower(this.weathered(this.lightMap(this.monument,time),0,true))
-      this.giant.draw(world,world.place.region.gen===VALLEY,sky,height,this.film?undefined:this.yaw,time,shader=>this.lightMap(shader,time),omen?.lone??0)
+      this.ruin.draw(shader=>this.weathered(this.lightMap(shader,time),0,true))
+      this.giant.draw(world,world.place.region.gen===VALLEY,sky,height,this.film?undefined:this.yaw,time,shader=>this.lightMap(shader,time),omen?.lone??world.ruin?.lone??world.sign?.lone??0)
+      this.isles.draw(world,world.place.region.gen===VALLEY,sky,height,this.view.deep?undefined:this.yaw,this.pitch,time,shader=>this.lightUp(shader,time).vec3('haze',sky.low),Math.max(omen?.lone??0,.8*(world.ruin?.lone??world.sign?.lone??0)))
       if(this.shrine){this.drawShrine(this.weathered(this.solid.use(),0,true),raised)}
       this.fauna.draw(this.weathered(this.lightMap(this.little,time),0,true))
       if(!omen?.pieces){scenery();water()}
@@ -925,7 +962,7 @@ export class Scene {
       this.bodies.get(c.species.name)?.draw();this.seenFrom=this.litFrom=undefined
     })
     if(island&&omen){this.doom.flood(omen,world,shader=>this.lightUp(shader,time),this.eye,sky.low,sky.high);this.doom.clouds(omen,this.view.matrix,this.eye,sky.low,sky.high,sky.sun)}
-    if(island){this.fauna.drawGhosts(this.view.matrix,this.eye.map(v=>v/Math.hypot(...this.eye)) as Vec3,time,dusk,world.seasons.snow);this.vfx.draw(world.divine.vfx,this.view.matrix);this.vfx.draw(this.giant.ban,this.view.matrix);for(const site of [world.colossus,world.tower,world.afterglow])if(site){this.vfx.draw(site.back,this.view.matrix);this.vfx.draw(site.vfx,this.view.matrix)}this.vfx.draw(world.magic.vfx,this.view.matrix);this.vfx.draw(world.relics.vfx,this.view.matrix);if(!this.eco){this.vfx.draw(world.wilds.halo,this.view.matrix);this.vfx.draw(world.wilds.vfx,this.view.matrix);this.vfx.draw(world.auras.vfx,this.view.matrix);this.vfx.draw(world.presence.vfx,this.view.matrix)}this.vfx.draw(world.terastal.vfx,this.view.matrix);this.vfx.draw(world.feasts.vfx,this.view.matrix);this.vfx.draw(world.haunts.vfx,this.view.matrix);this.vfx.draw(world.bell.vfx,this.view.matrix);this.vfx.draw(world.rift.vfx,this.view.matrix)
+    if(island){this.fauna.drawGhosts(this.view.matrix,this.eye.map(v=>v/Math.hypot(...this.eye)) as Vec3,time,dusk,world.seasons.snow);this.vfx.draw(world.divine.vfx,this.view.matrix);this.vfx.draw(this.giant.ban,this.view.matrix);this.vfx.draw(this.isles.ban,this.view.matrix);for(const site of [world.colossus,world.tower,world.ruin,world.sign,world.afterglow])if(site){this.vfx.draw(site.back,this.view.matrix);this.vfx.draw(site.vfx,this.view.matrix)}this.vfx.draw(world.magic.vfx,this.view.matrix);this.vfx.draw(world.relics.vfx,this.view.matrix);if(!this.eco){this.vfx.draw(world.wilds.halo,this.view.matrix);this.vfx.draw(world.wilds.vfx,this.view.matrix);this.vfx.draw(world.auras.vfx,this.view.matrix);this.vfx.draw(world.presence.vfx,this.view.matrix)}this.vfx.draw(world.terastal.vfx,this.view.matrix);this.vfx.draw(world.feasts.vfx,this.view.matrix);this.vfx.draw(world.haunts.vfx,this.view.matrix);this.vfx.draw(world.bell.vfx,this.view.matrix);this.vfx.draw(world.rift.vfx,this.view.matrix)
       if(omen){const {move}=this.vfx;this.vfx.move=undefined;this.vfx.draw(omen.hours,this.view.matrix);this.vfx.draw(omen.vfx,this.view.matrix);this.vfx.move=move}}
     if(show)this.vfx.draw(effects.vfx,this.view.matrix)
     if(show&&effects.sparkCount){
@@ -965,6 +1002,7 @@ export class Scene {
       .float('stars',Math.max(sky.stars,halo*(dawn?.4:2.8)))
       .vec3('storm',sky.swirl??sky.high).float('swirl',sky.swirl?1:storm).float('rainbow',Math.max(skies.now.rainbow,rebirth,song==='tempest'?blessing-storm:0,skies.overcast?0:world.wayside.clearing.rainbow*(1-dusk))*(1-(colossus?.shade??0))).float('aurora',Math.max(world.feasts.aurora,world.skies.still?0:blessing*(song==='lanterns'?1:.36)))
       .vec4('weather',[world.feasts.eclipse,world.feasts.blood,Math.max(skies.now.gloom,storm),Math.max(this.wind.mist*.54,world.feasts.clouds)])
+    this.screen.vec4('fate',world.sign?.sky(world)??[0,0,0,0]).vec4('fateAt',world.sign?.place??[.5,.8,1,0])
     const lord=omen&&world.find(omen.lord),face=lord&&this.locate(lord.center)
     this.screen.vec4('omen',omen?omen.omen:[0,0,0,0]).vec4('lord',omen?.kind==='genesis'?[0,0,0,omen.light]:face?[face.x,1-face.y,face.unit*Math.max(lord!.height,lord!.length*.8)*width/height*.6,0]:[.5,.5,0,0])
     this.quad.draw()

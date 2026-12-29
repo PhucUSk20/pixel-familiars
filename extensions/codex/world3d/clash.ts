@@ -50,6 +50,8 @@ export class Clash {
   /** Whether a friend may still step in, and on which side. */
   wantsHelp(){return !this.end&&this.t>this.nextHelp&&this.t<CHARGE+LIMIT-1.5&&this.members.length<6}
   join(side:0|1,pet:Creature,move:string){this.sides[side].push({id:pet.id,move,since:this.t,power:.5});this.nextHelp=this.t+.5+this.random()*1.6}
+  /** Somebody comes between them: both beams end, and nobody has won. */
+  part(){this.end??={at:this.t,landed:false}}
   skipHelp(){this.nextHelp=this.t+.25}
   /** Advances the struggle. Returns true in the moment the beam lands. */
   step(dt:number){

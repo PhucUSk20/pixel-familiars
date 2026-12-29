@@ -11,7 +11,7 @@ export type Answer='begins'|'coming'|'absent'|'busy'|'still'
 export function disasters(current:()=>World,say:(text:string)=>void){
   let on=true,next=FIRST,owner=current(),site:Cataclysm|undefined,line='',last:Disaster|undefined,wish:{kind:Disaster;until:number}|undefined
   const here=(w:World,kind:Disaster)=>{const pet=w.find(DISASTER_NAMES[kind].id);return pet&&!pet.passage&&!pet.rein&&!pet.veil?pet:undefined}
-  const taken=(w:World)=>!!(w.cataclysm||w.colossus||w.tower||w.sanctuary)
+  const taken=(w:World)=>!!(w.cataclysm||w.colossus||w.ruin||w.sign||w.tower||w.sanctuary)
   /** Nobody is in the middle of something. */
   const calm=(w:World)=>!w.clash&&!w.morph&&!w.afterglow&&!w.creatures.some(c=>c.passage||c.hold)&&!w.rift.open
   const begin=(w:World,kind:Disaster)=>{w.cataclysm=new Cataclysm(kind,DISASTER_NAMES[kind].id,w);last=kind;wish=undefined;next=w.time+EVERY}

@@ -14,14 +14,14 @@ export function ancients(current:()=>World,view:()=>{yaw:number;wide:boolean},sa
     /** Asked for by hand. Says no while something else has the island. */
     call(){
       const w=current()
-      if(w.colossus||w.cataclysm||w.tower||w.sanctuary||!w.creatures.length)return false
+      if(w.colossus||w.cataclysm||w.ruin||w.sign||w.tower||w.sanctuary||!w.creatures.length)return false
       wake(w,true);return true
     },
     update(w:World,busy:boolean){
       if(owner!==w){owner=w;next=FIRST;site=undefined}
       // It waits for a quiet moment, and never comes by itself when nothing may move.
       if(on&&!busy&&!w.skies.still&&!w.colossus&&w.time>=next&&w.creatures.length>1){
-        if(w.tower||w.sanctuary||w.clash||w.morph||w.afterglow||w.creatures.some(c=>c.passage))next=w.time+15
+        if(w.ruin||w.sign||w.tower||w.sanctuary||w.clash||w.morph||w.afterglow||w.creatures.some(c=>c.passage))next=w.time+15
         else{
           // The mountains lie at the back of the Valley. It wakes when somebody can see them.
           const {yaw,wide}=view()

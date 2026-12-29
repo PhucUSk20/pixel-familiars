@@ -1,6 +1,7 @@
 import {settingsPage,settingsCSS} from './settings-page'
 import {review} from './spark-review'
 import {blank,journal,type Journal} from './spark-journal'
+import {noBonds} from './world3d/bond-book'
 import {rules,snapshot,writeBackup,restoreBackup,pathOf,defaultPrefs,type Snapshot} from './spark-backup'
 import {bells,channels,channelKeys,isBell,isMode,modes,type Settings as SoundSettings} from './spark-mix'
 import {modes as graphicsModes,graphics,labels} from './world3d/graphics'
@@ -21,7 +22,7 @@ import { randomBytes } from 'node:crypto'
 import { arenaHudState, type ArenaUsage } from './arena-hud'
 import {readHiddenPets,type HiddenPetId,readResidents} from './hidden-pets'
 import type {WorkMood} from './work-mood'
-import {DISASTERS,DISASTER_NAMES,FEASTS,FEAST_NAMES,SEASON_CHOICES,SEASON_NAMES,SOUL_NAMES,SOUL_STYLES,type SeasonChoice,type SoulStyle} from './world3d/choices'
+import {DISASTERS,DISASTER_NAMES,FEASTS,FEAST_NAMES,RUINS,RUIN_NAMES,SIGNS,SIGN_NAMES,SEASON_CHOICES,SEASON_NAMES,SOUL_NAMES,SOUL_STYLES,type SeasonChoice,type SoulStyle} from './world3d/choices'
 
 const choices=<T extends string>(list:readonly T[],names:Record<T,string>)=>list.map(v=>'<option value="'+v+'">'+names[v]+'</option>').join('')
 /** The controls over a narrow or low island. The island may be narrower than the window, see usage-dock.ts, so its width counts. */
@@ -587,6 +588,20 @@ ${settingsPage({
       <p>About every half hour one of the seven legends below may change the whole Valley for less than a minute, if it is there. Afterwards everything is as it was. If you call a legend that is not there, the altar brings it first.</p>
       <label class="spark-choice"><span>Disaster</span><select id="spark-disaster-kind">${DISASTERS.map(k=>'<option value="'+k+'">'+DISASTER_NAMES[k].legend+' · '+DISASTER_NAMES[k].title+'</option>').join('')}</select></label>
       <div><button id="spark-call-disaster">Call it now</button></div>
+      <h2>Ruins of the lost age · Lantern Valley</h2>
+      <label><input id="spark-ruins-option" type="checkbox" checked>Let ruins appear by themselves</label>
+      <p>About every twenty minutes one of five buildings of a forgotten civilisation appears over the Valley for about a minute, each time at another place. Every one of them does something else with your pets, and then it is gone.</p>
+      <label class="spark-choice"><span>Ruin</span><select id="spark-ruin-kind">${RUINS.map(k=>'<option value="'+k+'">'+RUIN_NAMES[k].name+' · '+RUIN_NAMES[k].title+'</option>').join('')}</select></label>
+      <div><button id="spark-raise-ruin">Raise it now</button></div>
+      <h2>Rare signs in the sky · Lantern Valley</h2>
+      <label><input id="spark-signs-option" type="checkbox" checked>Let signs come by themselves</label>
+      <p>Seven signs that you may not see for days. The rarer one is, the more it changes, and each may bring something else with it: a ruin, a disaster, or the Ancient. What you have seen is kept in the sky almanac under System.</p>
+      <label class="spark-choice"><span>Sign</span><select id="spark-sign-kind">${SIGNS.map(k=>'<option value="'+k+'">'+SIGN_NAMES[k].name+' · '+SIGN_NAMES[k].rarity+'</option>').join('')}</select></label>
+      <p id="spark-sign-note"></p>
+      <div><button id="spark-call-sign">Show it now</button></div>
+      <h2>Will of the legends</h2>
+      <label><input id="spark-wills-option" type="checkbox" checked>Legends remember and choose for themselves</label>
+      <p>They remember who has beaten them and come back for it, stand by their friends and shield them, hold ground of their own, and keep away from what is stronger. How they begin follows their stories; the rest happens on your island and is kept when you close VS Code. A close-up of a pet shows whom it stands by.</p>
       <h2>Three seals · Lantern Valley</h2>
       <p>Stones gather over the lake at 05:30–05:50 and 21:30–21:50 local time. Tap the floating lights to summon the shrine for three minutes. Choose a trio before the first seal, or leave it on Auto. Tap the bell on three golden flashes to reveal their resonance.</p>
       <div><button id="spark-sunwake">Preview Sunwake</button> <button id="spark-moonwell">Preview Moonwell</button></div>
@@ -637,6 +652,8 @@ ${settingsPage({
       <button id="spark-export">Export backup</button>
       <button id="spark-restore">Restore backup…</button>
       <details><summary>Relic memories</summary><ul id="spark-history"></ul></details>
+      <details><summary>Sky almanac</summary><ul id="spark-almanac"></ul></details>
+      <details><summary>Bonds of the legends</summary><ul id="spark-bonds"></ul><button id="spark-bonds-forget">Let them forget everything</button></details>
     </section>`
     })}
   </div><div id="arena-details" hidden></div><div id="arena-status" role="status">Loading pets...</div>
@@ -897,12 +914,15 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const config=vscode.workspace.getConfiguration('pixelPet'),read=(key:string,low:number,high:number)=>{const v=Number(config.get(key,100));return Number.isFinite(v)?Math.max(low,Math.min(high,v)):100}
     const pick=<T extends string>(key:string,list:readonly T[],usual:T)=>{const v=config.get<string>(key,usual) as T;return list.includes(v)?v:usual}
     return {count:read('spark3dSpirits',0,200),size:read('spark3dSpiritSize',60,200),aura:read('spark3dAura',0,150),
-      glitter:config.get<boolean>('spark3dGlitter',true)!==false,festivals:config.get<boolean>('spark3dFestivals',true)!==false,ancients:config.get<boolean>('spark3dAncients',true)!==false,disasters:config.get<boolean>('spark3dDisasters',true)!==false,season:pick('spark3dSeason',SEASON_CHOICES,'calendar'),style:pick('spark3dSpiritStyle',SOUL_STYLES,'mixed')}
+      glitter:config.get<boolean>('spark3dGlitter',true)!==false,festivals:config.get<boolean>('spark3dFestivals',true)!==false,ancients:config.get<boolean>('spark3dAncients',true)!==false,disasters:config.get<boolean>('spark3dDisasters',true)!==false,ruins:config.get<boolean>('spark3dRuins',true)!==false,signs:config.get<boolean>('spark3dSigns',true)!==false,wills:config.get<boolean>('spark3dWills',true)!==false,season:pick('spark3dSeason',SEASON_CHOICES,'calendar'),style:pick('spark3dSpiritStyle',SOUL_STYLES,'mixed')}
   }
-  private async setSpirits(m:{count?:unknown;size?:unknown;aura?:unknown;season?:unknown;style?:unknown;festivals?:unknown;ancients?:unknown;disasters?:unknown;glitter?:unknown}){
+  private async setSpirits(m:{count?:unknown;size?:unknown;aura?:unknown;season?:unknown;style?:unknown;festivals?:unknown;ancients?:unknown;disasters?:unknown;ruins?:unknown;signs?:unknown;wills?:unknown;glitter?:unknown}){
     if(typeof m.glitter==='boolean')await this.setSpark3D(m.glitter,'spark3dGlitter')
     if(typeof m.ancients==='boolean')await this.setSpark3D(m.ancients,'spark3dAncients')
     if(typeof m.disasters==='boolean')await this.setSpark3D(m.disasters,'spark3dDisasters')
+    if(typeof m.ruins==='boolean')await this.setSpark3D(m.ruins,'spark3dRuins')
+    if(typeof m.signs==='boolean')await this.setSpark3D(m.signs,'spark3dSigns')
+    if(typeof m.wills==='boolean')await this.setSpark3D(m.wills,'spark3dWills')
     if(typeof m.festivals==='boolean')await this.setSpark3D(m.festivals,'spark3dFestivals')
     if(SEASON_CHOICES.includes(m.season as SeasonChoice))await this.setSpark3D(m.season as SeasonChoice,'spark3dSeason')
     if(SOUL_STYLES.includes(m.style as SoulStyle))await this.setSpark3D(m.style as SoulStyle,'spark3dSpiritStyle')
@@ -953,7 +973,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const page=world3d?with3D(markup,asset('dist','spark3d.js')):markup
     const book=this.context.globalState.get<Journal>(this.journalKey)
     const focus=webview instanceof SparkWindow?'':' data-focused="'+vscode.window.state.focused+'"'
-    return page.replace('<body ', '<body'+focus+' data-journal="'+(book?encodeURIComponent(JSON.stringify(book)):'')+'" data-resident-pets="'+this.residents().join(',')+'" data-spark3d="'+chosen+'" data-spark-through="'+this.seeThrough()+'" data-spark-graphics="'+graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))+'" data-spark-dock="'+this.dock().dock+'" data-spark-context-place="'+this.dock().place+'" data-spark-usage-size="'+this.dock().usage+'" data-spark-context-size="'+this.dock().context+'" data-spark-roam="'+this.roams()+'" data-spark-spirits="'+this.spirits().count+'" data-spark-spirit-size="'+this.spirits().size+'" data-spark-aura="'+this.spirits().aura+'" data-spark-glitter="'+this.spirits().glitter+'" data-spark-festivals="'+this.spirits().festivals+'" data-spark-ancients="'+this.spirits().ancients+'" data-spark-disasters="'+this.spirits().disasters+'" data-spark-season="'+this.spirits().season+'" data-spark-spirit-style="'+this.spirits().style+'" data-spark-pet-sound="'+mix.pets+'" data-spark-pet-volume="'+mix.petVolume+'" data-spark-reactions="'+this.reactions()+'" data-spark-sound="'+mix.on+'" data-spark-bell="'+mix.bell+'" data-spark-volume="'+mix.volume+'" data-spark-mix="'+encodeURIComponent(JSON.stringify(mix))+'" data-tasks="'+!!this.tasks+'" data-native="'+(webview instanceof SparkWindow)+'" data-mini="'+(mode==='mini')+'" data-settings="'+(mode==='settings')+'" data-preferences="'+encodeURIComponent(JSON.stringify(preferences??null))+'" ')
+    return page.replace('<body ', '<body'+focus+' data-journal="'+(book?encodeURIComponent(JSON.stringify(book)):'')+'" data-resident-pets="'+this.residents().join(',')+'" data-spark3d="'+chosen+'" data-spark-through="'+this.seeThrough()+'" data-spark-graphics="'+graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))+'" data-spark-dock="'+this.dock().dock+'" data-spark-context-place="'+this.dock().place+'" data-spark-usage-size="'+this.dock().usage+'" data-spark-context-size="'+this.dock().context+'" data-spark-roam="'+this.roams()+'" data-spark-spirits="'+this.spirits().count+'" data-spark-spirit-size="'+this.spirits().size+'" data-spark-aura="'+this.spirits().aura+'" data-spark-glitter="'+this.spirits().glitter+'" data-spark-festivals="'+this.spirits().festivals+'" data-spark-ancients="'+this.spirits().ancients+'" data-spark-disasters="'+this.spirits().disasters+'" data-spark-ruins="'+this.spirits().ruins+'" data-spark-signs="'+this.spirits().signs+'" data-spark-wills="'+this.spirits().wills+'" data-spark-season="'+this.spirits().season+'" data-spark-spirit-style="'+this.spirits().style+'" data-spark-pet-sound="'+mix.pets+'" data-spark-pet-volume="'+mix.petVolume+'" data-spark-reactions="'+this.reactions()+'" data-spark-sound="'+mix.on+'" data-spark-bell="'+mix.bell+'" data-spark-volume="'+mix.volume+'" data-spark-mix="'+encodeURIComponent(JSON.stringify(mix))+'" data-tasks="'+!!this.tasks+'" data-native="'+(webview instanceof SparkWindow)+'" data-mini="'+(mode==='mini')+'" data-settings="'+(mode==='settings')+'" data-preferences="'+encodeURIComponent(JSON.stringify(preferences??null))+'" ')
   }
 
   private previewTemple(gen:unknown){
@@ -980,6 +1000,32 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     const chosen=kind===undefined?(await vscode.window.showQuickPick(DISASTERS.map(k=>({label:DISASTER_NAMES[k].legend,description:DISASTER_NAMES[k].title,id:k})),{placeHolder:'Which legend changes the Valley?'}))?.id:DISASTERS.find(k=>k===kind)
     if(chosen)this.broadcast({type:'spark-disaster',kind:chosen})
   }
+  /** The same for a ruin of the lost age. */
+  async raiseRuin(kind?:unknown){
+    if(!this.spark3D()||![...this.views].some(view=>view.visible)){
+      void vscode.window.showInformationMessage('Open Lantern Valley in Spark 3D to see a ruin of the lost age.')
+      return
+    }
+    const chosen=kind===undefined?(await vscode.window.showQuickPick(RUINS.map(k=>({label:RUIN_NAMES[k].name,description:RUIN_NAMES[k].title,id:k})),{placeHolder:'Which ruin appears?'}))?.id:RUINS.find(k=>k===kind)
+    if(chosen)this.broadcast({type:'spark-ruin',kind:chosen})
+  }
+  /** The same for a rare sign in the sky. */
+  async callSign(kind?:unknown){
+    if(!this.spark3D()||![...this.views].some(view=>view.visible)){
+      void vscode.window.showInformationMessage('Open Lantern Valley in Spark 3D to see a sign in the sky.')
+      return
+    }
+    const chosen=kind===undefined?(await vscode.window.showQuickPick(SIGNS.map(k=>({label:SIGN_NAMES[k].name,description:SIGN_NAMES[k].rarity,detail:SIGN_NAMES[k].title,id:k})),{placeHolder:'Which sign comes over the sky?'}))?.id:SIGNS.find(k=>k===kind)
+    if(chosen)this.broadcast({type:'spark-sign',kind:chosen})
+  }
+  /** The legends forget what has happened between them. Their stories stay. */
+  private async forgetBonds(){
+    if(await vscode.window.showWarningMessage('Let the legends forget their fights, friends and ground?',{modal:true},'Forget')!=='Forget')return
+    const book={...this.context.globalState.get<Journal>(this.journalKey,blank()),bonds:noBonds()}
+    await this.context.globalState.update(this.journalKey,book)
+    for(const view of this.views)void view.webview.postMessage({type:'spark-bonds-forget'})
+    void this.panel?.webview.postMessage({type:'spark-journal',book})
+  }
   private broadcast(message:unknown){
     for(const view of this.views)if(view.visible)void view.webview.postMessage(message)
   }
@@ -992,7 +1038,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
         if(e.affectsConfiguration('pixelPet.hiddenPets'))void panel.webview.postMessage({type:'hidden-pets',ids:this.hiddenPets()})
         if(e.affectsConfiguration('pixelPet.residentPets'))void panel.webview.postMessage({type:'resident-pets',ids:this.residents()})
         if(e.affectsConfiguration('pixelPet.spark3d'))void panel.webview.postMessage({type:'spark-3d',on:this.spark3D()})
-        if(e.affectsConfiguration('pixelPet.spark3dSpirits')||e.affectsConfiguration('pixelPet.spark3dAncients')||e.affectsConfiguration('pixelPet.spark3dDisasters')||e.affectsConfiguration('pixelPet.spark3dSpiritSize')||e.affectsConfiguration('pixelPet.spark3dAura')||e.affectsConfiguration('pixelPet.spark3dSeason')||e.affectsConfiguration('pixelPet.spark3dFestivals')||e.affectsConfiguration('pixelPet.spark3dGlitter')||e.affectsConfiguration('pixelPet.spark3dSpiritStyle'))void panel.webview.postMessage({type:'spark-spirits',...this.spirits()})
+        if(e.affectsConfiguration('pixelPet.spark3dSpirits')||e.affectsConfiguration('pixelPet.spark3dSigns')||e.affectsConfiguration('pixelPet.spark3dWills')||e.affectsConfiguration('pixelPet.spark3dAncients')||e.affectsConfiguration('pixelPet.spark3dDisasters')||e.affectsConfiguration('pixelPet.spark3dRuins')||e.affectsConfiguration('pixelPet.spark3dSpiritSize')||e.affectsConfiguration('pixelPet.spark3dAura')||e.affectsConfiguration('pixelPet.spark3dSeason')||e.affectsConfiguration('pixelPet.spark3dFestivals')||e.affectsConfiguration('pixelPet.spark3dGlitter')||e.affectsConfiguration('pixelPet.spark3dSpiritStyle'))void panel.webview.postMessage({type:'spark-spirits',...this.spirits()})
         if(e.affectsConfiguration('pixelPet.spark3dGraphics'))void panel.webview.postMessage({type:'spark-graphics',mode:graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))})
         if(['StatsPosition','ContextPlace','UsageSize','ContextSize'].some(k=>e.affectsConfiguration('pixelPet.spark3d'+k)))void panel.webview.postMessage({type:'spark-dock',...this.dock()})
         if(e.affectsConfiguration('pixelPet.spark3dRoam'))void panel.webview.postMessage({type:'spark-roam',on:this.roams()})
@@ -1007,6 +1053,9 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
         if(m?.type==='spark-temple-preview')this.previewTemple(m.gen)
         if(m?.type==='spark-ancient-wake')this.wakeAncient()
         if(m?.type==='spark-disaster-call')this.callDisaster(m.kind)
+        if(m?.type==='spark-ruin-call')this.raiseRuin(m.kind)
+        if(m?.type==='spark-sign-call')void this.callSign(m.kind)
+        if(m?.type==='spark-bonds-forget')void this.forgetBonds()
         if(m?.type==='spark-spirits-set')await this.setSpirits(m)
         if(m?.type==='spark-graphics-set'&&graphics(m.mode)===m.mode)void this.setSpark3D(m.mode,'spark3dGraphics')
         if(m?.type==='spark-dock-set')await this.setDock(m)
@@ -1120,7 +1169,7 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
       vscode.workspace.onDidChangeConfiguration(event=>{
         if(ready&&view.visible&&event.affectsConfiguration('pixelPet.hiddenPets'))void view.webview.postMessage({type:'hidden-pets',ids:this.hiddenPets()})
         if(event.affectsConfiguration('pixelPet.residentPets'))void view.webview.postMessage({type:'resident-pets',ids:this.residents()})
-        if(event.affectsConfiguration('pixelPet.spark3dSpirits')||event.affectsConfiguration('pixelPet.spark3dAncients')||event.affectsConfiguration('pixelPet.spark3dDisasters')||event.affectsConfiguration('pixelPet.spark3dSpiritSize')||event.affectsConfiguration('pixelPet.spark3dAura')||event.affectsConfiguration('pixelPet.spark3dSeason')||event.affectsConfiguration('pixelPet.spark3dFestivals')||event.affectsConfiguration('pixelPet.spark3dGlitter')||event.affectsConfiguration('pixelPet.spark3dSpiritStyle'))void view.webview.postMessage({type:'spark-spirits',...this.spirits()})
+        if(event.affectsConfiguration('pixelPet.spark3dSpirits')||event.affectsConfiguration('pixelPet.spark3dAncients')||event.affectsConfiguration('pixelPet.spark3dDisasters')||event.affectsConfiguration('pixelPet.spark3dRuins')||event.affectsConfiguration('pixelPet.spark3dSigns')||event.affectsConfiguration('pixelPet.spark3dWills')||event.affectsConfiguration('pixelPet.spark3dSpiritSize')||event.affectsConfiguration('pixelPet.spark3dAura')||event.affectsConfiguration('pixelPet.spark3dSeason')||event.affectsConfiguration('pixelPet.spark3dFestivals')||event.affectsConfiguration('pixelPet.spark3dGlitter')||event.affectsConfiguration('pixelPet.spark3dSpiritStyle'))void view.webview.postMessage({type:'spark-spirits',...this.spirits()})
         if(event.affectsConfiguration('pixelPet.spark3dGraphics')||event.affectsConfiguration('pixelPet.spark3d'))this.sync()
         if(event.affectsConfiguration('pixelPet.spark3dGraphics'))void view.webview.postMessage({type:'spark-graphics',mode:graphics(vscode.workspace.getConfiguration('pixelPet').get('spark3dGraphics'))})
         if(['StatsPosition','ContextPlace','UsageSize','ContextSize'].some(k=>event.affectsConfiguration('pixelPet.spark3d'+k)))void view.webview.postMessage({type:'spark-dock',...this.dock()})
@@ -1167,6 +1216,9 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
         if(m?.type==='spark-temple-preview')this.previewTemple(m.gen)
         if(m?.type==='spark-ancient-wake')this.wakeAncient()
         if(m?.type==='spark-disaster-call')this.callDisaster(m.kind)
+        if(m?.type==='spark-ruin-call')this.raiseRuin(m.kind)
+        if(m?.type==='spark-sign-call')void this.callSign(m.kind)
+        if(m?.type==='spark-bonds-forget')void this.forgetBonds()
         if(m?.type==='spark-spirits-set')void this.setSpirits(m)
         if(m?.type==='spark-graphics-set'&&graphics(m.mode)===m.mode)void this.setSpark3D(m.mode,'spark3dGraphics')
         if(m?.type==='spark-dock-set')void this.setDock(m)

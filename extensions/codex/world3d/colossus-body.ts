@@ -12,9 +12,9 @@ const tau=2*PI
 export const PART={torso:0,head:1,lid:2,halo:4,arm:14,hand:15,finger:16,side:17,shoulder:48,upper:50,ridge:52,chain:60}
 /** So many parts have a place of their own; the four chains after them hang between two points. */
 export const PARTS=60,HALO=10,CHAINS=4,RIDGES=8
-const RUNE=64,GOLD=128,WATER=192
+export const RUNE=64,GOLD=128,WATER=192
 /** Alpha says what a plain corner is: 0 a thing with its own colour, up to .45 living rock (more of it is more moss), .48 cut stone, and above that it shines. */
-const ROCK=.02,MOSS=.43,CUT=.48
+export const ROCK=.02,MOSS=.43,CUT=.48
 /** Where the head sits on the body, and the shoulder that an arm hangs from. */
 export const NECK:Vec3=[0,31,11],SHOULDER:Vec3=[46,15,3]
 /** The two halves of an arm. */
@@ -28,23 +28,24 @@ export const RING={r:23.4,at:[0,8.4,-10] as Vec3}
 /** The peaks beside it: where they stand, how high they are, and how wide. */
 export const PEAKS:readonly (readonly [x:number,z:number,height:number,wide:number])[]=[[-54,-25,43,5],[56,-26,48,5.2],[-68,-21,33,5.4],[71,-20,37,5.4],[-90,-24,24,5.6],[91,-26,20,5.8],[-108,-34,30,6],[110,-30,27,6]]
 /** Length of one link along its chain, and how many there are. */
-const LINK=3.5,LINKS=20
+export const LINK=3.5,LINKS=32
 
-const rock=['#5b596a','#514f60','#656273','#494757'].map(hex),mask=['#d9d2c6','#cbc3b8','#bdb5ac','#e6dfd2'].map(hex),pale=['#9f999b','#938d92','#aaa4a4'].map(hex)
+export const rock=['#5b596a','#514f60','#656273','#494757'].map(hex),mask=['#d9d2c6','#cbc3b8','#bdb5ac','#e6dfd2'].map(hex),pale=['#9f999b','#938d92','#aaa4a4'].map(hex)
 const horn=['#2f2d39','#393643','#262530'].map(hex),needles=['#1f3b38','#2b4d42','#3b6350','#4d7a5c'].map(hex)
 const gold=hex('#e8a83c'),brass=hex('#a9813f'),sand=hex('#dcb673'),umber=hex('#6d4a26'),teal=['#3f605b','#4b6d63','#35524f'].map(hex),iron=hex('#474552'),red=hex('#ff4a34'),sun=hex('#ffd772')
 const post=hex('#a83c2b'),slate=hex('#3c4560'),bark=hex('#4a3431'),lamp=hex('#ffcf7a'),paving=['#a8a2ab','#959099'].map(hex)
 
 const fract=(v:number)=>v-floor(v),hash=(x:number,y:number)=>fract(sin(x*127.1+y*311.7)*43758.5453)
+export {hash}
 /** Soft hills between fixed random heights, 0..1. */
 const noise=(x:number,y:number)=>{const i=floor(x),j=floor(y),u=x-i,v=y-j,a=u*u*(3-2*u),b=v*v*(3-2*v),l=(p:number,q:number,t:number)=>p+(q-p)*t;return l(l(hash(i,j),hash(i+1,j),a),l(hash(i,j+1),hash(i+1,j+1),a),b)}
-const rough=(x:number,y:number)=>noise(x,y)*.6+noise(x*2.3+7,y*2.3+3)*.28+noise(x*5.1,y*5.1+9)*.12
+export const rough=(x:number,y:number)=>noise(x,y)*.6+noise(x*2.3+7,y*2.3+3)*.28+noise(x*5.1,y*5.1+9)*.12
 const ramp=(v:number,a:number,b:number)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
-const dim=(c:Color,k:number)=>c.map(v=>min(1,v*k)) as Color
+export const dim=(c:Color,k:number)=>c.map(v=>min(1,v*k)) as Color
 
 type Tint=(at:Vec3,normal:Vec3,i:number,j:number)=>Color
 /** A skin between sections that all have the same number of corners. */
-function loft(b:Builder,sections:Vec3[][],tint:Tint,inside:(j:number)=>Vec3,o:{open?:boolean;caps?:boolean;glow?:number}={}){
+export function loft(b:Builder,sections:Vec3[][],tint:Tint,inside:(j:number)=>Vec3,o:{open?:boolean;caps?:boolean;glow?:number}={}){
   const n=sections[0].length,sides=o.open?n-1:n
   const face=(p:Vec3,q:Vec3,r:Vec3,i:number,j:number)=>{
     const u=[q[0]-p[0],q[1]-p[1],q[2]-p[2]],v=[r[0]-p[0],r[1]-p[1],r[2]-p[2]],m:Vec3=[(p[0]+q[0]+r[0])/3,(p[1]+q[1]+r[1])/3,(p[2]+q[2]+r[2])/3],c=inside(j)
@@ -61,17 +62,17 @@ function loft(b:Builder,sections:Vec3[][],tint:Tint,inside:(j:number)=>Vec3,o:{o
   if(o.caps)for(const [j,s] of [[0,sections[0]],[sections.length-2,sections.at(-1)!]] as const)for(let i=1;i+1<n;i++)face(s[0],s[i],s[i+1],i,j)
 }
 /** A cut stone with broken edges, along z from 0 to `long`. */
-function cut(b:Builder,wide:number,high:number,long:number,colors:Color[],taper=.9,seed=0){
+export function cut(b:Builder,wide:number,high:number,long:number,colors:Color[],taper=.9,seed=0){
   const ring=(z:number,k:number):Vec3[]=>{const w=wide/2*k,h=high/2*k,c=.3*min(w,h);return [[-w+c,-h,z],[w-c,-h,z],[w,-h+c,z],[w,h-c,z],[w-c,h,z],[-w+c,h,z],[-w,h-c,z],[-w,-h+c,z]]}
   loft(b,[ring(0,.8),ring(long*.1,1),ring(long*.86,taper),ring(long,taper*.76)],(_,n,i,j)=>dim(colors[(i+j+seed)%colors.length],n[1]<-.3?.72:1),()=>[0,0,long/2],{caps:true,glow:CUT})
 }
 /** A line on a face: a thin raised bar from point to point. */
-const line=(b:Builder,points:Vec3[],r:number,color:Color,glow=0)=>{for(let i=0;i+1<points.length;i++)b.tube(points[i],points[i+1],r,r,color,4,glow)}
+export const line=(b:Builder,points:Vec3[],r:number,color:Color,glow=0)=>{for(let i=0;i+1<points.length;i++)b.tube(points[i],points[i+1],r,r,color,4,glow)}
 
 /** One step of a mountain: the height of its ground, how wide it is, where its middle lies, and how the ground leans. */
 type Ledge={y:number;rx:number;rz:number;x?:number;z?:number;tx?:number;tz?:number}
 /** Rock that stands in steps, each a wall with ground on top. It is closed all around, so it can be seen from everywhere. */
-class Massif {
+export class Massif {
   constructor(readonly ledges:readonly Ledge[],readonly seed:number,readonly o:{n?:number;floor?:number;/** How far its middle rises to a point. */point?:number;/** How steeply the ground climbs from the edge of each ledge. */climb?:number;/** How ragged its outline is. */wild?:number;/** Nothing reaches further to the front. */front?:number;drip?:number}={}){}
   /** A point above the outline of a ledge. `q` 1 is the edge, 0 the middle. */
   ring(l:number,a:number,q=1):[number,number]{
@@ -130,7 +131,7 @@ function wall(x:number,y:number,way:number){
 }
 
 /** A gate with a roof of slate, like the ones in the Valley, but far older. */
-function hall(b:Builder,[x,y,z]:Vec3,size:number,yaw=0,lit=true){
+export function hall(b:Builder,[x,y,z]:Vec3,size:number,yaw=0,lit=true){
   const c=cos(yaw),s=sin(yaw),p=(u:number,h:number,v:number):Vec3=>[x+(c*u+s*v)*size,y+h*size,z+(c*v-s*u)*size],core=p(0,1.6,0)
   for(const u of [-1,1])for(const v of [-.3,.3]){b.tube(p(u,-.5,v),p(u*.96,1.75,v),.12*size,.1*size,post,6);b.tube(p(u,-.5,v),p(u,.16,v),.19*size,.17*size,hex('#6d6a76'),6)}
   b.box(p(0,1.36,0),[2.35*size,.13*size,.74*size],post,yaw);b.box(p(0,1.72,0),[2.7*size,.17*size,.8*size],dim(post,.8),yaw)
@@ -142,7 +143,7 @@ function hall(b:Builder,[x,y,z]:Vec3,size:number,yaw=0,lit=true){
   line(b,[p(-1.12,2.68,0),p(1.12,2.68,0)],.09*size,dim(slate,.7));for(const u of [-1,1])b.tube(p(u*1.1,2.62,0),p(u*1.24,2.95,0),.1*size,.03*size,dim(slate,.7),5)
 }
 /** The tower at the back of the neck, where they once kept a fire. */
-function shrine(b:Builder,[x,y,z]:Vec3,size:number){
+export function shrine(b:Builder,[x,y,z]:Vec3,size:number){
   b.tube([x,y-2.5,z],[x,y+.7*size,z],1.75*size,1.6*size,hex('#79747f'),8)
   let base=y+.7*size
   for(let i=0;i<3;i++){
@@ -156,7 +157,7 @@ function shrine(b:Builder,[x,y,z]:Vec3,size:number){
   b.tube([x,base-.2,z],[x,base+1.1*size,z],.12*size,.02,brass,5);b.ellipsoid([x,base+.35*size,z],[.22*size,.22*size,.22*size],brass)
 }
 /** An old pine whose crown lies in flat clouds. */
-function pine(b:Builder,[x,y,z]:Vec3,size:number,random:()=>number){
+export function pine(b:Builder,[x,y,z]:Vec3,size:number,random:()=>number){
   const a=random()*tau,lean=.5*size,knee:Vec3=[x+cos(a)*lean,y+1.25*size,z+sin(a)*lean],crown:Vec3=[x+cos(a)*lean*.5,y+2.5*size,z+sin(a)*lean*.5]
   b.tube([x,y-.8,z],knee,.24*size,.18*size,bark,6);b.tube(knee,crown,.18*size,.1*size,bark,6)
   for(let i=0;i<5;i++){
@@ -359,10 +360,13 @@ function finger(b:Builder,first:number,f:number){
     if(i===2){const w=thick*.29,y=thick*.42;b.quad([-w,y,l*k*.42],[w,y,l*k*.42],[w*.85,y-.3,l*k*.88],[-w*.85,y-.3,l*k*.88],hex('#c9c2bb'),[0,-3,l*.6],CUT)}
   }
 }
-/** Links that stand upright and lie flat in turn. The shader hangs them between the fetter and the abyss. */
+/** Links that stand upright and lie flat in turn. The shader hangs them between the fetter and the isle that they are nailed to. */
 function chain(b:Builder,c:number){
-  b.slot=PART.chain+c
-  for(let i=0;i<LINKS;i++){
+  b.slot=PART.chain+c;links(b,LINKS)
+}
+/** So many links along x. */
+export function links(b:Builder,n:number){
+  for(let i=0;i<n;i++){
     const flat=i%2===0,x0=(i+.5)*LINK,at=(a:number,q:number,o:number):Vec3=>{const [u,v,w]=[(1.75+.5*q)*cos(a)*1.4,(1.75+.5*q)*sin(a)*.78,.55*o];return flat?[x0+u,w,v]:[x0+u,v,w]}
     const rings=Array.from({length:11},(_,k)=>{const a=tau*k/10;return [at(a,-1,0),at(a,0,1),at(a,1,0),at(a,0,-1)]})
     loft(b,rings,(_,__,j,k)=>dim(iron,.8+.12*((j+k+i)%4)),k=>{const a=tau*(k+.5)/10;return at(a,0,0)})
@@ -408,16 +412,17 @@ void main(){
     vec4 a=parts[part*3],b=parts[part*3+1],c=parts[part*3+2],q=vec4(p,1.);
     world=vec3(dot(a,q),dot(b,q),dot(c,q));facing=vec3(dot(a.xyz,normal.xyz),dot(b.xyz,normal.xyz),dot(c.xyz,normal.xyz));
   }else{
-    vec3 a=ends[(part-${PARTS})*2],d=ends[(part-${PARTS})*2+1]-a;float l=length(d),t=position.x/l;d/=l;
+    vec3 a=ends[(part-${PARTS})*2],d=ends[(part-${PARTS})*2+1]-a;float l=length(d),on=max(0.,l-position.x),t=on/l;d/=l;
     vec3 side=normalize(cross(d,vec3(0.,1.,0.))),up=cross(side,d);
     float sway=sin(t*5.-spell.w*2.1+piece)*life.z*t*(1.-t);
-    world=a+d*position.x+up*position.y+side*(position.z+sway)-vec3(0.,(slack+sway)*t*(1.-t),0.);facing=d*normal.x+up*normal.y+side*normal.z;
+    // It is counted from the isle. What is left over lies in the fetter.
+    float left=step(.01,on);world=a+d*on+up*position.y*left+side*(position.z*left+sway)-vec3(0.,(slack+sway)*t*(1.-t),0.);facing=-d*normal.x+up*normal.y+side*normal.z;
   }
   gl_Position=view*vec4(world,1.);
 }`
 /** Needs `lighting` and the mist of the map in front of it. `heart`: where the light in the cracks comes from, and how strong it is. `look`: where in its gap the eye is. */
 export const colossusFragment=`
-in vec3 world,facing,own,grain;in vec4 tint;flat in int kind;flat in float piece;uniform vec4 spell,iris,blaze,low,high,heart;uniform vec3 irisColor;uniform vec2 look;uniform float veil;out vec4 result;
+in vec3 world,facing,own,grain;in vec4 tint;flat in int kind;flat in float piece;uniform vec4 spell,iris,blaze,low,high,heart;uniform vec3 irisColor;uniform vec2 look;uniform float veil;/** How wet, hot, frozen and charged the stone is. */uniform vec4 climate;out vec4 result;
 float dice(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
 float dice(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float hills(vec3 p){
@@ -463,7 +468,13 @@ void main(){
     ember=step(line,.018)*(piece==1.?1.:.6);frost=piece<1.5?.55*step(5.,own.y)*step(4.,abs(own.x)):piece<4.?0.:(piece<14.?.9:.75)*smoothstep(.78,.92,n.y+.25*(b-.5));
     if(piece>=4.&&piece<14.)glow=.1+.3*spell.y;
   }else if(kind==0&&glow==0.){c*=1.+.15*(floor(a*4.)/3.-.5)+.13*(b-.5);frost=piece==14.||piece==31.?0.:1.;}
-  c=mix(c,vec3(.7,.74,.88)+.07*(b-.5),spell.z*.94*min(1.,frost)*smoothstep(.45,.6,n.y+.3*(b-.5)+.14*(a-.5)+.9*step(.79,frost)*step(frost,.81)));
+  if(kind==0&&glow==0.){
+    // Rain darkens it and runs down its walls; under a hard sun it turns pale and red; storms run through its cracks.
+    float wall=1.-smoothstep(.35,.7,n.y),u=abs(grain.x)>abs(grain.z)?own.z:own.x,rill=step(.8,dice(vec2(floor(u*2.2),piece)))*step(.45,fract(own.y*.16+spell.w*.9+dice(vec2(floor(u*2.2),3.))));
+    c=mix(c,c*vec3(.5,.6,.78),climate.x*.85);c+=vec3(.26,.4,.52)*climate.x*wall*rill;
+    c=mix(c,(c*.7+dot(c,vec3(.33))*vec3(.62,.36,.2))*1.22,climate.y*.72);
+  }
+  c=mix(c,vec3(.7,.74,.88)+.07*(b-.5),max(spell.z,.9*climate.z)*.94*min(1.,frost)*smoothstep(.45,.6,n.y+.3*(b-.5)+.14*(a-.5)+.9*step(.79,frost)*step(frost,.81)));
   if(kind==1){c*=.25+spell.x;glow*=min(1.,.3+spell.x);}
   else if(kind==2){
     // Behind the lids: amber at the edge, and in the middle the sun itself.
@@ -474,6 +485,10 @@ void main(){
   vec3 light=mix(lit(c,world,n,false),c*1.12,glow);
   // Its heart beats: light runs out through the gaps of the rock.
   if(ember>0.&&heart.w>0.){float away=length(world-heart.xyz),beat=pow(.5+.5*sin(away*.16-spell.w*2.2),5.);light+=vec3(1.,.52,.16)*ember*heart.w*(.1+beat)*smoothstep(75.,8.,away);}
+  if(ember>0.){
+    light+=vec3(1.,.34,.08)*ember*climate.y*(.35+.25*sin(spell.w*1.3+own.y*.3));
+    float run=dice(vec2(floor(spell.w*9.),floor(own.y*.2)+piece));light+=vec3(.5,.66,1.)*ember*climate.w*step(.72,run)*(.5+.9*run);
+  }
   // The eye lights its own face and its hands.
   vec3 to=iris.xyz-world;float far=length(to);light+=c*irisColor*iris.w*pow(max(0.,1.-far/52.),2.)*.62*(.35+.65*max(0.,dot(n,to/max(far,.01))));
   // Where the powers of the legends strike, the stone is hot for a moment.

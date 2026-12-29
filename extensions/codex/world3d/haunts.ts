@@ -142,17 +142,28 @@ export class Haunts {
     Object.assign(v,{haunt:h,stay:false,until:world.time+max(42,20+hypot(c.position[0]-spot[0],c.position[2]-spot[1])*.8),t:0,spot,marked:false,called:false,gliding:glides(c)});v.seen.push(h);if(v.seen.length>5)v.seen.shift()
     c.visit(glides(c)?{x:spot[0],z:spot[1],orbit:max(2.4+h.r*.5,c.radius*1.25)}:{x:spot[0],z:spot[1]})
   }
+  /** It sets out for another one. False when there is no way or no room. */
+  join(world:World,c:Creature,to:Creature){
+    if(c.passage||c.hold||c.stature.habitat==='sky')return false
+    const [x,,z]=to.position,h:Haunt={kind:'open',x,z,r:to.radius,y:world.place.surface(x,z),top:1,yaw:0},spot=this.spot(world,c,h)
+    if(spot)this.send(world,c,h,spot)
+    return !!spot
+  }
   /** Two pets that are to meet set out for each other. False when neither can. */
   bring(world:World,a:Creature,b:Creature){
-    const towards=(c:Creature,to:Creature)=>{
-      if(c.passage||c.hold||c.stature.habitat==='sky')return false
-      const [x,,z]=to.position,h:Haunt={kind:'open',x,z,r:to.radius,y:world.place.surface(x,z),top:1,yaw:0},spot=this.spot(world,c,h)
-      if(spot)this.send(world,c,h,spot)
-      return !!spot
-    }
-    const first=towards(a,b),second=towards(b,a)
+    const first=this.join(world,a,b),second=this.join(world,b,a)
     return first||second
   }
+  /** It leaves for a place away from somebody. False when there is none that is farther away. */
+  retreat(world:World,c:Creature,from:Creature){
+    if(c.passage||c.hold||c.stature.habitat==='sky')return false
+    const next=this.choice(world,c,false,from),[x,,z]=from.position
+    if(!next||this.apart(c,...next.spot)||hypot(next.spot[0]-x,next.spot[1]-z)<hypot(c.position[0]-x,c.position[2]-z)+2)return false
+    c.pose=undefined;this.send(world,c,next.haunt,next.spot)
+    return true
+  }
+  /** Whether a place is to the liking of a pet. */
+  fond(c:Creature,h:Haunt){return typesOf(c.species.name as Slot).some(t=>LIKES[t]?.includes(h.kind))}
   /** The next corner: far from the others, to the liking of the pet, and not where it has just been. */
   private choose(world:World,c:Creature,v:Visit){
     const next=this.choice(world,c)
@@ -163,12 +174,12 @@ export class Haunts {
   /** Whether nothing but light leads there: walkers cannot reach an island that floats. */
   apart(c:Creature,x:number,z:number){return c.stature.habitat==='land'&&c.place.isleAt(x,z)!==c.place.isleAt(c.position[0],c.position[2])}
   /** `here`: only inside the picture. */
-  choice(world:World,c:Creature,here=false):{haunt:Haunt;spot:[number,number]}|undefined{
+  choice(world:World,c:Creature,here=false,from?:Creature):{haunt:Haunt;spot:[number,number]}|undefined{
     const v=this.visitOf(c.id,world.time),{company}=world,near=!!world.frame&&(here||company.wanted.has(c.id))
-    const likes=typesOf(c.species.name as Slot).flatMap(t=>LIKES[t]??[]),others=world.creatures.filter(o=>o!==c).map(o=>{const h=this.visits.get(o.id)?.haunt;return h?[h.x,h.z]:[o.position[0],o.position[2]]})
+    const likes=typesOf(c.species.name as Slot).flatMap(t=>LIKES[t]??[]),where=(o:Creature)=>{const h=this.visits.get(o.id)?.haunt;return h?[h.x,h.z]:[o.position[0],o.position[2]]},rest=world.creatures.filter(o=>o!==c),others=rest.map(where),close=rest.map(o=>world.bonds.friends(c,o))
     const taken=new Set([...this.visits.values()].map(o=>o.haunt)),rated=this.list.filter(h=>!taken.has(h)&&this.may(c,h)&&(!near||company.within(world,c,h.x,h.z))).map(h=>{
-      const alone=min(20,...others.map(([x,z])=>hypot(h.x-x,h.z-z))),far=hypot(h.x-c.position[0],h.z-c.position[2]),i=likes.indexOf(h.kind)
-      return {h,score:alone*.75+(i<0?0:7-min(3,i))+(world.roaming?min(far,45)*.16:-max(0,far-14)*.12)-(v.seen.includes(h)?11:0)-(this.apart(c,h.x,h.z)?4:0)+min(14,(world.time-(this.lonely.get(h)??-40-20*this.random()))*.11)+this.random()*5}
+      const alone=min(20,...others.filter((_,i)=>!close[i]).map(([x,z])=>hypot(h.x-x,h.z-z))),far=hypot(h.x-c.position[0],h.z-c.position[2]),i=likes.indexOf(h.kind)
+      return {h,score:alone*.75+(i<0?0:7-min(3,i))+(world.roaming?min(far,45)*.16:-max(0,far-14)*.12)-(v.seen.includes(h)?11:0)-(this.apart(c,h.x,h.z)?4:0)+world.bonds.pull(world,c,h,where)-(from?max(0,16-hypot(h.x-from.position[0],h.z-from.position[2]))*2:0)+min(14,(world.time-(this.lonely.get(h)??-40-20*this.random()))*.11)+this.random()*5}
     }).sort((a,b)=>b.score-a.score)
     for(const {h} of rated.slice(0,5)){const spot=this.spot(world,c,h);if(spot&&(!near||company.within(world,c,...spot)))return {haunt:h,spot}}
     // Nothing of note here: some open ground in the picture will do.

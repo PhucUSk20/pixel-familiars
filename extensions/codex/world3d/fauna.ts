@@ -227,7 +227,7 @@ export class Fauna {
     for(const b of this.birds)this.flit(world,b,dt,landed)
   }
   private scared(world:World,x:number,y:number,z:number,landed:readonly {at:Vec3;foe:number}[],near:number){
-    return !!world.colossus?.dread||!!world.cataclysm?.dread||landed.some(l=>hypot(l.at[0]-x,l.at[2]-z)<5+2*l.foe)||world.creatures.some(c=>hypot(c.center[0]-x,c.center[2]-z)<c.radius+near&&abs(c.center[1]-y)<c.height*.5+near+.5)
+    return !!world.colossus?.dread||!!world.cataclysm?.dread||!!world.ruin?.dread||!!world.sign?.dread||landed.some(l=>hypot(l.at[0]-x,l.at[2]-z)<5+2*l.foe)||world.creatures.some(c=>hypot(c.center[0]-x,c.center[2]-z)<c.radius+near&&abs(c.center[1]-y)<c.height*.5+near+.5)
   }
   private swim(world:World,f:Fish,dt:number,landed:readonly {at:Vec3;foe:number}[]){
     const {random}=this,{time}=world

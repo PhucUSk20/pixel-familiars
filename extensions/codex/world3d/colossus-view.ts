@@ -5,6 +5,7 @@ import {assemble,asleep,placed} from './colossus-pose'
 import {distance,resting,stamp} from './colossus'
 import {Vfx} from './vfx'
 import {OPENING} from './place'
+import {weatherOf} from './influence'
 import type {World} from './world'
 
 /** How much of the haze lies over it while it sleeps. */
@@ -57,7 +58,7 @@ export class ColossusPainter {
     const {placed:at}=site??{placed:this.rest},still=world.skies.still,now=still?0:time
     light(shader).vec4('parts',at.parts).vec3s('ends',at.ends).float('veil',veil)
       .vec4('spell',site?.spell??[.7,0,world.seasons.snow,now]).vec4('life',site?.life??[still?0:.3*Math.sin(now*.5),still?0:.1,0,0]).vec4('heart',site?.heart??[0,0,0,0])
-      .vec4('iris',site?.iris??[0,0,0,0]).vec3('irisColor',site?.irisColor??[0,0,0]).vec2('look',site?.pose.look[0]??0,site?.pose.look[1]??0).vec4('blaze',site?.blaze??[0,0,0,0]).float('slack',site?.slack??18)
+      .vec4('iris',site?.iris??[0,0,0,0]).vec3('irisColor',site?.irisColor??[0,0,0]).vec2('look',site?.pose.look[0]??0,site?.pose.look[1]??0).vec4('blaze',site?.blaze??[0,0,0,0]).float('slack',site?.slack??18).vec4('climate',site?.weather.now??weatherOf(world.skies.now))
       .vec4('low',[low[0],low[1],low[2],tall]).vec4('high',[high[0],high[1],high[2],0])
     mesh.draw()
   }

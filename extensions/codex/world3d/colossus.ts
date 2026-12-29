@@ -4,6 +4,7 @@ import type {Vec3} from './gl'
 import {smooth,type Sky} from './place'
 import {CHAINS,HALO} from './colossus-body'
 import {ASLEEP,Weight,asleep,assemble,placed,type Grip,type Pose} from './colossus-pose'
+import {Weathering} from './influence'
 import {gold,powerOf,vermilion} from './seal-powers'
 import {sigil} from './sigils'
 import {CARD,PIPE,TAPER,Vfx,add,around,gap,mix,unit} from './vfx'
@@ -95,6 +96,10 @@ export class Colossus {
   /** The air in its chest, how much the rock works, how far the chains swing. */
   readonly life=[0,0,0,0]
   slack=18
+  /** What rain, sun, frost and storm do to its stone. */
+  readonly weather=new Weathering()
+  /** How hard it pulls at the isles to which it is chained, 0..1. */
+  strain=0
   /** Seconds since the first crack. */
   t=0
   act:Act='omen'
@@ -132,7 +137,10 @@ export class Colossus {
   get active(){return this.t<ACT.calm}
   /** Animals run while the earth moves. */
   get dread(){return this.t>1.5&&this.t<ACT.battle+1||this.t>GAZE&&this.t<GAZE+7||!!this.strike}
-  get line(){return LINES.filter(([at])=>at<=this.t).at(-1)?.[1]??''}
+  get line(){
+    const r=this.strike?.r??-1;if(r>BARRIERS[2].met&&r<BARRIERS[4].met&&this.weather.worn>.35)return this.weather.name+' wears the stone down \u00b7 its fist grows weak'
+    return LINES.filter(([at])=>at<=this.t).at(-1)?.[1]??''
+  }
   /** The height of the picture that it needs above the middle of the map, for a camera at this angle that looks from `turn` beside it. */
   top(pitch:number,turn=0){return 69*cos(pitch)+distance(this.R)*sin(pitch)*max(0,cos(turn))+4}
   /** Called off: it lies down from wherever it is. */
@@ -192,7 +200,7 @@ export class Colossus {
     // It stands up in three heaves, and has to rest between them.
     const up=.34*smooth(rise+.3,rise+3,t)+.33*smooth(rise+5.4,rise+8,t)+.33*smooth(rise+10.2,rise+13.2,t),sag=2.4*span(t,rise-1.6,rise-.4,rise-.2,rise+.8)+1.6*span(t,rise+3.2,rise+4.8,rise+5,rise+6)+1.6*span(t,rise+8.2,rise+9.6,rise+9.8,rise+10.8)
     const down=.45*smooth(sink,sink+4,t)+.55*smooth(sink+5,sink+10,t),awake=smooth(rise,halo,t)*(1-down)
-    const wind=span(t,GAZE,GAZE+1.2,GAZE+1.5,GAZE+2),glare=span(t,GAZE+1.6,GAZE+2.3,GAZE+6.8,GAZE+8),{T}=STRIKE,raised=span(t,T,T+1.5,T+2.3,HIT+.4),press=span(t,HIT-.35,HIT+.7,HIT+REPEL-.1,HIT+REPEL+.4),reel=span(t,HIT+REPEL,HIT+REPEL+.6,HIT+REPEL+1.8,HIT+REPEL+3.4),deep=press*smooth(HIT+.4,HIT+BARRIERS[4].met,t)
+    const wind=span(t,GAZE,GAZE+1.2,GAZE+1.5,GAZE+2),glare=span(t,GAZE+1.6,GAZE+2.3,GAZE+6.8,GAZE+8),{T}=STRIKE,raised=span(t,T,T+1.5,T+2.3,HIT+.4),press=span(t,HIT-.35,HIT+.7,HIT+REPEL-.1,HIT+REPEL+.4)*(1-.35*this.weather.worn),reel=span(t,HIT+REPEL,HIT+REPEL+.6,HIT+REPEL+1.8,HIT+REPEL+3.4),deep=press*smooth(HIT+.4,HIT+BARRIERS[4].met,t)
     const fling=THROWS.reduce((n,T)=>n+span(t,T+1.8,T+2.6,T+2.8,T+3.2),0),thrown=THROWS.reduce((n,T)=>n+span(t,T+2.8,T+3.3,T+3.8,T+5),0),bound=span(t,seal+1.5,seal+3.5,sink+1,sink+5),fight=span(t,seal+2.4,seal+3.4,SHUT-1,SHUT+.6)
     // The head turns to what it looks at, and the eye is there first.
     const [u,h,v]=this.from(this.attention.at),watching=span(t,eye+2.5,eye+4,SHUT-2,SHUT),turn=max(-.36,min(.36,Math.atan2(u,v+back)*1.15))*watching*(1-glare)*(1-.7*press),low=(max(-.1,min(.16,.1-(h-8)*.012)))*watching
@@ -213,7 +221,9 @@ export class Colossus {
 
   update(w:World,dt:number){
     const still=w.skies.still
-    if(!still)this.t+=dt
+    this.weather.update(w,still?9:dt)
+    // Worn stone gives way sooner: the last barrier needs less time to throw the fist back.
+    const held=this.strike?.r??-1;if(!still)this.t+=dt*(held>BARRIERS[4].met+.3&&held<TUNE?1+1.1*this.weather.worn:1)
     else{
       // Nothing may move: it simply stands there for a while, and is gone.
       this.calling+=dt;this.t=this.calling<STILL&&!this.once.has('called')?PORTRAIT:ACT.end
@@ -232,6 +242,7 @@ export class Colossus {
     this.heart.splice(0,4,...heart,.75*span(t,2,hands,rise+1,halo)+.5*smooth(halo,eye,t)*(1-smooth(SHUT,SHUT+.6,t))+.7*span(t,STAMP,STAMP+1,SHUT-.3,SHUT+.2)+.4*span(t,GAZE,GAZE+1.5,GAZE+7,GAZE+8))
     this.life.splice(0,3,still?0:sin(time*1.16)*(.3+.9*awake),still?0:.1+.3*span(t,2,rise,halo,eye)+.12*awake,still?0:3+5*span(t,seal+2.4,seal+3.4,SHUT-1,SHUT+1))
     this.slack=18*(1-.94*span(t,seal+1.2,seal+2.8,sink+1,sink+5))
+    this.strain=still?0:max(.45*span(t,hands,rise,halo,battle),...[.4,5.5,10.3].map(a=>span(t,rise+a-.4,rise+a+.4,rise+a+2,rise+a+3.4)),.85*span(t,STRIKE.T,STRIKE.T+1.5,HIT+REPEL,HIT+REPEL+2),span(t,seal+2.4,seal+3.4,SHUT-1,SHUT+1),.5*span(t,sink,sink+2,sink+7,sink+10))
     if(!still)this.story(w,dt)
     this.lead(w)
   }

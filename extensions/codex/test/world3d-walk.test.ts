@@ -222,6 +222,8 @@ test('every form has an arrival of its own story, and each can be drawn',()=>{
 // ---- Eternamax ----
 test('Eternamax keeps its body level and fires from the palm of its hand',()=>{
   const world=new World(seeded(2),false,[speciesOf(HANDED),speciesOf('Primal Groudon')],0),[pet,foe]=world.creatures;let turned=0,least=1/0
+  // It aims far down only at somebody who is near.
+  foe.position[0]=pet.position[0]+9;foe.position[2]=pet.position[2]
   for(let t=0;t<40;t+=DT){
     pet.focus=t%8<5?foe.center:undefined
     const old:Palm={...pet.palm};world.advance(DT*1000)

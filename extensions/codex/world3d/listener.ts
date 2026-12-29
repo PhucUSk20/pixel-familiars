@@ -94,6 +94,7 @@ export class Listener {
       cues.push({kind:'ancient',effect,variant,pan:position.pan,loud:Math.max(loud*.76,position.loud)})
     }
     for(const {kind,at,loud,seconds} of world.cataclysm?.sounds.splice(0)??[])cues.push({...(kind==='change'?{kind,seconds:seconds??5}:{kind}),...place(at,loud)})
+    for(const {at,loud,...cue} of [...world.ruin?.sounds.splice(0)??[],...world.sign?.sounds.splice(0)??[]])cues.push({...cue,...place(at,loud)})
     // The bell is heard everywhere on the island.
     if(world.bell.strokes>this.strokes&&world.place.temple){const {pan}=place(world.place.temple.bell);cues.push({kind:'bell',call:world.bell.lastCall,pan:pan*.5,loud:world.bell.lastCall==='asked'?.5:1})}
     this.strokes=world.bell.strokes

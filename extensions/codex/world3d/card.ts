@@ -33,6 +33,7 @@ export function cardPanel(canvas:HTMLElement):CardPanel{
       const facts=make('dl'),fact=(name:string,value?:string)=>{if(value)facts.append(make('dt',name),make('dd',value))}
       fact('Size',card.size);fact('Lives',card.home);fact('Weather',card.sky);fact('Power',card.power)
       fact('Moves',card.moves.join(', '));fact(card.others.length>1?'Other forms':'Other form',card.others.join(', '))
+      fact('Stands by',card.near);fact('Against',card.against);fact('Will not forget',card.avenge)
       const row=make('div','','acts')
       row.append(button('Roar','Let it roar (Enter)',actions.roar))
       if(actions.change)row.append(button('Transform','Transform it now (G)',actions.change))

@@ -20,6 +20,7 @@ import {Fauna} from './fauna'
 import {Bell} from './bell'
 import {Rift} from './rift'
 import {Haunts} from './haunts'
+import {Bonds} from './bonds'
 import {Company,type Frame} from './company'
 import {Hero} from './hero'
 import {guess,type Rein} from './ride'
@@ -686,8 +687,12 @@ export class World {
   tower?:SealTower
   /** An Ancient that has woken below the map. */
   colossus?:import('./colossus').Colossus
+  /** A rare sign in the sky. */
+  sign?:import('./sign').Sign
   /** A disaster of a legend that changes the whole map for a while. */
   cataclysm?:import('./cataclysm').Cataclysm
+  /** A ruin of a lost age that is here for a minute. */
+  ruin?:import('./ruin').Ruin
   /** What an altar leaves behind when it has gone. */
   afterglow?:import('./afterglow').Afterglow
   readonly sealMarks=new Map<string,number>()
@@ -713,6 +718,8 @@ export class World {
   readonly wayside=new Wayside()
   readonly fauna:Fauna
   readonly haunts:Haunts
+  /** What they feel for each other, and what comes of it. */
+  readonly bonds:Bonds
   readonly company:Company
   /** What the viewer sees now. Not set while a film runs or one pet is watched. */
   frame?:Frame
@@ -784,7 +791,7 @@ export class World {
     this.wilds=new Wilds(random)
     this.fauna=new Fauna(random)
     this.relics=new Relics(relicsOf(this.place))
-    this.haunts=new Haunts(this.place,random)
+    this.haunts=new Haunts(this.place,random);this.bonds=new Bonds(random)
     this.company=new Company(random);this.hero=new Hero(this.place)
     const members=party??(cosmic?COSMIC:SPECIES),[hx,hz]=this.place.region.home
     const seen=new Map<string,number>()
@@ -858,10 +865,11 @@ export class World {
     for(const c of this.creatures){
       if(c===pet||this.bound(c.id)||c.hold||c.passage||c.veil>.02||taken.has(c.id)||this.social.suspended.has(c.id)||!this.sight(pet,c))continue
       const d=hypot(c.center[0]-pet.center[0],c.center[2]-pet.center[2]),turn=abs(turnTo(pet.yaw,atan2(c.center[0]-pet.center[0],c.center[2]-pet.center[2]),9)-pet.yaw)
-      const cost=(c.id===first?0:.9)+turn*.35+max(0,d-22)*.12+(c.leaping?1:0)+this.random()*.6
+      const cost=(c.id===first?0:.9)+turn*.35+max(0,d-22)*.12+(c.leaping?1:0)+this.random()*.6+this.bonds.reluctance(this,pet,c)
       if(d<27&&cost<least){least=cost;best=c}
     }
-    return best
+    // Friends spar only when nobody else is here.
+    return best&&this.creatures.length>2&&this.bonds.friends(pet,best)?undefined:best
   }
   /** Whether no hill and no large building stands between two pets. */
   private sight(a:Creature,b:Creature){
@@ -888,7 +896,7 @@ export class World {
           shot.way=way;shot.ghost={center:foe.center,position:[...foe.position],radius:foe.radius,centered:foe.centered,air:foe.air}
           const at=this.beyond(user,shot.ghost,!!MOVES[name].touch);spell.aim=undefined
           Object.assign(spell.to,{x:at[0]*SIM_SCALE,y:at[2]*SIM_SCALE,z:at[1]*SIM_SCALE})
-        }
+        }else if(!MOVES[name].self)this.bonds.shield(this,user,foe,spell.duration/1000)
       }
       shot.seen=true
       const left=spell.duration-spell.age,user=social.actors.get(shot.user),foe=social.actors.get(shot.foe)
@@ -1177,8 +1185,8 @@ export class World {
     const free=this.creatures.filter(c=>this.idle(c)&&!c.aura&&!this.bound(c.id)),pairs:[Creature,Creature,number][]=[]
     free.forEach((a,i)=>free.slice(i+1).forEach(b=>{
       const d=hypot(a.center[0]-b.center[0],a.center[2]-b.center[2]),need=(a.radius+b.radius)*.9+3.5
-      if(d<need||d>30)return
-      pairs.push([a,b,RIVALS.some(r=>r.includes(a.id)&&r.includes(b.id))?6:[a.id,b.id].sort().join()===this.lastDuel?.2:1])
+      if(d<need||d>30||this.creatures.length>2&&!wish&&this.bonds.friends(a,b))return
+      pairs.push([a,b,(RIVALS.some(r=>r.includes(a.id)&&r.includes(b.id))?6:[a.id,b.id].sort().join()===this.lastDuel?.2:1)*this.bonds.eager(this,a,b)])
     }))
     let roll=this.random()*pairs.reduce((n,p)=>n+p[2],0)
     const pair=pairs.find(p=>(roll-=p[2])<=0)
@@ -1191,10 +1199,17 @@ export class World {
       }
       return
     }
-    const [a,b]=pair,moves=[a,b].map(c=>duelMove(c.species.moves,this.random))
-    if(!moves[0]||!moves[1]){this.nextDuel=this.time+1;return}
+    if(!this.meet(pair[0],pair[1]))this.nextDuel=this.time+1
+  }
+  /** These two begin a clash now, if both have a power for it and stand well for it. */
+  meet(a:Creature,b:Creature){
+    const d=hypot(a.center[0]-b.center[0],a.center[2]-b.center[2])
+    if(!this.duels||this.clash||this.morph||d<(a.radius+b.radius)*.9+3.5||d>30)return false
+    const moves=[a,b].map(c=>duelMove(c.species.moves,this.random))
+    if(!moves[0]||!moves[1])return false
     this.clash=new Clash(a,b,moves as [string,string],this.random);this.duelWish=0;this.lastDuel=[a.id,b.id].sort().join()
     this.stand(a,moves[0],b.id);this.stand(b,moves[1],a.id)
+    return true
   }
   /** Take a place in the duel: face the foe and gather power. */
   private stand(pet:Creature,move:string,foe:string){
@@ -1210,9 +1225,10 @@ export class World {
     // Everybody else watches.
     for(const a of social.actors.values())if(!social.suspended.has(a.id))a.next=max(a.next,social.clock+900)
     if(clash.wantsHelp()){
-      const helper=this.creatures.filter(c=>this.idle(c)&&!c.aura&&duelMove(c.species.moves,()=>0)).find(()=>this.random()<.2)
+      const able=this.creatures.filter(c=>this.idle(c)&&!c.aura&&duelMove(c.species.moves,()=>0)),friend=this.bonds.helper(this,clash.sides,able)
+      const helper=friend?.[0]??able.filter(c=>!clash.members.some(f=>this.bonds.friends(c,this.find(f.id)??c)&&f.id!==c.id)).find(()=>this.random()<.2)
       if(helper){
-        const [a,b]=clash.sides,side:0|1=a.length===b.length?this.random()<.5?0:1:a.length<b.length?0:1
+        const [a,b]=clash.sides,side:0|1=friend?friend[1]:a.length===b.length?this.random()<.5?0:1:a.length<b.length?0:1
         if(clash.sides[side].length<3){
           const move=duelMove(helper.species.moves,this.random)!
           clash.join(side,helper,move);this.stand(helper,move,clash.sides[1-side][0].id)
@@ -1242,7 +1258,8 @@ export class World {
       Object.assign(actor,{state:lost?'recover':'greet',reaction:1,until:social.clock+(lost?1300:1500),next:social.clock+3200+this.random()*3000})
       if(lost){const [x,,z]=pet.center,[u,,v]=(winner===undefined?clash.at:this.find(clash.sides[winner][0].id)?.center)??clash.at,win=clash.sides[winner===undefined?1-i:winner][0];pet.struck([u,pet.center[1],v],1.4,TINT[MOVES[win.move].kind]);pet.shove(x-u,z-v,11+6*this.random())}
     }))
-    this.nextDuel=this.time+9+this.random()*10
+    this.nextDuel=this.time+(this.sign?.wrath?3+this.random()*3:9+this.random()*10)
+    this.bonds.settled(this,clash.sides,winner)
   }
   /** Rings that spread on the water, left behind by feet, landings and fins. */
   private readonly rings:{at:Vec3;r:number;grow:number;t:number;life:number;light:number}[]=[]
@@ -1359,6 +1376,8 @@ export class World {
     if(guest?.passage!.advent&&!guest.passage!.out)return guest.name+' · '+adventOf(guest.species.name).says
     if(guest)return guest.name+(guest.passage!.to?' steps into the light':guest.passage!.out?' leaves':' arrives')
     if(this.terastal.news)return this.terastal.news.text
+    const bond=this.bonds.line(this)
+    if(bond)return bond
     const spell=this.social.spells[0],caster=this.find(spell?.owner),move=spell&&moveOf(spell)
     if(caster&&move)return caster.name+' \u00b7 '+move.replace(' (Anime)','')
     const awake=this.creatures.find(c=>c.aura&&c.aura.t<3.4)
@@ -1386,7 +1405,7 @@ export class World {
       // Moves here are staged one by one, so nobody prepares a clash in mid-air.
       for(const a of this.social.actors.values()){
         a.dueling=false
-        if(this.tower&&!this.tower.end||this.colossus?.active||this.cataclysm?.active)a.next=max(a.next,this.social.clock+300)
+        if(this.tower&&!this.tower.end||this.colossus?.active||this.cataclysm?.active||this.ruin?.active||this.sign?.active)a.next=max(a.next,this.social.clock+300)
       }
       this.social.advance(min(50,left))
     }
@@ -1400,13 +1419,15 @@ export class World {
       else if(this.fought.delete(a.id))a.next=max(a.next,this.social.clock+3000+this.random()*5500)
     }
     // Let current actions finish, without starting a new fight or rotating the roster.
-    const gathering=!!this.tower&&!this.tower.end||!!this.colossus?.active||!!this.cataclysm?.active
+    const gathering=!!this.tower&&!this.tower.end||!!this.colossus?.active||!!this.cataclysm?.active||!!this.ruin?.active||!!this.sign?.active
     const rest=gathering||!!this.afterglow?.quiet(this)
     if(!rest||this.morph)this.rites(dt)
     if(!rest||this.clash)this.fights(dt)
     this.tower?.update(this)
     this.colossus?.update(this,dt)
     if(this.colossus?.over)this.colossus=undefined
+    if(this.sign){this.sign.update(this,dt);if(this.sign.over)this.sign=undefined}
+    if(this.ruin){this.ruin.update(this,dt);if(this.ruin.over){this.ruin.finish(this);this.ruin=undefined}}
     if(!gathering)this.gathering?.update()
     for(const c of [...this.creatures])if(c.passage)this.travel(c,dt)
     for(const c of this.creatures){
@@ -1435,17 +1456,19 @@ export class World {
     this.tower?.draw(this)
     this.colossus?.draw(this)
     this.cataclysm?.draw(this)
+    this.ruin?.draw(this);this.sign?.draw(this);this.bonds.draw(this)
     this.afterglow?.update(this);this.afterglow?.draw(this)
     if(this.sealMarks.size&&this.auras.power)drawMarks(this)
     this.feasts.update(this,dt);this.skies.update(this,dt);this.cataclysm?.weather(this);this.vigil.update(this,dt);this.seasons.update(this,dt)
     this.magic.update(this,dt);this.bell.update(this,dt);this.divine.update(this,dt);this.relics.update(this,dt);this.rift.update(this,dt)
     this.effects.weathered=this.skies
     this.presence.update(this,dt);this.auras.update(this,dt);this.terastal.update(this,dt);this.overdrive.update(this,dt)
-    for(const l of this.effects.landed)if(l.hit&&l.from)this.find(l.hit)?.struck(l.from,max(.8,min(1.35,(.6+.4*l.user/l.foe))),TINT[l.kind])
+    for(const l of this.effects.landed)if(l.hit&&l.from)this.find(l.hit)?.struck(l.from,max(.8,min(1.35,(.6+.4*l.user/l.foe)))*this.bonds.softens(l.hit),TINT[l.kind])
     this.scars.update(this,dt,this.effects.landed,this.effects.streams)
     this.wilds.update(this,dt,this.effects.landed)
     if(!gathering){this.company.update(this,dt);this.scatter()}
     this.haunts.update(this,dt)
+    this.bonds.update(this,dt,gathering)
     this.guides.update(this,dt)
     this.wayside.update(this,dt)
     this.fauna.update(this,dt,this.effects.landed)
@@ -1461,4 +1484,6 @@ export class World {
   /** A roar from someone who has nothing else to do. */
   hail(id:string){const pet=this.find(id),free=!!pet&&this.idle(pet)&&!pet.passage;if(free)this.greet(id);return free||!pet}
   greet(id:string){this.social.touch(id)}
+  /** It shows its power without a fight, as far as it has one of that kind. */
+  exalt(pet:Creature){const of=AWAKENINGS[pet.species.name as Slot];if(of&&!pet.aura&&!pet.hold&&!pet.passage)pet.aura={of,t:0};this.greet(pet.id)}
 }

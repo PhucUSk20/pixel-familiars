@@ -547,6 +547,81 @@ Seven legends can change the whole of Lantern Valley for less than a minute. Eve
 - **Reduced motion:** the disasters rest, by hand as well.
 - **Code:** `cataclysm.ts` (the stories), `cataclysm-view.ts` (chart of the land, shaders, sea, clouds, cut walls, and the tape for time, at most 72 MB and only while time stands still), `disasters.ts` (when they come). What they need on the graphics card is made in slices during the omen and removed afterwards. `spark3d-disasters.mjs` plays all seven.
 
+### Ruins of the lost age
+
+Five buildings of a forgotten civilisation can appear over Lantern Valley for about a minute, at changing places. Each does something else with the pets that are there, and nothing of it stays. A line below the picture says what happens.
+
+| Ruin | Where | What it does | Seconds |
+| --- | --- | --- | --- |
+| **Celestial Gate** | Between clouds: in the sky behind the island, beside it, or in front of its edge | The emblems of the pets fly into its seats and are its keys. The doors and two wings of marble open, a stair comes down, birds of light circle over the island, and every pet is blessed. | 56 |
+| **Court of Judgement** | Over open water, in the sky behind the island, or in front of its edge | A sword in stone carries a pair of scales, with eight hooded judges around it. Up to three pairs of pets step on the pans, in their true size. The beam leans to the side with the higher sum of base stats, the line names both numbers, and the heaviest of all is crowned. Pets that are too large or busy send their emblem. | 35 to 62 |
+| **Void Tomb** | Over the courts, high above the island, or in front of its edge | A coffin of stone hangs in nine chains. Something inside pulls: five to eight chains break in a different order every time, and the lid opens. The ninth always holds. The pets forge the others anew, and the tomb goes back into the void. | 61 |
+| **Star Observatory** | Over the island or in front of its edge | Each pet has a star above it. Five rings turn until each runs through the stars of two pets, and follow them as they walk. Twice the observatory reads the figure that the pets make: the Lone Star, the Twin Stars, the Hearth, the Serpent, the Crown, the Twin Camps or the Wide Sky. Then the rings stand in one line and the stars fall to their pets. | 57 |
+| **World Tree** | Out of one of eight places with open water | It grows in a few breaths. Fourteen roots creep over the land, around whatever stands there and first towards the pets. It blossoms, a fruit ripens for each pet, the leaves turn to gold, and everything draws back into the water. | 57 |
+
+- **When:** the first after about six minutes, then about every twenty. All five come before one comes again.
+- **Where:** every ruin has several places (`settle` in `ruin.ts`), seen from the viewer and moved inwards in a narrow panel until the ruin fits. It takes one that is far from where the last two stood in the picture.
+- **Meanwhile:** Fights, the Ancient, the disasters, the Seal Tower and the shrine wait for each other.
+- **By hand:** choose one under *Ruins of the lost age* in **Spark · World** and click *Raise it now*, or run **Pixel Familiars: Raise a Ruin of the Lost Age (Spark 3D)**. Whoever looks at something close sees the whole Valley until the ruin has gone.
+- **Settings:** *Let ruins appear by themselves* (`pixelPet.spark3dRuins`, on by default). Switching it off while a ruin is there sends it away.
+- **The camera** keeps its angle and steps back if the ruin is higher than the picture.
+- **Nothing is changed for good.** Only while the World Tree stands, pets go around its trunk.
+- **Reduced motion:** no ruin appears, by hand as well.
+- **Code:** `ruin.ts` (what all share: stones, chains, light, guests), `ruin-gate.ts`, `ruin-court.ts`, `ruin-tomb.ts`, `ruin-stars.ts`, `ruin-tree.ts` (one story each), `ruin-stone.ts` (tools for building), `ruin-view.ts` (WebGL), `ruins.ts` (when they come). The mesh is on the graphics card only while its ruin lasts. `spark3d-ruins.mjs` plays all five.
+
+### Rare signs in the sky
+
+Seven signs can come over Lantern Valley, for about a minute each. They are so rare that a viewer may wait for days. A sign repaints the sky, changes the light and the weather of the whole Valley, and every pet answers it.
+
+| Sign | Rarity | What happens | What it may bring |
+| --- | --- | --- | --- |
+| **Rain of soul stars** | Rare | Stars fall as souls, rise again as small flames and look for the legends they knew. | The World Tree |
+| **Red moon** | Rare | The moon rises like blood. Old grudges wake, and fights come sooner. | The Void Tomb |
+| **Total eclipse** | Very rare | The moon covers the sun, the stars come out by day, and a diamond shines on the ring. | The Star Observatory |
+| **Two moons** | Very rare | A second, blue moon rises. The lake lifts to both of them in drops, and a pale bow joins them. | The Celestial Gate |
+| **Nine worlds in line** | Legendary | Nine worlds find one line. Their light goes through all nine into the lake, and each pet gets a share of it. | Arceus makes the land anew if it is there, otherwise the Court of Judgement |
+| **The sky torn in two** | Legendary | The sky cracks like glass and tears from side to side. Another one looks in, and leaves and water fall upwards. | Giratina or Palkia reaches through, otherwise the Celestial Gate |
+| **The last day of the Valley** | Mythic | A burning world falls. All pets, whoever they were to each other, stand together and break it. Morning follows. | The Ancient of the mountains |
+
+- **When:** luck is asked for the first time after eight minutes and then every five, only while the Valley is quiet. In an hour of watching, a rare sign comes with a chance of 20 % for each kind, a very rare one with 7 %, a legendary one with 2 % and the mythic one with 0.6 % (`ODDS` in `choices.ts`). Legends whose story belongs to a sign make it three times as likely.
+- **What follows:** a few seconds after a sign has ended it calls the next event, if the viewer lets such events happen. After a rare one that came by itself this is a matter of luck.
+- **The almanac:** *My collection* in **Spark · System** lists what has been seen, when for the first time, and how often.
+- **By hand:** choose one under *Rare signs in the sky* in **Spark · World** and click *Show it now*, or run **Pixel Familiars: Show a Rare Sign in the Sky (Spark 3D)**.
+- **Settings:** *Let signs come by themselves* (`pixelPet.spark3dSigns`, on by default). Switching it off while a sign is there sends it away.
+- **The camera** keeps its angle and shows more of the sky while a sign is there.
+- **Reduced motion:** no sign appears, by hand as well.
+- **Code:** `sign.ts` (the seven stories and what they do over the land), `sign-sky.ts` (the shader of the sky), `signs.ts` (when they come and what follows), `wonder.ts` (what signs and ruins share). `spark3d-signs.mjs` plays all seven.
+
+### The will of the legends
+
+The legends know each other. What they feel begins with their stories (`TIES` in `bond-book.ts`): Latias and Latios stand by each other, Groudon and Kyogre are enemies, Reshiram and Zekrom keep away from Kyurem. From there it grows with what happens on this island.
+
+- **They remember.** Every fight counts for both. Whoever lost the last one may set out to even the score; the line below the picture names it.
+- **They stand by their friends.** Friends do not fight each other. A friend that is near holds its power over the one who is about to be hit, so only 30 % of the blow gets through. It steps into a clash on that side, and comes to whoever lies on the ground.
+- **They hold ground of their own.** A pet that likes a place can claim it. When somebody else settles there, it comes to defend it, or gives it up to one that it fears.
+- **They keep away from the strong**: from one that has harmed them in their story, that has beaten them again and again, or that is far heavier in base stats. With a friend at its side a pet stays.
+- **They make peace.** Rayquaza ends most fights between Groudon and Kyogre, Zygarde those between Xerneas and Yveltal, Arceus those between Dialga and Palkia. A danger that all have shared, such as the Ancient, brings them closer.
+- **What is kept:** the feelings, the score of each pair and who holds which place are part of the journal, so they outlast VS Code and are in the backup. No story is ever turned around: rivals may respect each other, but do not become friends.
+- **Where to see it:** the card in a close-up tells *Stands by*, *Against* and *Will not forget*. *Bonds of the legends* under *My collection* in **Spark · System** lists the strongest and lets them forget everything.
+- **Settings:** *Legends remember and choose for themselves* (`pixelPet.spark3dWills`, on by default).
+- **Code:** `bond-book.ts` (plain data, also checked by the extension), `bonds.ts` (what they do and what can be seen of it).
+
+### What the legends do to the ruins and the Ancient
+
+The powers that are in the Valley also touch what comes to it (`influence.ts`). Rain, sun, frost and lightning, from the weather or from a legend, wet, heat, freeze and charge the stone of the Ancient. Worn stone gives way sooner: its fist presses less, and the last barrier throws it back earlier.
+
+| Ruin | Power | What it does |
+| --- | --- | --- |
+| **Celestial Gate** | Space (Palkia, Hoopa) | Turns the lock, and another world lies behind the doors. |
+| **Court of Judgement** | All of them | Each pan answers the pet that steps on it with its own element. |
+| **Void Tomb** | Void (Giratina), time (Dialga), forge (Arceus) | Pulls at the chains so they break sooner; stops one in the moment in which it breaks; forges all nine at once. |
+| **Star Observatory** | Sun (Solgaleo), moon (Lunala), darkness (Necrozma) | Burns or rises in the middle of the rings; drinks the light of all stars. |
+| **World Tree** | Rain (Kyogre), sun (Groudon), death (Yveltal), life (Xerneas) | Wakes a thousand blossoms; turns the leaves to gold before their time; withers a part of the crown; gives it back. |
+
+### Isles and chains around the Valley
+
+Twenty isles hang in the air around the island (`moorings.ts`). Four of them carry a tall stone with the old ban, and the chains of the Ancient are nailed to these. Nobody lives there. They tremble when the Ancient pulls. Who zooms in can move the picture up and to the sides beyond the edge of the island, so its face can be seen in a low panel as well (`beyond` in `scene.ts`).
+
 ### Seal Tower
 
 Open the Valley tools (T) and click the gold diamond to call a floating astrolabe over the western channel. Right-click the diamond to open the constellation journal or switch automatic appearances on and off. The first automatic visit is due after three minutes of Valley simulation and the next is due twelve minutes after each summon. Automatic visits wait while the bell shrine, journal, film, walk or pet view is open.

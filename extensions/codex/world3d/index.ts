@@ -1,7 +1,11 @@
 import {restoreMarks,towerPanel} from './tower-panel'
 import {ancients} from './ancient'
 import {disasters} from './disasters'
-import {DISASTERS,DISASTER_NAMES,type Disaster} from './choices'
+import {ruins} from './ruins'
+import {DISASTERS,DISASTER_NAMES,RUINS,RUIN_NAMES,SIGNS,SIGN_NAMES,type Disaster,type RuinKind,type SignKind} from './choices'
+import {Memory,relations,type BondBook} from './bond-book'
+import {nameOf} from './bonds'
+import {signs} from './signs'
 import {ACT} from './colossus'
 import {OPENING} from './place'
 import {keystone} from './seal-stone'
@@ -56,6 +60,10 @@ export type World3DOptions={
   sound?:{on:boolean;levels?:Partial<Levels>;write(on:boolean):void}
   /** Whether the buttons and the map picker are unfolded. */
   tools?:{read():boolean;write(on:boolean):void}
+  /** What the legends remember about each other. */
+  bonds?:{read():BondBook;write(book:BondBook):void}
+  /** A sign in the sky has been seen to its end. */
+  seen?:(sign:SignKind)=>void
   /** Whether the camera buttons are unfolded. They have a fold of their own. */
   lens?:{read():boolean;write(on:boolean):void}
   /** Whether a close-up shows the card of the pet. */
@@ -82,6 +90,15 @@ export type World3D={focus(on:boolean):void;graphics(value:string):void;roster(n
   /** Whether a legend may change the whole Valley by itself, and a call to do it now, by the name of the disaster. */
   disasters(on:boolean):void;
   callDisaster(kind:string):void;
+  /** Whether ruins of a lost age may appear by themselves, and a call to raise one now, by its name. */
+  ruins(on:boolean):void;
+  raiseRuin(kind:string):void;
+  /** Whether rare signs may come over the sky by themselves, and a call to see one now, by its name. */
+  signs(on:boolean):void;
+  callSign(kind:string):void;
+  /** Whether the legends have a will of their own, and a call to forget all that they remember. */
+  wills(on:boolean):void;
+  forgetBonds():void;
   glitter(on:boolean):void;
   previewTemple(gen:number):void;
   /** Show one of them now, for a while. */
@@ -96,7 +113,7 @@ export type World3D={focus(on:boolean):void;graphics(value:string):void;roster(n
   /** Sound on or off, and how loud, 0..1. */
   /** Updates the mix without playing a preview. */
   sound(on:boolean,levels:Partial<Levels>):void;dispose():void}
-export type View={zoom:number;yaw:number;pitch:number;spot:[number,number]}
+export type View={zoom:number;yaw:number;pitch:number;spot:[number,number];/** How far past the rim it looks. */beyond?:[number,number]}
 
 /** A full circle of the camera takes about two minutes. */
 const SPIN=.05
@@ -126,11 +143,15 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   /** How many spirits the viewer wants, and how large; every new map gets the same. */
   let folk:[number,number]=[1,1],halo=1,season='calendar',style='mixed',festive=true,wild=options.roam?.read()??false
   const still=matchMedia('(prefers-reduced-motion: reduce)')
+  /** One memory for all maps: they meet the same rivals wherever they go. */
+  const memory=new Memory();let willing=true,kept=0
+  if(options.bonds)memory.book=options.bonds.read()
+  const remember=()=>{if(memory.dirty&&options.bonds){memory.dirty=false;options.bonds.write(structuredClone(memory.book))}}
   let year=0,finds:ReadonlySet<string>=new Set(options.relics?.read()),showFinds=()=>{}
   const populate=(members:Member[],size=1)=>{
     const next=new World(Math.random,false,members,lineup(page).gen,size)
     if(next.place.region.gen===VALLEY)restoreMarks(next)
-    next.evolves=true;next.ready=drawable;next.residents=homely
+    next.evolves=true;next.ready=drawable;next.residents=homely;next.bonds.memory=memory;next.bonds.on=willing
     if(labour.sessions)next.guides.tell(next,labour.sessions)
     next.skies.still=still.matches;next.vigil.tell(labour);next.bell.tell(labour);next.skies.overcast=labour.failing
     next.relics.found=finds;next.relics.onFind=ids=>{finds=new Set(ids);options.relics?.write(ids,next.place.region.id);showFinds()}
@@ -226,6 +247,15 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   let escort:{home:View;to:View}|undefined
   const giants=ancients(()=>world,()=>({yaw:scene.yaw,wide:scene.focus<0&&scene.zoom<1.3}),text=>options.say?.(text))
   const dooms=disasters(()=>world,text=>options.say?.(text))
+  /** A ruin was asked for by hand. */
+  let raised=false
+  const lost=ruins(()=>world,text=>options.say?.(text))
+  const heavens=signs(()=>world,text=>options.say?.(text),{seen:kind=>options.seen?.(kind),follow:next=>{
+    // What a sign calls comes only if the viewer lets such things happen.
+    if(next.kind==='ruin')return !lost.on||lost.call(next.name)!=='busy'
+    if(next.kind==='disaster')return !dooms.on||dooms.call(next.name)!=='busy'
+    return !giants.on||giants.call()
+  }})
   const rover=icon('<path d="M12 9V3m0 0L9.6 5.4M12 3l2.4 2.4M12 15v6m0 0-2.4-2.4M12 21l2.4-2.4M9 12H3m0 0 2.4-2.4M3 12l2.4 2.4M15 12h6m0 0-2.4-2.4M21 12l-2.4 2.4"/>','','spark-roam',extras)
   const showRoam=()=>{rover.setAttribute('aria-pressed',String(wild));rover.title=wild?'The pets roam the whole map \u00b7 call them back into the picture (F)':'The pets keep to the picture \u00b7 let them roam the whole map (F)';rover.setAttribute('aria-label',rover.title)}
   const roam=(on:boolean)=>{wild=on;world.roam(on||!!stroll);showRoam()}
@@ -260,7 +290,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     if(teller.getAttribute('aria-pressed')!==lit)teller.setAttribute('aria-pressed',lit)
     const pet=world.creatures[scene.focus]
     if(!pet||!telling)card.hide()
-    else card.show(cardOf(pet),{roar:()=>greet(pet),close:()=>inspect(-1),change:pet.forms.length>1||AWAKENINGS[pet.species.name as Slot]?()=>form.click():undefined,
+    else card.show({...cardOf(pet),...willing?relations(memory.book,pet.id,nameOf):{}},{roar:()=>greet(pet),close:()=>inspect(-1),change:pet.forms.length>1||AWAKENINGS[pet.species.name as Slot]?()=>form.click():undefined,
       stays:options.residents&&{on:world.stays(pet.id),set:on=>{
         const id=catalogId(pet.id),ids=on?[...homely,id]:[...homely].filter(h=>h!==id)
         if(options.residents!.write(ids)){settle(ids);options.say?.(on?pet.name+' lives here now':pet.name+' comes and goes again');tell()}
@@ -280,7 +310,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   const showFilm=()=>{filmer.setAttribute('aria-pressed',String(touring))}
   showFilm()
   const endTour=()=>{director=homeward=undefined;touring=false;showFilm()}
-  const viewNow=():View=>({zoom:scene.zoom,yaw:scene.yaw,pitch:scene.pitch,spot:[...scene.spot]})
+  const viewNow=():View=>({zoom:scene.zoom,yaw:scene.yaw,pitch:scene.pitch,spot:[...scene.spot],beyond:[...scene.beyond]})
   const roll=()=>{homeward=undefined;touring=true;director=new Director(scene.shot,Math.random,still.matches);scene.film=director.shot;showFilm()}
   // ---- Watching one pet ----
   let watch:Watch|undefined
@@ -528,13 +558,20 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       }
     }
     tower.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0)
-    giants.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0||!!site||!!world.cataclysm||!!dooms.waiting)
-    dooms.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0||!!site||!!world.colossus)
+    giants.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0||!!site||!!world.cataclysm||!!dooms.waiting||!!lost.waiting||!!heavens.waiting)
+    dooms.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0||!!site||!!world.colossus||!!lost.waiting||!!heavens.waiting)
+    lost.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0||!!site||!!dooms.waiting||!!heavens.waiting)
+    heavens.update(world,!settled||idle||!!cover?.open||world.place.region.gen!==VALLEY||!!stroll||!!watch||!!director||scene.focus>=0||!!site||!!dooms.waiting||!!lost.waiting)
+    if(now-kept>5000){kept=now;remember()}
+    const sign=world.sign?world.sign.kind+' '+world.sign.act:''
+    if(canvas.dataset.sign!==sign)canvas.dataset.sign=sign
+    const ruin=world.ruin?world.ruin.kind+' '+world.ruin.act:''
+    if(canvas.dataset.ruin!==ruin)canvas.dataset.ruin=ruin
     const doom=world.cataclysm?world.cataclysm.kind+' '+world.cataclysm.act:''
     if(canvas.dataset.disaster!==doom)canvas.dataset.disaster=doom
     const act=world.colossus?.act??''
     if(canvas.dataset.ancient!==act)canvas.dataset.ancient=act
-    trio.update(world,!!world.colossus||!!world.cataclysm||!tower.panel.hidden||!!stroll||!!watch||!!director||scene.focus>=0)
+    trio.update(world,!!world.colossus||!!world.cataclysm||!!world.ruin||!!world.sign||!tower.panel.hidden||!!stroll||!!watch||!!director||scene.focus>=0)
     paint()
     speaker.play(listener.hear(world,stroll?ear:at=>scene.locate(at),!!stroll),listener.air)
     if(world.gathering){
@@ -549,7 +586,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     if(canvas.dataset.models!==models)canvas.dataset.models=models
     if(focused)budget.sample(now,spent)
     Object.assign(canvas.dataset,{watch:watch?.id??'',walk:stroll?stroll.back?'behind':'eyes':'off',ride:world.hero.ride?.pet.id??'',hero:[world.hero.x,world.hero.y,world.hero.z].map(v=>v.toFixed(2)).join(),frames:String(++frames),milliseconds:(busy/frames).toFixed(2),triangles:String(scene.triangles),
-      zoom:scene.zoom.toFixed(2),yaw:scene.yaw.toFixed(3),pitch:scene.pitch.toFixed(3),half:scene.half.toFixed(1),spot:scene.spot.map(v=>v.toFixed(1)).join(),through:String(scene.through),map:world.place.region.id,film:touring?'on':director?'back':'off',sound:speaker.playing?'on':speaker.on?'waiting':'off',crowd:String(world.creatures.length),clash:world.clash?'yes':'no',rain:world.skies.now.rain.toFixed(2),gloom:world.skies.now.gloom.toFixed(2),bell:String(world.bell.strokes),tolled:String(speaker.tolled),lanterns:String(world.wilds.lanterns.length),season:world.seasons.season??'off',snow:world.seasons.snow.toFixed(2),spirits:world.wilds.style,work:world.vigil.celebrating?'passed':labour.running?'running':labour.busy?'busy':'rest'})
+      zoom:scene.zoom.toFixed(2),yaw:scene.yaw.toFixed(3),pitch:scene.pitch.toFixed(3),half:scene.half.toFixed(1),spot:scene.spot.map(v=>v.toFixed(1)).join(),beyond:scene.beyond.map(v=>v.toFixed(1)).join(),through:String(scene.through),map:world.place.region.id,film:touring?'on':director?'back':'off',sound:speaker.playing?'on':speaker.on?'waiting':'off',crowd:String(world.creatures.length),clash:world.clash?'yes':'no',rain:world.skies.now.rain.toFixed(2),gloom:world.skies.now.gloom.toFixed(2),bell:String(world.bell.strokes),tolled:String(speaker.tolled),lanterns:String(world.wilds.lanterns.length),season:world.seasons.season??'off',snow:world.seasons.snow.toFixed(2),spirits:world.wilds.style,work:world.vigil.celebrating?'passed':labour.running?'running':labour.busy?'busy':'rest'})
     options.painted?.(world.headline)
     if(world.skies.news){options.say?.(world.skies.news);world.skies.news=undefined}
     if(world.prayer.news){options.say?.(world.prayer.news);world.prayer.news=undefined}
@@ -579,8 +616,8 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     if(!options.views)return
     saving=window.setTimeout(()=>{
       if(stopped||scene.focus>=0||cover?.open||director||watch||stroll)return
-      const {yaw,pitch,spot}=scene
-      options.views!.write({...options.views!.read(),[world.place.region.id]:{zoom:scene.zoom,yaw,pitch,spot}})
+      const {yaw,pitch,spot,beyond}=scene
+      options.views!.write({...options.views!.read(),[world.place.region.id]:{zoom:scene.zoom,yaw,pitch,spot,beyond}})
     },400)
   }
   /** Moves the camera for one frame. Both speeds rise and fall softly. */
@@ -607,12 +644,19 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       else{if(aside)mine();scene.panBy(drift*dt*.5,0)}
       keep()
     }
+    // Whoever raised a ruin while looking at something close sees all of it, and afterwards what they looked at.
+    const show=world.ruin??world.sign
+    if(raised&&!lost.waiting&&!heavens.waiting){
+      if(show&&!escort&&scene.zoom>=1.3&&!stroll&&!watch&&!director&&scene.focus<0){const home=viewNow();escort={home,to:{...home,zoom:1,spot:[0,0]}}}
+      raised=false
+    }
     // A hand on the camera has priority.
     if(escort){
       // To the mountains, and when they lie down again, back to where the viewer was.
-      const back=(world.colossus?.t??ACT.end)>ACT.sink+5,to=back?escort.home:escort.to,k=1-Math.exp(-dt*1.7),turn=Math.atan2(Math.sin(to.yaw-scene.yaw),Math.cos(to.yaw-scene.yaw))
+      const back=(show?show.t>show.end-5:(world.colossus?.t??ACT.end)>ACT.sink+5),to=back?escort.home:escort.to,k=1-Math.exp(-dt*1.7),turn=Math.atan2(Math.sin(to.yaw-scene.yaw),Math.cos(to.yaw-scene.yaw))
       scene.yaw+=turn*k;scene.pitch+=(to.pitch-scene.pitch)*k;scene.zoom+=(to.zoom-scene.zoom)*k;scene.spot=[0,1].map(i=>scene.spot[i]+(to.spot[i]-scene.spot[i])*k) as [number,number]
-      if(back&&!world.colossus&&Math.abs(turn)+Math.abs(to.zoom-scene.zoom)+Math.hypot(to.spot[0]-scene.spot[0],to.spot[1]-scene.spot[1])*.05<.004){Object.assign(scene,{...to,spot:[...to.spot]});escort=undefined}
+      const past=to.beyond??[0,0];scene.beyond=[0,1].map(i=>scene.beyond[i]+(past[i]-scene.beyond[i])*k) as [number,number]
+      if(back&&!world.colossus&&!show&&Math.abs(turn)+Math.abs(to.zoom-scene.zoom)+Math.hypot(to.spot[0]-scene.spot[0],to.spot[1]-scene.spot[1])*.05<.004){Object.assign(scene,{...to,spot:[...to.spot],beyond:[...past]});escort=undefined}
     }
     // While an Ancient stands there, the camera does not turn by itself.
     whirl+=((spinning&&!world.colossus?.active&&!escort&&!drag&&!pinch&&!director&&!stroll?SPIN:0)-whirl)*(1-Math.exp(-dt*2.5))
@@ -760,7 +804,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   }
   const inspect=(index:number)=>{
     endWalk()
-    if(watch){watch=undefined;showWatch();if(index<0){outside=undefined;scene.takeOver()}else{if(outside)Object.assign(scene,outside);scene.film=outside=undefined}}
+    if(watch){watch=undefined;showWatch();if(index<0){outside=undefined;scene.takeOver()}else{if(outside)Object.assign(scene,{beyond:[0,0]},outside);scene.film=outside=undefined}}
     if(director)scene.takeOver()
     endTour()
     scene.inspect(index)
@@ -995,7 +1039,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
       const view=options.views?.read()[world.place.region.id]
       if(view&&[view.zoom,view.yaw,view.pitch,...view.spot].every(Number.isFinite)){
         const {zoom,yaw,pitch,spot}=view
-        Object.assign(scene,{zoom,yaw,pitch,spot:[...spot]})
+        Object.assign(scene,{zoom,yaw,pitch,spot:[...spot],beyond:view.beyond?.every(Number.isFinite)?[...view.beyond]:[0,0]})
       }
       settled=true
       paint()
@@ -1040,7 +1084,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   try{quietUntil=Number(localStorage.getItem(quietKey))||0}catch{/* Storage may be restricted. */}
   const raise=(aspect:Aspect)=>{
     // Its stones would rise in the middle of a fight. A visit that is due comes as soon as the Ancient sleeps.
-    if(world.colossus||world.cataclysm){if(preview)options.say?.(world.colossus?'The shrine waits until the Ancient sleeps':'The shrine waits until the Valley has healed');preview=undefined;return}
+    if(world.colossus||world.cataclysm||world.ruin||world.sign){if(preview)options.say?.(world.colossus?'The shrine waits until the Ancient sleeps':world.sign?'The shrine waits until the sky is quiet again':world.ruin?'The shrine waits until the ruin has gone':'The shrine waits until the Valley has healed');preview=undefined;return}
     world.sanctuary=new Sanctuary(aspect,world.time)
     delete canvas.dataset.resonance
     canvas.dataset.seals='0'
@@ -1089,6 +1133,28 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     else if(answer==='absent')options.say?.(legend+' is not in your collection, or switched off under Pets')
     else if(answer==='busy')options.say?.('Something great is going on already')
     else if(answer==='still')options.say?.('Disasters are all movement, so they rest while reduced motion is on')
+  }
+  const raiseRuin=(name:string)=>{
+    if(!RUINS.includes(name as RuinKind))return
+    const kind=name as RuinKind,{name:title}=RUIN_NAMES[kind]
+    if(page!==HOME||!settled||idle||cover?.open||world.place.region.gen!==VALLEY){options.say?.('The ruins of the lost age appear over Lantern Valley');return}
+    if(stroll||watch||director||scene.focus>=0){options.say?.('Return to the view of the Valley first');return}
+    const answer=lost.call(kind)
+    raised=answer==='begins'||answer==='coming'
+    if(answer==='coming')options.say?.(title+' appears as soon as the Valley is quiet')
+    else if(answer==='busy')options.say?.('Something great is going on already')
+    else if(answer==='still')options.say?.('The ruins are all movement, so they rest while reduced motion is on')
+  }
+  const callSign=(name:string)=>{
+    if(!SIGNS.includes(name as SignKind))return
+    const kind=name as SignKind,{name:title}=SIGN_NAMES[kind]
+    if(page!==HOME||!settled||idle||cover?.open||world.place.region.gen!==VALLEY){options.say?.('The signs come over Lantern Valley');return}
+    if(stroll||watch||director||scene.focus>=0){options.say?.('Return to the view of the Valley first');return}
+    const answer=heavens.call(kind)
+    raised=answer==='begins'||answer==='coming'
+    if(answer==='coming')options.say?.(title+' comes as soon as the Valley is quiet')
+    else if(answer==='busy')options.say?.('Something great is going on already')
+    else if(answer==='still')options.say?.('The signs are all movement, so they rest while reduced motion is on')
   }
   const previewTemple=(gen:number)=>{
     if(gen!==DAWN&&gen!==MOON)return
@@ -1175,6 +1241,7 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
   for(const name of ['pointerdown','wheel','keydown'])canvas.closest('main')?.addEventListener(name,interact,{capture:true,passive:true,signal:events.signal})
   canvas.addEventListener('pointermove',e=>{if(e.buttons)interact()},{signal:events.signal})
   const dispose=()=>{
+    remember()
     if(stopped)return
     events.abort();clearInterval(passageTimer);clearTimeout(saving)
     tower.panel.remove();trio.panel.remove();speaker.dispose();card.remove();scene.disposeModels();sessions.dispose();fold.remove();delete document.body.dataset.sparkTools;delete document.body.dataset.sparkCamera;form.remove();group.remove();duel.remove();side.remove();plate.remove();compass.remove();delete document.body.dataset.sparkWalk;picker.remove();cover?.remove();stopped=true;cancelAnimationFrame(request)
@@ -1210,5 +1277,5 @@ export function start(canvas:HTMLCanvasElement,options:World3DOptions={}):World3
     }
     if(!stopped)speaker.voices(known)
   }
-  return {focus,previewTemple,glitter(on){scene.glitter=on;canvas.dataset.glitter=String(on)},graphics(value){budget=new FrameBudget(graphics(value))},festivals(on){festive=on;world.feasts.on=on},ancients(on){giants.allow(on)},wakeAncient,disasters(on){dooms.allow(on)},callDisaster,celebrate(what){if(world.feasts.show(what)&&!world.place.region.cycle)options.say?.('Nights fall in the Valley and the Arena. Go there to see it')},model,roster,cries,work,hide,settle,sound(on,levels){speaker.loud(levels);if(on!==speaker.on){speaker.switch(on);showSound()}},seeThrough(on){scene.through=on},roam,spirits(crowd,scale){folk=[crowd,scale];world.wilds.populate(...folk)},look(when,look){season=when;style=look;world.seasons.choose(when);world.wilds.dress(look)},aura(power){if(Number.isFinite(power))world.auras.power=halo=Math.max(0,Math.min(1.5,power))},setSize(percent){world.size=Math.max(.5,Math.min(1.8,percent/100))},dispose}
+  return {focus,previewTemple,glitter(on){scene.glitter=on;canvas.dataset.glitter=String(on)},graphics(value){budget=new FrameBudget(graphics(value))},festivals(on){festive=on;world.feasts.on=on},ancients(on){giants.allow(on)},wakeAncient,disasters(on){dooms.allow(on)},callDisaster,ruins(on){lost.allow(on)},raiseRuin,signs(on){heavens.allow(on)},callSign,wills(on){willing=world.bonds.on=on},forgetBonds(){memory.forget();memory.dirty=false},celebrate(what){if(world.feasts.show(what)&&!world.place.region.cycle)options.say?.('Nights fall in the Valley and the Arena. Go there to see it')},model,roster,cries,work,hide,settle,sound(on,levels){speaker.loud(levels);if(on!==speaker.on){speaker.switch(on);showSound()}},seeThrough(on){scene.through=on},roam,spirits(crowd,scale){folk=[crowd,scale];world.wilds.populate(...folk)},look(when,look){season=when;style=look;world.seasons.choose(when);world.wilds.dress(look)},aura(power){if(Number.isFinite(power))world.auras.power=halo=Math.max(0,Math.min(1.5,power))},setSize(percent){world.size=Math.max(.5,Math.min(1.8,percent/100))},dispose}
 }
