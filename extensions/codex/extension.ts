@@ -1,4 +1,5 @@
 import * as vscode from 'vscode'
+import {PhonePanel} from './phone-panel'
 import { readFile, stat } from 'node:fs/promises'
 import { watch, type FSWatcher } from 'node:fs'
 import { homedir } from 'node:os'
@@ -42,6 +43,20 @@ const preferences = (): Preferences => ({ speed: config().get('speed', 'normal')
 class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   private view?: vscode.WebviewView
   private arenaVisible=false
+  private phoneConnected=false
+  private get sharingUsage(){return this.arenaVisible||this.phoneConnected}
+  phoneUsage(){return this.observedUsage}
+  phoneBusy(){return this.moods.current().busy}
+  /** The phone has an island of its own, with its own switches. */
+  phoneWork():WorkMood{return {...this.moods.current(),sessions:this.turns.lights}}
+  setPhoneConnected(value:boolean){
+    if(this.phoneConnected===value)return
+    this.phoneConnected=value
+    this.nextScan=0
+    if(!this.sharingUsage)this.clearArenaUsage()
+    if(!this.listens)this.turns.lights=[]
+    this.updateVisibility()
+  }
   private observedUsage = arenaHudState(undefined)
   private usageListeners = new Set<(usage: ArenaUsage) => void>()
   private arenaClaude?: Session
@@ -66,10 +81,12 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     return { dispose: () => this.moodListeners.delete(listener) }
   }
   /** A visible 3D island always hears when a turn starts or ends, for its bell. */
-  private get listens(): boolean { return this.arenaVisible && config().get('spark3d', false) }
-  private mood(): WorkMood { return this.reacts ? {...this.moods.current(),sessions:this.turns.lights} : this.listens ? onlyBell(this.moods.current()) : quietMood() }
+  private get islandListens(): boolean { return this.arenaVisible && config().get('spark3d', false) }
+  /** The island on a connected phone rings as well, also while this one is hidden. */
+  private get listens(): boolean { return this.islandListens || this.phoneConnected }
+  private mood(): WorkMood { return this.reacts ? {...this.moods.current(),sessions:this.turns.lights} : this.islandListens ? onlyBell(this.moods.current()) : quietMood() }
   /** Only a visible 3D island that may react needs the results of checks. */
-  private get reacts(): boolean { return this.listens && config().get('spark3dReactions', true) }
+  private get reacts(): boolean { return this.islandListens && config().get('spark3dReactions', true) }
   private shareMood(): void {
     const mood = this.mood(), key = JSON.stringify(mood)
     if (key === this.lastMood) return
@@ -81,7 +98,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     if (this.arenaVisible === visible) return
     this.arenaVisible = visible
     this.nextScan = 0
-    if (!visible) { this.clearArenaUsage(); this.turns.lights=[] }
+    if (!visible) { if(!this.sharingUsage)this.clearArenaUsage(); if(!this.listens)this.turns.lights=[] }
     this.updateVisibility()
   }
 
@@ -94,7 +111,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
   }
 
   private async updateArenaUsage(active: Usage, context?: ContextDetail): Promise<void> {
-    if (!this.arenaVisible || this.disposed) return
+    if (!this.sharingUsage || this.disposed) return
     const claudeEnabled = config().get('claudeRateLimits', false)
     const claude = claudeEnabled ? this.claudeLimits.current() : {}
     let codex: Usage = {}
@@ -107,7 +124,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
         if (object(error).code !== 'ENOENT') this.reportOnce('Spark could not read the latest Codex usage.')
       }
     }
-    if (!this.arenaVisible || this.disposed) return
+    if (!this.sharingUsage || this.disposed) return
     let claudeHp:number|undefined
     const other=this.arenaClaude
     let claudeContext:ContextDetail|undefined
@@ -120,7 +137,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
         if(object(error).code!=='ENOENT')this.reportOnce('Spark could not read Claude context.')
       }
     }
-    if(!this.arenaVisible||this.disposed)return
+    if(!this.sharingUsage||this.disposed)return
     const codexHp=this.followed?.kind==='codex'?active.hp??codex.hp:codex.hp
     const usage = arenaHudState({ active, codex:{...codex,hp:codexHp}, claude:{...claude,hp:claudeHp}, claudeEnabled, detail:{claude:claudeContext,codex:sessions.length?this.arenaCodexQuota.context:undefined} })
     this.observedUsage = usage
@@ -157,7 +174,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
 
   private updateVisibility(): void {
     if (this.disposed) return
-    if (this.view?.visible || this.reacts) {
+    if (this.view?.visible || this.reacts || this.phoneConnected) {
       this.project ??= new ProjectMonitor(state => {
         this.moods.project(state); this.shareMood()
         void this.view?.webview.postMessage({ type: 'project', state })
@@ -166,7 +183,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
       this.project?.dispose(); this.project = undefined; this.moods.clear()
     }
     this.shareMood()
-    if (this.view?.visible || this.arenaVisible) {
+    if (this.view?.visible || this.sharingUsage) {
       if (this.timer) return
       this.nextScan = 0
       this.timer = setInterval(() => { void this.poll() }, 250)
@@ -286,7 +303,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     const choice = assistantChoice()
     const includeCli = config().get('includeCli', false)
     let codex: Session[] = []
-    if (roots.length && (choice !== 'claude' || this.arenaVisible)) {
+    if (roots.length && (choice !== 'claude' || this.sharingUsage)) {
       try { codex = (await discoverSessions(home(), roots, includeCli || this.listens)).map(session => ({ ...session, kind: 'codex' as const })) }
       // In auto mode a machine without Codex still follows Claude Code.
       catch (error) {
@@ -296,9 +313,9 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     }
     const all = codex
     if (!includeCli) codex = codex.filter(session => !session.cli)
-    if (this.arenaVisible) this.arenaCodex = codex
+    if (this.sharingUsage) this.arenaCodex = codex
     let availableClaude: Session[]=[]
-    if(roots.length&&(choice!=='codex'||this.arenaVisible)){
+    if(roots.length&&(choice!=='codex'||this.sharingUsage)){
       try{availableClaude=await discoverClaudeSessions(claudeHome(),roots,includeCli||this.listens)}
       catch(error){
         if(choice!=='codex')throw error
@@ -308,7 +325,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
     // The bell of the island rings for every session, also for those in a terminal.
     this.everySession = [...all, ...availableClaude]
     if (!includeCli) availableClaude = availableClaude.filter(session => !session.cli)
-    if(this.arenaVisible)this.arenaClaude=availableClaude[0]
+    if(this.sharingUsage)this.arenaClaude=availableClaude[0]
     const claude=choice==='codex'?[]:availableClaude
     this.sessions = [...(choice === 'claude' ? [] : codex), ...claude].sort((a, b) => b.modified - a.modified)
     const selected = this.pinned ? this.sessions.find(s => s.path === this.pinned) : this.sessions[0]
@@ -331,7 +348,7 @@ class Companion implements vscode.WebviewViewProvider, vscode.Disposable {
 
   async poll(force = false): Promise<void> {
     if (this.busy || this.disposed || !vscode.workspace.isTrusted) return
-    if (!this.view?.visible && !this.arenaVisible) return
+    if (!this.view?.visible && !this.sharingUsage) return
     this.busy = true
     let arenaActive: Usage = {}, arenaContext: ContextDetail | undefined
     try {
@@ -500,7 +517,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel('Pixel Pet')
   const companion = new Companion(context, output)
   const spark=new Arena(context,{subscribe:listener=>companion.observeUsage(listener),visible:value=>companion.setArenaVisible(value),work:listener=>companion.observeWork(listener)})
-  context.subscriptions.push(output, companion,
+  const phone=new PhonePanel(context,{usage:()=>companion.phoneUsage(),busy:()=>companion.phoneBusy(),work:()=>companion.phoneWork(),connected:on=>companion.setPhoneConnected(on),load:()=>spark.phoneLoad()})
+  context.subscriptions.push(output, companion, phone,
+    vscode.commands.registerCommand('pixelPet.mobileUsage',()=>phone.pair()),
+    vscode.commands.registerCommand('pixelPet.forgetMobileUsage',()=>phone.forget()),
     vscode.window.registerWebviewViewProvider('pixelPet.companion', companion),
     vscode.window.registerWebviewViewProvider('pixelPet.legendary', new Legendary(context)),
     vscode.window.registerWebviewViewProvider('pixelPet.groudon', new Groudon(context)),

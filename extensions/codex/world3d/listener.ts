@@ -63,7 +63,8 @@ export class Listener {
       const {passage:p}=c;if(p?.advent&&!p.out&&p.t>BORN&&!this.born.has(p)){this.born.add(p);cues.push({kind:'blast',...place(c.center)},{kind:'thunder',combat:true,...place(c.center,.9)})}
     }
     const alive=new Set<number>()
-    for(const s of world.social.spells){
+    const {spell,burst}=world.mounted
+    for(const s of spell?[...world.social.spells,spell]:world.social.spells){
       alive.add(s.id)
       if(this.spells.has(s.id))continue
       this.spells.add(s.id)
@@ -72,7 +73,7 @@ export class Listener {
       if(pet&&moveOf(s)==='Tera Starstorm')cues.push({kind:'crystal',...place(pet.center)})
     }
     for(const id of this.spells)if(!alive.has(id))this.spells.delete(id)
-    for(const b of world.social.bursts){
+    for(const b of burst?[...world.social.bursts,burst]:world.social.bursts){
       if(this.bursts.has(b))continue
       this.bursts.add(b)
       const of=b.moveIndex===undefined?undefined:MOVES[moveOf(b)??'']?.kind

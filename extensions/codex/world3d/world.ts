@@ -22,6 +22,7 @@ import {Rift} from './rift'
 import {Haunts} from './haunts'
 import {Bonds} from './bonds'
 import {Company,type Frame} from './company'
+import {Mounted} from './mounted'
 import {Hero} from './hero'
 import {guess,type Rein} from './ride'
 import type {Slot} from '../spark-glb'
@@ -365,8 +366,13 @@ export class Creature {
   /** Whether a flyer can pass here at its height: over the map, and not through a tower. */
   private airy(x:number,z:number){
     const {place}=this
-    if(!place.reaches(x,z,1.02)&&!place.isles.some(i=>hypot(x-i.x,z-i.z)<i.r+6))return false
+    if(!(place.region.id==='valley'&&hypot(x,z)<place.radius+85)&&!place.reaches(x,z,1.02)&&!place.isles.some(i=>hypot(x-i.x,z-i.z)<i.r+6))return false
     const foot=this.position[1]-(this.centered?this.height*.5:0)
+    const terrain=this.rein?.range
+    if(terrain&&hypot(x,z)>place.radius*.65){
+      const [u,y,v]=this.center
+      if(terrain.hit([u,y,v],[x,y,z])<1)return false
+    }
     return !place.obstacles.some(o=>o.top>7.5&&hypot(o.x-x,o.z-z)<o.r+this.radius*.5&&foot<place.height(o.x,o.z)+o.top)
   }
   private carry(dt:number,time:number,actor:SocialActor,neighbors:Creature[]){
@@ -426,8 +432,9 @@ export class Creature {
     const lead=min(4,this.gait*.35),ahead=(u:number,v:number)=>max(place.surface(u,v),place.clearance(u,v,this.radius+.4)),ground=place.surface(this.position[0],this.position[2])
     if(!this.jump){
       if(flies){
-        const low=max(ahead(this.position[0],this.position[2]),ahead(this.position[0]+sin(this.yaw)*lead,this.position[2]+cos(this.yaw)*lead))+(this.centered?this.height*.5+(this.serpent?this.length*.12:.4):.5)
-        this.rise=approach(this.rise,(r.lift?1:0)-(r.sink?1:0),dt*2.6);this.high=max(low,min(27,this.high+this.rise*(4.5+.5*big)*dt))
+        const mountain=r.range?.floor(this.position[0],this.position[2],this.position[1]+1).height??-99
+        const low=max(mountain,ahead(this.position[0],this.position[2]),ahead(this.position[0]+sin(this.yaw)*lead,this.position[2]+cos(this.yaw)*lead))+(this.centered?this.height*.5+(this.serpent?this.length*.12:.4):.5)
+        this.rise=approach(this.rise,(r.lift?1:0)-(r.sink?1:0),dt*2.6);this.high=max(low,min(place.region.id==='valley'?86:27,this.high+this.rise*(4.5+.5*big)*dt))
         const e=this.centered?1:this.air*this.air*(3-2*this.air),goal=ground+(this.high-ground)*e
         this.level=approach(this.level,goal,dt*3.4)
       }else this.level=habitat==='both'&&this.air?ground+max(0,this.level-ground)*max(0,1-dt*3):this.rest()
@@ -726,6 +733,7 @@ export class World {
   /** Set while the traveller looks around: what is in the picture, and how far away it is. */
   gaze?:{far(p:Vec3):number;sees(p:Vec3):boolean}
   /** The small person whom the viewer can be. */
+  readonly mounted=new Mounted()
   readonly hero:Hero
   /** Whether the pets have the whole map to themselves, because the viewer walks among them or wants it so. */
   roaming=false
@@ -1451,7 +1459,9 @@ export class World {
     const walkers=this.creatures.filter(c=>!floats(c.stature.habitat));this.scout=(this.scout+1)%max(1,walkers.length)
     walkers[this.scout]?.trails.warm(24)
     this.wade(dt)
-    this.effects.update(dt,this.time,this.social.spells,this.social.bursts,id=>id?.startsWith('species:')?this.creatures.find(c=>c.species.name===id.slice(8)):this.find(id))
+    this.mounted.update(this,dt)
+    const {spell:manual,burst:impact}=this.mounted
+    this.effects.update(dt,this.time,manual?[...this.social.spells,manual]:this.social.spells,impact?[...this.social.bursts,impact]:this.social.bursts,id=>id?.startsWith('species:')?this.creatures.find(c=>c.species.name===id.slice(8)):this.find(id))
     this.ceremony()
     this.tower?.draw(this)
     this.colossus?.draw(this)

@@ -678,6 +678,9 @@ export class Arena implements vscode.WebviewViewProvider, vscode.Disposable {
     if(!vscode.env.remoteName)void this.measured?.load.sample().then(reading=>{this.reading=reading})
   })
   private reading?:OwnReading
+  phoneLoad(){
+    return this.measured?.view.visible&&this.views.has(this.measured.view)?this.reading:undefined
+  }
   /** The page whose process is measured. */
   private measured?:{view:Surface;load:OwnLoad;reply?:(n:unknown)=>void}
   private panel?:vscode.WebviewPanel

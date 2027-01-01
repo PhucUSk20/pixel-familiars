@@ -30,6 +30,10 @@ export function ruins(current:()=>World,say:(text:string)=>void){
     call(kind:RuinKind):Answer{
       const w=current()
       if(w.skies.still)return 'still'
+      // The tree never takes a rider or reserves combatants. Its roots can bind the two wrists.
+      if(kind==='tree'&&w.colossus?.active&&!wish&&!w.ruin&&!w.sign&&!w.cataclysm&&!w.tower){
+        begin(w,kind);return 'begins'
+      }
       if(taken(w)||wish||!w.creatures.length)return 'busy'
       if(calm(w)){begin(w,kind);return 'begins'}
       wish={kind,until:w.time+PATIENCE};return 'coming'

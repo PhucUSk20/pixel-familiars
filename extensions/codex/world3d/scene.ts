@@ -515,8 +515,10 @@ export class Scene {
   private lastShadow=-Infinity
   private shadowFocus=-2
   private shadowPlace?:World['place']
-  quality(shadow:number,eco:boolean,background=false){
+  private shadowInterval=0
+  quality(shadow:number,eco:boolean,background=false,shadowInterval=0){
     this.background=background
+    this.shadowInterval=background?.19:shadowInterval
     this.eco=eco
     if(shadow!==this.shadows.width)this.lastShadow=-Infinity
     this.shadows.resize(shadow,shadow)
@@ -633,12 +635,12 @@ export class Scene {
       return {top:map.top+(top-map.top)*q,bottom:map.bottom,fit:map.fit+(fit-map.fit)*q,all:map.all+(max(map.all,fit*1.1)-map.all)*q}
     }
     const {ruin,sign}=world
-    if(sign?.away){
+    if(sign?.away&&!giant){
       // Half as much sky again above the map.
       const {max}=Math,q=sign.away,top=map.top+(map.top-map.bottom)*.46,fit=max(map.fit,(top-map.bottom)*.5*aspect)
       return {top:map.top+(top-map.top)*q,bottom:map.bottom,fit:map.fit+(fit-map.fit)*q,all:map.all+(max(map.all,fit*1.1)-map.all)*q}
     }
-    if(ruin?.away){
+    if(ruin?.away&&!giant){
       const {max}=Math,s=Math.sin(this.yaw)*Math.sin(pitch),c=Math.cos(this.yaw)*Math.sin(pitch),up=Math.cos(pitch)
       // The highest stones have to fit into the picture as well.
       const top=max(map.top,...ruin.tops.map(([x,y,z])=>y*up-x*s-z*c+1)),q=ruin.away,fit=max(map.fit,(top-map.bottom)*.5*aspect)
@@ -858,12 +860,12 @@ export class Scene {
     this.wind=world.skies.wind
     this.enter(world.place);this.marks=world.scars;this.gusts=world.scars.gusts;this.tolls=world.bell.rings;this.tollTones=world.bell.tones;this.rift=world.rift;world.fauna.perches=this.perches
     // Retain both depth and its matching projection between low-rate shadow passes.
-    const shadowDue=!this.background||this.shadowFocus!==this.focus||this.shadowPlace!==world.place||
-      time<this.lastShadow||time-this.lastShadow>=.19
+    const shadowDue=!this.shadowInterval||this.shadowFocus!==this.focus||this.shadowPlace!==world.place||
+      time<this.lastShadow||time-this.lastShadow>=this.shadowInterval
     if(shadowDue){this.lastShadow=time;this.shadowFocus=this.focus;this.shadowPlace=world.place}
     this.aim(world,width,height,shadowDue)
     this.dress(world.seasons)
-    const {sea,whirl,ripples=0}=world.place.region,{skies}=world,weather=world.rift.over(world.feasts.over(world.seasons.tone(skies.over(world.place.sky(time))),time)),{colossus}=world,sky=this.sky=colossus?.tint(weather)??world.cataclysm?.tint(weather)??world.ruin?.tint(weather)??world.sign?.tint(weather)??weather,dusk=this.dusk=Math.max(skies.dim(world.place.dusk(time)),.8*(colossus?.shade??0),world.cataclysm?.shade??0,world.ruin?.shade??0,world.sign?.shade??0)
+    const {sea,whirl,ripples=0}=world.place.region,{skies}=world,weather=world.rift.over(world.feasts.over(world.seasons.tone(skies.over(world.place.sky(time))),time)),{colossus}=world,sky=this.sky=colossus?.tint(world.sign?.tint(weather)??world.ruin?.tint(weather)??weather)??world.cataclysm?.tint(weather)??world.ruin?.tint(weather)??world.sign?.tint(weather)??weather,dusk=this.dusk=Math.max(skies.dim(world.place.dusk(time)),.8*(colossus?.shade??0),world.cataclysm?.shade??0,world.ruin?.shade??0,world.sign?.shade??0)
     if(world.place.region.cycle){
       // Lamps are pale by day.
       const k=.3+.7*dusk
@@ -936,7 +938,7 @@ export class Scene {
       else soil()
       if(this.tower)this.drawTower(this.weathered(this.lightMap(this.monument,time),0,true))
       this.ruin.draw(shader=>this.weathered(this.lightMap(shader,time),0,true))
-      this.giant.draw(world,world.place.region.gen===VALLEY,sky,height,this.film?undefined:this.yaw,time,shader=>this.lightMap(shader,time),omen?.lone??world.ruin?.lone??world.sign?.lone??0)
+      this.giant.draw(world,world.place.region.gen===VALLEY,sky,height,this.film?undefined:this.yaw,time,shader=>this.lightMap(shader,time),colossus?0:omen?.lone??world.ruin?.lone??world.sign?.lone??0)
       this.isles.draw(world,world.place.region.gen===VALLEY,sky,height,this.view.deep?undefined:this.yaw,this.pitch,time,shader=>this.lightUp(shader,time).vec3('haze',sky.low),Math.max(omen?.lone??0,.8*(world.ruin?.lone??world.sign?.lone??0)))
       if(this.shrine){this.drawShrine(this.weathered(this.solid.use(),0,true),raised)}
       this.fauna.draw(this.weathered(this.lightMap(this.little,time),0,true))

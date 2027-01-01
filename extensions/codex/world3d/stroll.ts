@@ -73,7 +73,8 @@ export class Stroll{
   /** How far the camera can stand back before a slope, a wall or a trunk is in between. */
   private room(world:World,dir:Vec3){
     const {place}=world,[x,y,z]=this.head,near=place.obstacles.filter(o=>!o.aloft&&o.r>.5&&!place.solids&&hypot(o.x-x,o.z-z)<o.r+this.back+1)
-    const {solids}=place,most=solids?max(.4,this.back*min(1,solids.hit(this.head,[x+dir[0]*this.back,y+dir[1]*this.back,z+dir[2]*this.back]))-.3):this.back
+    const block=this.hero.range?.hit(this.head,[x+dir[0]*this.back,y+dir[1]*this.back,z+dir[2]*this.back])??1
+    const {solids}=place,most=block<1?max(.4,this.back*block-.28):solids?max(.4,this.back*min(1,solids.hit(this.head,[x+dir[0]*this.back,y+dir[1]*this.back,z+dir[2]*this.back]))-.3):this.back
     for(let d=.5;d<this.back;d+=.25){
       const u=x+dir[0]*d,v=y+dir[1]*d,w=z+dir[2]*d
       if(this.hero.solid(u,w,v+1)>v-.25||near.some(o=>hypot(o.x-u,o.z-w)<o.r*.85&&v<place.height(o.x,o.z)+o.top&&hypot(o.x-x,o.z-z)>o.r*.9))return min(most,max(.4,d-.35))

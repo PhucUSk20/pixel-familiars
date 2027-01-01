@@ -4,7 +4,7 @@
   "description": "Animated pixel companions, magical summons and legendary pets for your AI workspace.",
   "author": "PhucUSk20",
   "publisher": "pixel-pet-local",
-  "version": "0.42.77",
+  "version": "0.42.82",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -29,6 +29,14 @@
   },
   "contributes": {
     "commands": [
+      {
+        "command": "pixelPet.mobileUsage",
+        "title": "Spark: Kết nối điện thoại"
+      },
+      {
+        "command": "pixelPet.forgetMobileUsage",
+        "title": "Spark: Quên điện thoại đã ghép"
+      },
       {
         "command": "pixelPet.disableNative",
         "title": "Pixel Pet: Disable Native Background Integration"
@@ -318,21 +326,41 @@
         },
         "pixelPet.spark3dGraphics": {
           "type": "string",
-          "enum": ["eco", "balanced", "high", "cinematic", "adaptive"],
+          "enum": [
+            "eco",
+            "balanced",
+            "high",
+            "cinematic",
+            "adaptive"
+          ],
           "default": "high",
           "description": "Spark 3D graphics and target FPS. Eco 12, Balanced 24, High 30, Cinematic up to 60, Adaptive follows load."
         },
         "pixelPet.spark3dStatsPosition": {
           "type": "string",
-          "enum": ["bottom", "right", "auto"],
-          "enumDescriptions": ["Below the island.", "Right of the island. Pull its edge to change the width. A narrow panel shows it below.", "Right of the island while the panel is wide and low, otherwise below."],
+          "enum": [
+            "bottom",
+            "right",
+            "auto"
+          ],
+          "enumDescriptions": [
+            "Below the island.",
+            "Right of the island. Pull its edge to change the width. A narrow panel shows it below.",
+            "Right of the island while the panel is wide and low, otherwise below."
+          ],
           "default": "bottom",
           "description": "Spark: where CPU, RAM and the usage of Codex, Claude and Gemini are shown."
         },
         "pixelPet.spark3dContextPlace": {
           "type": "string",
-          "enum": ["under", "beside"],
-          "enumDescriptions": ["Under the usage, in the same column.", "To the right of the usage, with one panel for Claude and one for Codex. A view narrower than 536 pixels shows it under the usage."],
+          "enum": [
+            "under",
+            "beside"
+          ],
+          "enumDescriptions": [
+            "Under the usage, in the same column.",
+            "To the right of the usage, with one panel for Claude and one for Codex. A view narrower than 536 pixels shows it under the usage."
+          ],
           "default": "under",
           "description": "Spark: where the details about the context stand while the usage is on the right of the island."
         },
@@ -384,15 +412,47 @@
         "pixelPet.spark3dSpiritStyle": {
           "type": "string",
           "default": "mixed",
-          "enum": ["mixed", "flame", "grove", "fox", "moon", "bell", "pilgrim"],
-          "enumDescriptions": ["Every group has a look of its own.", "Small flames that float.", "Children of the forest with round heads.", "Pale foxes with glowing tails.", "Rabbits of starlight.", "Floating bells with long veils.", "Pilgrims in robes under wide hats."],
+          "enum": [
+            "mixed",
+            "flame",
+            "grove",
+            "fox",
+            "moon",
+            "bell",
+            "pilgrim"
+          ],
+          "enumDescriptions": [
+            "Every group has a look of its own.",
+            "Small flames that float.",
+            "Children of the forest with round heads.",
+            "Pale foxes with glowing tails.",
+            "Rabbits of starlight.",
+            "Floating bells with long veils.",
+            "Pilgrims in robes under wide hats."
+          ],
           "description": "Spark 3D: how the small spirits look. All of them are half transparent and glow."
         },
         "pixelPet.spark3dSeason": {
           "type": "string",
           "default": "calendar",
-          "enum": ["calendar", "cycle", "spring", "summer", "autumn", "winter", "off"],
-          "enumDescriptions": ["The season of today's date, as in the north.", "Each season lasts four minutes.", "Blossoms and fresh grass.", "Deep green.", "Red and golden leaves.", "Snow on ground and roofs, and ice on parts of the ponds.", "The maps in their own colours."],
+          "enum": [
+            "calendar",
+            "cycle",
+            "spring",
+            "summer",
+            "autumn",
+            "winter",
+            "off"
+          ],
+          "enumDescriptions": [
+            "The season of today's date, as in the north.",
+            "Each season lasts four minutes.",
+            "Blossoms and fresh grass.",
+            "Deep green.",
+            "Red and golden leaves.",
+            "Snow on ground and roofs, and ice on parts of the ponds.",
+            "The maps in their own colours."
+          ],
           "description": "Spark 3D: season of the island. It changes the leaves, the ground, the water and what the small spirits do."
         },
         "pixelPet.spark3dGlitter": {
@@ -636,6 +696,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/qrcode": "^1.5.6",
     "@types/three": "^0.180.0",
     "@types/vscode": "~1.96.0",
     "esbuild": "^0.25.0",
@@ -647,6 +708,7 @@
   },
   "type": "module",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.0"
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "qrcode": "^1.5.4"
   }
 }

@@ -12,9 +12,9 @@ export function ancients(current:()=>World,view:()=>{yaw:number;wide:boolean},sa
     get on(){return on},
     allow(value:boolean){on=value;if(!on)current().colossus?.leave()},
     /** Asked for by hand. Says no while something else has the island. */
-    call(){
+    call(fromVault=false){
       const w=current()
-      if(w.colossus||w.cataclysm||w.ruin||w.sign||w.tower||w.sanctuary||!w.creatures.length)return false
+      if(w.colossus||w.cataclysm||w.ruin||w.sign||w.tower||w.sanctuary&&!fromVault||!w.creatures.length)return false
       wake(w,true);return true
     },
     update(w:World,busy:boolean){

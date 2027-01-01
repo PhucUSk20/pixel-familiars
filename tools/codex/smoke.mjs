@@ -93,6 +93,7 @@ const vscode = {
   tasks: { taskExecutions: [], fetchTasks: async () => [checkTask], onDidStartTask: event('taskStart'), onDidEndTaskProcess: event('taskProcessEnd'), onDidEndTask: event('taskEnd'), executeTask: async task => { const execution = { task }; executedTasks.push(execution); emit('taskStart', { execution }); return execution } },
   commands: { registerCommand: (name, handler) => { commands.set(name, handler); return disposable() }, executeCommand: async name => { await commands.get(name)?.() } },
   window: {
+    createStatusBarItem: () => ({show() {}, hide() {}, dispose() {}}),
     state: {focused:true}, onDidChangeWindowState: () => disposable(),
     terminals: [],
     createTerminal: () => ({ show() {}, sendText: command => terminalCommands.push(command) }),
@@ -102,6 +103,7 @@ const vscode = {
     showQuickPick: async items => pickLabel ? items.find(item => item.label === pickLabel) : items[0], showErrorMessage: async message => { throw new Error(message) },
   },
   ConfigurationTarget: { Workspace: 2 },
+  StatusBarAlignment: { Right: 2 },
 }
 const manifest = JSON.parse(await readFile('package.json', 'utf8'))
 const context = { globalStorageUri: {fsPath:join(directory,"globalStorage")}, extension: { packageJSON: manifest }, extensionUri: { fsPath: root }, subscriptions, globalState: { get: key => state.get(key), update: async (key, value) => { state.set(key, value) } }, workspaceState: { get: key => workspaceState.get(key), update: async (key, value) => { workspaceState.set(key, value) } } }
@@ -113,7 +115,7 @@ const fixtureFetch = async url => {
   return { ok: true, json: async () => ({ five_hour: { utilization: 68 }, seven_day: { utilization: 9 } }) }
 }
 const require = createRequire(import.meta.url)
-runInNewContext(await readFile('dist/extension.cjs', 'utf8'), { module: host, exports: host.exports, require: name => name === 'vscode' ? vscode : require(name), process, Buffer, console, AbortController, fetch: fixtureFetch, setInterval, clearInterval, setTimeout, clearTimeout })
+runInNewContext(await readFile('dist/extension.cjs', 'utf8'), { module: host, exports: host.exports, require: name => name === 'vscode' ? vscode : require(name), process, Buffer, console, AbortController, TextEncoder, fetch: fixtureFetch, setInterval, clearInterval, setTimeout, clearTimeout })
 host.exports.activate(context)
 const server = createServer(async (request, response) => {
   if (/^\/deoxys-(normal|attack|defense|speed)\.png$/.test(request.url)) { response.setHeader('Content-Type','image/png'); response.end(await readFile(`extensions/codex/${request.url.slice(1).replace('.png','-128px-atlas.png')}`)) }
@@ -582,7 +584,7 @@ try {
     commands: { ...vscode.commands, registerCommand: () => disposable() },
   }
   const secondHost = { exports: {} }
-  runInNewContext(await readFile('dist/extension.cjs', 'utf8'), { module: secondHost, exports: secondHost.exports, require: name => name === 'vscode' ? secondVscode : require(name), process, Buffer, console, setInterval, clearInterval, setTimeout, clearTimeout })
+  runInNewContext(await readFile('dist/extension.cjs', 'utf8'), { module: secondHost, exports: secondHost.exports, require: name => name === 'vscode' ? secondVscode : require(name), process, Buffer, console, TextEncoder, setInterval, clearInterval, setTimeout, clearTimeout })
   try {
     secondHost.exports.activate({ ...context, subscriptions: secondSubscriptions, workspaceState: { get: key => secondState.get(key), update: async (key, value) => { secondState.set(key, value) } } })
     await secondProvider.syncSavedTheme()

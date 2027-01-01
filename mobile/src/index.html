@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:">
+  <title>Spark · Lantern Valley</title>
+  <link rel="stylesheet" href="game.css">
+</head>
+<body>
+  <div id="spark-screen">
+  <main><canvas id="arena-3d" tabindex="0" aria-label="Lantern Valley"></canvas></main>
+  <section id="hud" hidden>
+    <header>
+      <button data-key="KeyP">Khám phá</button>
+      <button class="icon" id="sound" aria-label="Bật hoặc tắt âm thanh" title="Âm thanh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3zM16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg></button>
+      <button id="quality" aria-label="Đổi chất lượng đồ họa">60 FPS</button>
+      <button class="icon" id="tune" aria-label="Công cụ trên đảo" title="Công cụ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5h3.6L8.4 6h7.2l1.8 2.5H21v10H3zM12 9.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8"/></svg></button>
+      <button class="icon" id="book" aria-label="Bộ sưu tập pet" title="Pet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17c0-2 4-6 6-6s6 4 6 6c0 5-4 2-6 2s-6 3-6-2ZM4 9a1.5 2 0 1 0 .1 0M9 4a1.5 2 0 1 0 .1 0M15 4a1.5 2 0 1 0 .1 0M20 9a1.5 2 0 1 0 .1 0"/></svg></button>
+      <button class="icon" id="gear" aria-label="Cài đặt" title="Cài đặt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg></button>
+      <button id="mac" aria-controls="usage-dock">Mac</button>
+    </header>
+    <div id="tools" role="group" aria-label="Công cụ trên đảo" hidden>
+      <select id="map" aria-label="Bản đồ"></select>
+      <button id="group" hidden></button>
+    </div>
+    <output role="status"></output>
+    <div id="walk" hidden>
+      <div id="stick" aria-label="Di chuyển"><i></i></div>
+      <div id="actions">
+        <button data-key="KeyF">Góc nhìn</button>
+        <button data-key="KeyE">Gọi pet</button>
+        <button data-key="KeyR">Cưỡi</button>
+        <button data-key="KeyB">Khoang tim</button>
+        <button data-key="KeyG">Tương tác</button>
+        <button data-hold="Space">↑ Bay</button>
+        <button data-hold="KeyQ">↓ Hạ</button>
+      </div>
+      <div id="skills" hidden></div>
+      <div id="events" hidden>
+        <button data-key="KeyH">Nhật thực</button>
+        <button data-key="KeyH" data-shift>Trăng máu</button>
+        <button data-key="KeyJ">Cây Thế Giới</button>
+      </div>
+    </div>
+  </section>
+  </div>
+  <aside id="usage-dock" aria-label="Usage trên Mac" hidden>
+    <div id="usage-grip" role="separator" tabindex="0" aria-label="Kéo để đổi kích thước bảng" aria-orientation="horizontal"></div>
+    <div id="usage-head">
+      <strong>Mac</strong>
+      <span id="usage-state" role="status"></span>
+      <button id="usage-toggle" aria-controls="usage-detail" aria-expanded="false">Chi tiết</button>
+      <button id="usage-position" aria-label="Chuyển bảng sang phải" hidden>Sang phải</button>
+      <button id="usage-settings" aria-label="Cỡ dữ liệu" title="Cỡ dữ liệu">⚙</button>
+      <button id="usage-unlink" aria-label="Ngắt kết nối Mac" title="Ngắt kết nối Mac">×</button>
+    </div>
+    <div id="usage"></div>
+    <div id="usage-detail" hidden></div>
+  </aside>
+  <dialog id="usage-config">
+    <form method="dialog"><button>Đóng</button></form>
+    <h2>Cỡ dữ liệu</h2>
+    <label for="usage-scale">Chữ và biểu đồ <b id="scale-value"></b></label>
+    <input type="range" id="usage-scale" min="75" max="150" value="100" step="5">
+    <label for="usage-size">Diện tích bảng <b id="size-value"></b></label>
+    <input type="range" id="usage-size" min="12" max="55" step="1">
+    <button id="usage-reset">Mặc định</button>
+    <button class="forget-mac" hidden>Quên Mac này</button>
+  </dialog>
+  <dialog id="phone">
+    <form method="dialog"><button>Đóng</button></form>
+    <h2>Usage trên Mac</h2>
+    <p role="status">Mở lệnh Spark: Kết nối điện thoại trong VS Code. Dùng chung Wi-Fi rồi quét mã một lần.</p>
+    <video playsinline muted hidden></video>
+    <button id="again" hidden>Kết nối lại</button>
+    <button id="scan">Quét mã</button>
+    <button id="unlink" hidden>Dừng quét</button>
+    <button class="forget-mac" hidden>Quên Mac này</button>
+  </dialog>
+  <dialog id="library" class="sheet" aria-label="Pet và cài đặt"></dialog>
+  <div id="notices" role="status" popover="manual"></div>
+  <script src="game.js"></script>
+</body>
+</html>

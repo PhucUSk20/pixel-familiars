@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.codex.json",
+  "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"] },
+  "include": ["src/**/*.ts", "../extensions/codex/world3d/audio/wav.d.ts"]
+}

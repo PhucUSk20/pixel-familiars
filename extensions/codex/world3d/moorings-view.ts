@@ -14,11 +14,11 @@ const gold:Vec3=[1,.78,.36],crimson:Vec3=[1,.3,.22]
 const vertex=`
 in vec3 position;in vec4 normal;in vec4 color;in float slot;
 uniform mat4 view;uniform vec4 isles[${PLACES}];uniform vec2 bearing;
-out vec3 world,facing,own,grain;out vec4 tint;flat out int kind;flat out float piece,veil;
+out vec3 world,facing,own,grain,vaultAt;out vec4 tint;flat out int kind;flat out float piece,veil;
 vec3 turned(vec3 v){return vec3(v.x*bearing.y+v.z*bearing.x,v.y,v.z*bearing.y-v.x*bearing.x);}
 void main(){
   int s=int(slot+.5),part=s&63;kind=s>>6;piece=100.+float(part);vec4 at=isles[part];veil=at.w;
-  own=position;tint=color;grain=normal.xyz;world=turned(position+at.xyz);facing=turned(normal.xyz);gl_Position=view*vec4(world,1.);
+  vaultAt=vec3(0.);own=position;tint=color;grain=normal.xyz;world=turned(position+at.xyz);facing=turned(normal.xyz);gl_Position=view*vec4(world,1.);
 }`
 /** Draws the isles around the Valley in the light of the mountains behind it. They are on the graphics card only with the Valley. */
 export class IslesPainter{

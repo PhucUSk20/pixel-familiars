@@ -1,3 +1,4 @@
+import {crown as bellCrown} from './mystery'
 import type {AncientSound} from './ancient-sound'
 import {hex,type Color} from './geometry'
 import type {Vec3} from './gl'
@@ -119,6 +120,37 @@ export class Colossus {
   private readonly once=new Set<string>()
   private readonly struck=new Set<string>()
   /** What it looks at, and since when. */
+  watching=false
+  private echoes=0
+  private greeting=0
+  /** Direct blows stagger the mask. An eclipse weakens the seal and a blood moon hardens it. */
+  answer(w:World,at:Vec3,peace=false){
+    if(this.t>=ACT.sink||w.skies.still)return 'The mountain rests'
+    this.flinch(peace?1:0,at)
+    this.flashes.push({at:[...at],t:this.t,r:peace?10:6})
+
+    this.greeting=this.t+2
+    if(peace){
+      this.weight.push('nod',[.7])
+      this.leave()
+      this.sounds.push({effect:'shine',at,loud:.8,variant:0})
+      return 'The Ancient accepts your vow and returns to sleep'
+    }
+    const need=this.required(w)
+    if(++this.echoes>=need){
+      this.leave()
+      this.sounds.push({effect:'seal',at,loud:.94,variant:0})
+      return 'The seal holds'
+    }
+    this.sounds.push({effect:'ward',at,loud:.85,variant:2})
+    return 'Seal '+this.echoes+' / '+need
+  }
+  required(w:World){
+    const base=w.sign?.kind==='totality'?2:w.sign?.kind==='bloodmoon'?5:w.sign?.kind==='souls'?2:3
+    const bound=w.ruin?.kind==='tree'&&w.ruin.t>=18&&w.ruin.t<48
+    return max(1,base-(w.sanctuary?.seals??0)-(bound?1:0))
+  }
+  get seals(){return this.echoes}
   private attention:{at:Vec3;t:number}={at:[0,4,0],t:0}
   private hurt=0
   private calling=0
@@ -238,6 +270,8 @@ export class Colossus {
     const {open}=this.pose,{eye:look,heart}=this.placed,awake=span(t,rise,halo,SHUT,sink+2)
     this.spell[0]=.3+.3*span(t,rise,rise+4,eye,battle)+.2*this.hurt+1.1*this.lit(w)*(1-.6*smooth(sink+4,calm,t))+.08*sin(time*2.2)
     this.spell[1]=max(.16*smooth(halo,eye,t)*(1-smooth(SHUT+2,sink,t)),open);this.spell[2]=w.seasons.snow;this.spell[3]=time
+    const omen=w.sign?.kind
+    this.irisColor=omen==='bloodmoon'?[1.9,.16,.09]:omen==='totality'?[.42,.8,2]:omen==='souls'?[.3,1.6,1.1]:[1.5,1.05,.5]
     this.iris.splice(0,4,...look,open*(1+.12*sin(time*1.7)+.7*span(t,GAZE+1.6,GAZE+2.3,GAZE+6.4,GAZE+7.5)))
     this.heart.splice(0,4,...heart,.75*span(t,2,hands,rise+1,halo)+.5*smooth(halo,eye,t)*(1-smooth(SHUT,SHUT+.6,t))+.7*span(t,STAMP,STAMP+1,SHUT-.3,SHUT+.2)+.4*span(t,GAZE,GAZE+1.5,GAZE+7,GAZE+8))
     this.life.splice(0,3,still?0:sin(time*1.16)*(.3+.9*awake),still?0:.1+.3*span(t,2,rise,halo,eye)+.12*awake,still?0:3+5*span(t,seal+2.4,seal+3.4,SHUT-1,SHUT+1))
@@ -253,6 +287,16 @@ export class Colossus {
   /** It looks at whoever attacks it, or at whoever is near the rocks it throws; and sometimes at you. */
   private attend(w:World){
     const {t,attention}=this
+    this.watching=w.hero.exploring&&!w.skies.still&&t>ACT.eye&&t<SHUT&&gap(this.placed.eye,w.hero.eyes)<62
+    if(this.watching){
+      this.attention={at:w.hero.eyes,t}
+      if(this.first('noticed',gap(this.placed.eye,w.hero.eyes)<22)){
+        this.weight.push('nod',[.45])
+        this.sounds.push({effect:'challenge',at:this.placed.eye,loud:.57,variant:0})
+        this.greeting=t+2
+      }
+      return
+    }
     if(t-attention.t<2.1)return
     const busy=w.creatures.filter((c,i)=>this.held.has(c.id)&&this.fires(c,i,w)>.4),c=busy[floor(this.random()*busy.length)]
     this.attention={at:c?[...c.center] as Vec3:this.random()<.3?this.at(0,-4,this.R*2):this.at((this.random()-.5)*this.R,3,(this.random()-.5)*this.R),t}
@@ -421,6 +465,40 @@ export class Colossus {
     this.fissures(w,time)
     if(this.risen)this.clouds(time)
     if(still){this.volley(w,time);this.gleam(time);return}
+    if(this.watching&&this.greeting>t)fx.card(p.eye,7+3*(this.greeting-t),sunny,.65,CARD.ring,{normal:p.face})
+    if(w.ruin?.kind==='tree'&&this.risen){
+      const tree=w.ruin,growth=span(tree.t,8,18,48,54)*span(t,ACT.hands,ACT.rise,ACT.sink,ACT.calm)
+      const bark:Vec3=[.37,.21,.08],leaf:Vec3=tree.t>41?[1,.72,.24]:[.39,.97,.56]
+      if(growth>0)for(const [side,wrist] of p.fetters.entries()){
+        const from=add(tree.at,[0,5,0])
+        let last=from
+        for(let i=1;i<=32;i++){
+          const progress=growth*i/32,u=min(1,progress*1.5),wrap=max(0,progress*3-2),a=side*PI+progress*15+wrap*10
+          const r=2*sin(u*PI)+4*wrap
+          const end=add(mix(from,wrist,u),[cos(a)*r,12*sin(u*PI)+sin(a)*r,wrap*4])
+          fx.pipe(last,end,.83-.37*progress,bark,.96,PIPE.column,i)
+          fx.pipe(add(last,[0,.51,0]),add(end,[0,.51,0]),.12,leaf,.88,PIPE.beam,i)
+          if(i%3===0)fx.gem(end,[cos(a),.6,sin(a)],1.8,.64,leaf,.6,1,.32)
+          last=end
+        }
+      }
+    }
+    if(w.sanctuary&&this.risen){
+      const site=w.sanctuary,strength=site.progress(w.time,false)*span(t,ACT.hands,ACT.rise,ACT.sink,ACT.calm)
+      for(const [i,at] of p.sockets.entries()){
+        const pulse=(time*.34+i*.5)%1
+        fx.pipe(bellCrown,at,.14+.09*site.seals,site.light,.58*strength,PIPE.beam,i)
+        fx.card(mix(bellCrown,at,pulse),3.7,site.light,strength*bell(pulse),CARD.star)
+      }
+    }
+    if(w.sign&&pose.open>.1){
+      const tone=this.irisColor
+      for(let j=0;j<HALO;j+=2){
+        const at=p.pieces[j],to=p.pieces[(j+2)%HALO]
+        fx.pipe(at,to,.31,tone,.68*pose.open,PIPE.beam,j)
+        fx.card(at,3.5,tone,.86*pose.open,CARD.star,{spin:time+j})
+      }
+    }
     this.torrents(time);this.join(time);this.gleam(time)
     for(const r of this.rocks){
       const q=(t-r.t0)/r.life,at=this.path(r,q),d:Vec3=[sin(q*7+r.spin),cos(q*5+r.spin),sin(q*4)+.3]

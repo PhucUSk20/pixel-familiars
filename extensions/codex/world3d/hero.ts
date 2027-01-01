@@ -1,3 +1,4 @@
+import {point,local,type Highlands} from './highlands'
 import type {Vec3} from './gl'
 import {LEVEL,METRE,type Isle,type Place} from './place'
 import type {Creature,World} from './world'
@@ -31,6 +32,33 @@ export class Hero{
   ground=true
   private vx=0
   private vy=0
+  exploring=false
+  private route?:{from:Vec3;t:number;duration:number}
+  get guided(){return !!this.route}
+  cancelFlight(){this.route=undefined}
+  /** A current of air carries a visitor to the outer edge of the sanctuary. */
+  guide(){
+    if(!this.range||this.ride)return
+    const [x,,z]=this.range.gate
+    this.route={from:[this.x,this.y,this.z],t:0,duration:Math.max(4,hypot(x-this.x,z-this.z)/9+3)}
+    this.ground=false;this.anchor=undefined;this.vx=this.vy=this.vz=0
+  }
+  private soar(dt:number){
+    const path=this.route!,{from,duration}=path
+    const q=min(1,(path.t+=dt)/duration),[x,y,z]=this.range!.gate
+    const ease=(t:number)=>{const v=max(0,min(1,t));return v*v*(3-2*v)}
+    const fly=ease((q-.14)/.82),rise=ease(q/.32),land=ease((q-.61)/.39),peak=max(from[1]+7,y+10,27)
+    this.x=from[0]+(x-from[0])*fly;this.z=from[2]+(z-from[2])*fly
+    this.y=from[1]+(peak-from[1])*rise+(y-peak)*land
+    this.shade=min(1,q*6);this.swims=false
+    const [u,,v]=this.range!.core
+    this.yaw=atan2(u-this.x,v-this.z)
+    if(q>=1)this.route=undefined
+  }
+  range?:Highlands
+  private anchor?:{id:number;feet:Vec3}
+  get aboard(){return this.anchor?.id}
+  get beyond(){return this.place.region.id==='valley'&&hypot(this.x,this.z)>this.place.radius*.72}
   private vz=0
   private held=false
   private ring=0
@@ -47,6 +75,7 @@ export class Hero{
   constructor(readonly place:Place){this.settle(...place.region.home)}
   /** Stand on dry and open land close to a point. */
   settle(x:number,z:number){
+    this.anchor=undefined
     const {place}=this
     ;[this.x,this.z]=place.settle(x+2.4,z+2.4,(u,v)=>place.footing(u,v,.5)&&!place.wet(u,v)&&!place.isleAt(u,v))
     this.y=this.floor(this.x,this.z,99);this.vx=this.vy=this.vz=0
@@ -89,6 +118,8 @@ export class Hero{
   private ice?:(x:number,z:number)=>boolean
   /** The top of whatever stands here, no higher than `y`: a deck, a beam, a roof. */
   private top(x:number,z:number,y:number){
+    const h=this.range&&hypot(x,z)>this.place.radius*.65?this.range.floor(x,z,y).height:-99
+    if(h>0)return h
     const {solids}=this.place
     if(!solids){const deck=this.deck(x,z);return deck<=y?deck:-99}
     // Feet are not a point: the edge of a beam still carries them.
@@ -112,14 +143,19 @@ export class Hero{
   /** Whether a wall, a post or a rail is in the way of a step. */
   private barred(u:number,w:number){
     const {solids,earth}=this.place,l=hypot(u,w)
-    if(!solids||l<1e-6)return false
+    if(l<1e-6)return false
+    if(this.range&&this.beyond){
+      const k=1+GIRTH/l
+      if(this.range.hit(this.eyes,[this.x+u*k,this.y+EYES,this.z+w*k],true)<1)return true
+    }
+    if(!solids)return false
     const {x,y,z}=this,a=u+u/l*GIRTH,b=w+w/l*GIRTH
     for(const s of [0,1,-1]){const px=x-w/l*GIRTH*.7*s,pz=z+u/l*GIRTH*.7*s;for(const h of [.48,.66,1.05])if(solids.hit([px,y+h,pz],[px+a,y+h,pz+b],true)<1||!s&&earth&&earth.hit([px,y+h,pz],[px+a,y+h,pz+b],true)<1)return true}
     return false
   }
   private free(x:number,z:number){
     const {place}=this,{y}=this
-    if(hypot(x,z)>place.radius*1.12&&!place.isles.some(i=>hypot(x-i.x,z-i.z)<i.r+5))return false
+    if(hypot(x,z)>(place.region.id==='valley'?place.radius+85:place.radius*1.12)&&!place.isles.some(i=>hypot(x-i.x,z-i.z)<i.r+5))return false
     const under=place.isles.length?place.isleAt(x,z):undefined
     // The rock of a floating island.
     if(under&&y<under.y-.6&&y+TALL>under.y-6)return false
@@ -129,6 +165,15 @@ export class Hero{
   }
   update(world:World,dt:number,steer:Steer=REST,view=this.yaw+PI,behind=false){
     if(dt<=0)return
+    if(this.anchor&&this.ground&&!this.ride&&this.range){
+      const [x,y,z]=point(this.range.pose.parts,this.anchor.id,this.anchor.feet)
+      this.x=x;this.y=y;this.z=z
+    }
+    this.anchor=undefined
+    if(this.route){
+      if(!this.range||this.ride||steer.ahead||steer.side||steer.lift||steer.sink)this.cancelFlight()
+      else return this.soar(dt)
+    }
     if(this.ride&&this.sit(world,dt,steer,view,behind))return
     this.sits*=exp(-dt*9);if(this.sits<.01)this.sits=0
     const {place}=this
@@ -173,12 +218,13 @@ export class Hero{
       this.y+=max(-dt*11,min(dt*11,(floor-this.y)*(1-exp(-dt*(wet?6:17)))));this.vy=0
     }else{
       const under=place.isles.length?place.isleAt(this.x,this.z):undefined
-      const roof=under&&this.y<under.y-2?under.y-6.2-TALL:max(24,...place.isles.map(i=>i.y+9)),low=lost?this.haven():floor
+      const roof=under&&this.y<under.y-2?under.y-6.2-TALL:max(place.region.id==='valley'?86:24,...place.isles.map(i=>i.y+9)),low=lost?this.haven():floor
       const rising=steer.lift&&this.vy<2.4&&this.climb<=0,high=this.y-low
       open_=rising||this.shade>.05&&high>.5||this.vy<-4&&high>1.5||lost?1:0
-      if(rising)this.vy+=((this.y>roof?-.4:3.6)-this.vy)*(1-exp(-dt*3))
+      if(rising)this.vy+=((this.y>roof?-.4:steer.run&&this.beyond?8:3.6)-this.vy)*(1-exp(-dt*3))
       else if(open_)this.vy+=(-2.3-this.vy)*(1-exp(-dt*(this.vy<-2.3?7:2.2)))
       else this.vy-=PULL*dt
+      if(steer.sink&&!rising&&this.beyond)this.vy=max(-8,this.vy-dt*15)
       if(lost){
         // It hovers there, and a light wind blows it home.
         this.vy+=max(0,low-this.y)*dt*22;if(this.y<low+.4)this.vy=min(4.5,max(this.vy,-(this.y-low)*2))
@@ -187,8 +233,16 @@ export class Hero{
       // Eaves and beams overhead stop it. Whoever is caught under something still gets out after a moment.
       if(this.vy>0&&place.solids&&place.solids.hit([this.x,this.y+TALL-.25,this.z],[this.x,this.y+TALL+.08+this.vy*dt,this.z])<1){if((this.bump+=dt)<1.1)this.vy=0}
       else this.bump=max(0,this.bump-dt*.4)
+      if(this.vy>0&&this.range&&this.beyond&&this.range.hit(this.eyes,[this.x,this.y+TALL+.1+this.vy*dt,this.z])<1)this.vy=0
       this.y+=this.vy*dt
       if(!lost&&this.y<=floor&&this.vy<=0){if(wet)this.splash(world,-this.vy);this.y=max(floor-STEP,this.y);this.ground=true;this.vy=0}
+    }
+    if(this.range&&this.ground&&this.beyond){
+      const {height,id}=this.range.floor(this.x,this.z,this.y+STEP)
+      if(id>=0&&height>0&&Math.abs(this.y-height)<.7){
+        this.y=height
+        this.anchor={id,feet:local(this.range.pose.parts,id,[this.x,this.y,this.z])}
+      }
     }
     this.shade+=(open_-this.shade)*(1-exp(-dt*7))
     this.swims=this.ground&&wet
@@ -264,7 +318,7 @@ export class Hero{
     ride.t=min(1,ride.t+dt/ride.time)
     const {ahead,side}=steer,up=ride.t>=1
     // The pet goes where the viewer looks, and bends to the side. Backwards means: turn round, or halt when the view cannot turn.
-    if(up)pet.take({way:view+PI+(ahead<0?PI:0)-side*.75*(ahead<0?-1:1),strength:ahead>0?1:ahead<0?behind?1:0:side?.5:0,run:steer.run,lift:steer.lift,sink:!!steer.sink})
+    if(up)pet.take({range:this.range,way:view+PI+(ahead<0?PI:0)-side*.75*(ahead<0?-1:1),strength:ahead>0?1:ahead<0?behind?1:0:side?.5:0,run:steer.run,lift:steer.lift,sink:!!steer.sink})
     const {at,yaw}=pet.saddle(),e=ride.t*ride.t*(3-2*ride.t),{from}=ride,high=at[1]-HIP-from[1],arc=sin(ride.t*PI)*(.45+.12*max(0,high))
     this.x=from[0]+(at[0]-from[0])*e;this.y=from[1]+high*e+arc;this.z=from[2]+(at[2]-from[2])*e
     const want=up?yaw:atan2(at[0]-from[0],at[2]-from[2])*(1-e)+yaw*e

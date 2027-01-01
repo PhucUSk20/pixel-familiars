@@ -2,7 +2,7 @@ import type {Creature} from './world'
 import type {Vec3} from './gl'
 
 /** What a rider asks of the pet: a heading, how much of its pace, and up or down for those that fly. */
-export type Rein={way:number;strength:number;run:boolean;lift:boolean;sink:boolean}
+export type Rein={range?:import('./highlands').Highlands;way:number;strength:number;run:boolean;lift:boolean;sink:boolean}
 
 /**
  * Where a rider sits on each model: sideways and ahead, as a share of its width and length from the middle,

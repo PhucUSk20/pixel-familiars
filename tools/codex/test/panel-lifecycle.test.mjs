@@ -47,7 +47,7 @@ test('observer resources exist only while Companion or Arena is visible', async 
   try {
     runInNewContext(bundle.outputFiles[0].text, {
       module:host,exports:host.exports,require:name=>name==='vscode'?vscode:name==='node:fs'?fs:require(name),
-      process:{...process,env:{...process.env,CODEX_HOME:directory}},Buffer,console,setTimeout,clearTimeout,
+      process:{...process,env:{...process.env,CODEX_HOME:directory}},Buffer,console,TextEncoder,setTimeout,clearTimeout,
       setInterval:handler=>{intervals.add(handler);return handler},clearInterval:handler=>intervals.delete(handler),
     })
     host.exports.activate(context)

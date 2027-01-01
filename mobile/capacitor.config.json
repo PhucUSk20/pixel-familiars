@@ -1,0 +1,6 @@
+{
+  "appId": "com.phucusk20.spark",
+  "appName": "Spark",
+  "webDir": "www",
+  "ios": { "contentInset": "never" }
+}

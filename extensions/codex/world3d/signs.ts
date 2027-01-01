@@ -27,6 +27,9 @@ export function signs(current:()=>World,say:(text:string)=>void,o:{/** A sign ha
     call(kind:SignKind):Answer{
       const w=current()
       if(w.skies.still)return 'still'
+      if(w.colossus?.active&&!wish&&!w.sign&&!w.ruin&&!w.cataclysm&&!w.tower&&['totality','souls','bloodmoon'].includes(kind)){
+        after=undefined;begin(w,kind,false);return 'begins'
+      }
       if(taken(w)||wish||!w.creatures.length)return 'busy'
       after=undefined
       if(calm(w)){begin(w,kind,true);return 'begins'}

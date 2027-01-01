@@ -1,3 +1,4 @@
+import {carve} from './core-vault'
 import {Builder,hex,seeded,type Color} from './geometry'
 import type {Vec3} from './gl'
 import {column,gate,lantern} from './scenery'
@@ -387,6 +388,7 @@ export function* sculpt(b=new Builder(seeded(2207),.05)):Generator<void,Builder>
     hand(b,PART.hand+o);for(let f=0;f<5;f++)finger(b,PART.finger+o+f*3,f)
     yield
   }
+  carve(b,PART.shoulder+1+RUNE)
   yield* peaks(b)
   for(let c=0;c<CHAINS;c++)chain(b,c)
   return b
@@ -399,7 +401,7 @@ export function* sculpt(b=new Builder(seeded(2207),.05)):Generator<void,Builder>
 export const colossusVertex=`
 in vec3 position;in vec4 normal;in vec4 color;in float slot;
 uniform mat4 view;uniform vec4 parts[${PARTS*3}];uniform vec3 ends[${CHAINS*2}];uniform float slack;uniform vec4 spell,life;
-out vec3 world,facing,own,grain;out vec4 tint;flat out int kind;flat out float piece;
+out vec3 world,facing,own,grain,vaultAt;out vec4 tint;flat out int kind;flat out float piece;
 void main(){
   int s=int(slot+.5),part=s&63;kind=s>>6;piece=float(part);own=position;tint=color;grain=normal.xyz;
   if(part<${PARTS}){
@@ -418,11 +420,13 @@ void main(){
     // It is counted from the isle. What is left over lies in the fetter.
     float left=step(.01,on);world=a+d*on+up*position.y*left+side*(position.z*left+sway)-vec3(0.,(slack+sway)*t*(1.-t),0.);facing=-d*normal.x+up*normal.y+side*normal.z;
   }
+  vec4 ax=parts[147],ay=parts[148],az=parts[149];
+  vaultAt=mat3(ax.xyz,ay.xyz,az.xyz)*(world-vec3(ax.w,ay.w,az.w));
   gl_Position=view*vec4(world,1.);
 }`
 /** Needs `lighting` and the mist of the map in front of it. `heart`: where the light in the cracks comes from, and how strong it is. `look`: where in its gap the eye is. */
 export const colossusFragment=`
-in vec3 world,facing,own,grain;in vec4 tint;flat in int kind;flat in float piece;uniform vec4 spell,iris,blaze,low,high,heart;uniform vec3 irisColor;uniform vec2 look;uniform float veil;/** How wet, hot, frozen and charged the stone is. */uniform vec4 climate;out vec4 result;
+in vec3 world,facing,own,grain,vaultAt;in vec4 tint;flat in int kind;flat in float piece;uniform vec4 spell,iris,blaze,low,high,heart;uniform vec3 irisColor;uniform vec2 look;uniform float veil;/** How wet, hot, frozen and charged the stone is. */uniform vec4 climate;out vec4 result;
 float dice(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
 float dice(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float hills(vec3 p){
@@ -431,6 +435,7 @@ float hills(vec3 p){
   vec4 c=mix(a,b,f.z);vec2 d=mix(c.xz,c.yw,f.x);return mix(d.x,d.y,f.y);
 }
 void main(){
+  if(!(piece==49.&&kind==1)&&abs(vaultAt.x-35.)<4.75&&vaultAt.y>18.7&&vaultAt.y<25.&&vaultAt.z> -9.7&&vaultAt.z<16.)discard;
   float f=depths.x>depths.y?smoothstep(depths.x+7.,depths.y-3.,world.y+2.2*sin(world.x*.21)+1.7*sin(world.z*.17+1.)):0.;
   if(piece>51.5&&piece<59.5)f=max(f,smoothstep(9.,-13.,world.y));
   // It stands in the mist: first it takes its colour, then it ends in it.
@@ -483,6 +488,19 @@ void main(){
   }
   if(piece>51.5&&piece<59.5)f=max(f,.34);
   vec3 light=mix(lit(c,world,n,false),c*1.12,glow);
+  if(piece==49.&&kind==1){
+    float pulse=.5+.5*sin(spell.w*3.8-length(own-vec3(35.,21.5,-5.))*.8);
+    vec3 d=own-vec3(35.,21.5,-5.);
+    if(abs(d.z)<1.&&length(d.xy)<1.8){
+      float facet=floor(5.*fract(dot(n,vec3(.42,.77,.32))+.22*d.y+.14*pulse))*.2;
+      light=mix(vec3(.03,.4,.49),vec3(.93,1.,.86),facet)+vec3(.38,.6,.41)*pulse;
+    }else{
+      float seam=step(.93,fract(own.y*1.6+.025*b));
+      light+=vec3(.18,.19,.32)*(.25+.7*b+.4*a)*(1.-seam);
+      light+=vec3(.42,.21,.06)*smoothstep(6.,0.,length(d))*pulse;
+    }
+    light+=vec3(.2,.85,.78)*(.18+.82*pulse)*(.55*glow+.35*max(0.,1.-length(own-vec3(35.,21.5,-5.))/7.));
+  }
   // Its heart beats: light runs out through the gaps of the rock.
   if(ember>0.&&heart.w>0.){float away=length(world-heart.xyz),beat=pow(.5+.5*sin(away*.16-spell.w*2.2),5.);light+=vec3(1.,.52,.16)*ember*heart.w*(.1+beat)*smoothstep(75.,8.,away);}
   if(ember>0.){
